@@ -42,6 +42,7 @@ final class LeaveBy: NSObject, ObservableObject, CLLocationManagerDelegate {
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { LeaveBy.shared.tick() }
         }
+        timer?.tolerance = 6.0
         tick()
     }
 

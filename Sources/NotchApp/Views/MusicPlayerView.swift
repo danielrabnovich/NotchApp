@@ -75,6 +75,7 @@ struct MusicPlayerView: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { media.openSourceApp() }
+        .accessibilityAddTraits(.isButton)
         .help(media.appName.map { "Open \($0)" } ?? "")
     }
 
@@ -89,6 +90,7 @@ struct MusicPlayerView: View {
                 Button { media.previousTrack() } label: {
                     Image(systemName: "backward.fill").font(.system(size: 15))
                 }
+                .accessibilityLabel("Previous track")
                 .buttonStyle(NotchIconButtonStyle(size: 34))
 
                 Button { media.togglePlayPause() } label: {
@@ -96,11 +98,13 @@ struct MusicPlayerView: View {
                         .font(.system(size: 22))
                         .contentTransition(.symbolEffect(.replace))
                 }
+                .accessibilityLabel(media.isPlaying ? "Pause" : "Play")
                 .buttonStyle(NotchIconButtonStyle(size: 40))
 
                 Button { media.nextTrack() } label: {
                     Image(systemName: "forward.fill").font(.system(size: 15))
                 }
+                .accessibilityLabel("Next track")
                 .buttonStyle(NotchIconButtonStyle(size: 34))
             }
             .disabled(!media.hasTrack)
@@ -178,6 +182,7 @@ struct CompactMusicCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { media.openSourceApp() }
+        .accessibilityAddTraits(.isButton)
         .help(media.appName.map { "Open \($0)" } ?? "")
     }
 
@@ -197,6 +202,7 @@ struct CompactMusicCard: View {
             Button { media.nextTrack() } label: {
                 Image(systemName: "forward.fill").font(.system(size: 12))
             }
+            .accessibilityLabel("Next track")
             .buttonStyle(NotchIconButtonStyle(size: 28))
         }
         .frame(maxWidth: .infinity)

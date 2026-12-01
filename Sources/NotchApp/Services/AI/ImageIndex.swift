@@ -1,3 +1,5 @@
+import IOKit.ps
+import Accelerate
 import AppKit
 import Combine
 import ImageIO
@@ -61,11 +63,15 @@ final class ImageIndex: ObservableObject {
                 FolderAccess.shared.$access.dropFirst().removeDuplicates()
                     .sink { _ in DispatchQueue.main.async { self.refresh() } }
                     .store(in: &self.cancellables)
+                // A pass held back on battery carries on once the Mac is plugged in.
+                BatteryMonitor.shared.$isPluggedIn.removeDuplicates().dropFirst().filter { $0 }
+                    .sink { _ in DispatchQueue.main.async { self.refresh() } }
+                    .store(in: &self.cancellables)
                 NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                     .sink { _ in DispatchQueue.main.async { self.refresh() } }
                     .store(in: &self.cancellables)
                 // New images are picked up on the next pass; passes over unchanged folders only stat files.
-                Timer.publish(every: 600, on: .main, in: .common).autoconnect()
+                Timer.publish(every: 600, tolerance: 60, on: .main, in: .common).autoconnect()
                     .sink { _ in self.refresh() }
                     .store(in: &self.cancellables)
             }
@@ -169,6 +175,10 @@ final class ImageIndex: ObservableObject {
 
         for (i, (path, modified)) in todo.enumerated() {
             if Task.isCancelled || ProcessInfo.processInfo.isLowPowerModeEnabled { break }
+            // A hot Mac, or a big backlog on battery (the first pass over a photo library), waits for
+            // a better moment: new screenshots still get done on battery, the rest when plugged in.
+            if [.serious, .critical].contains(ProcessInfo.processInfo.thermalState) { break }
+            if i >= 100, IOPSGetTimeRemainingEstimate() != kIOPSTimeRemainingUnlimited { break }
             let existing = store.entry(path).flatMap { $0.modified == modified ? $0 : nil }
             // Fetched per picture (not held for the pass) so it counts as in use, and a search
             // meanwhile shares this copy rather than loading a second one.
@@ -367,11 +377,13 @@ final class ImageIndexStore: @unchecked Sendable {
         let entry: Entry
         let labelWords: [String: Float]
         let textWords: Set<String>
-        let vector: [Float]?
+        /// The quantized vector is matched as it is (`similarity`): a float copy per picture was
+        /// 2 KB each, a third of the index's memory with a big picture library.
+        let factor: Float
 
         init(_ entry: Entry) {
             self.entry = entry
-            vector = entry.floats
+            factor = Self.factor(entry)
             var words: [String: Float] = [:]
             for (label, confidence) in entry.labels {
                 for word in label.split(separator: "_") {
@@ -381,6 +393,29 @@ final class ImageIndexStore: @unchecked Sendable {
             }
             labelWords = words
             textWords = Set(ImageIndexStore.words(entry.text))
+        }
+
+        /// 1 / length of the stored bytes: turns their dot product with a unit query into the cosine
+        /// similarity `Entry.floats` gave (the quantization scale cancels out once normalized).
+        private static func factor(_ entry: Entry) -> Float {
+            guard let vector = entry.vector, entry.vectorScale != nil else { return 0 }
+            let sum = vector.reduce(Float(0)) { let v = Float(Int8(bitPattern: $1)); return $0 + v * v }
+            return sum > 0 ? 1 / sum.squareRoot() : 0
+        }
+
+        var hasVector: Bool { factor > 0 }
+
+        /// Cosine similarity with a unit-length query, from the stored bytes. `buffer` is scratch
+        /// space reused across pictures.
+        func similarity(_ query: [Float], buffer: inout [Float]) -> Float {
+            guard let vector = entry.vector, factor > 0, vector.count == query.count else { return 0 }
+            if buffer.count != vector.count { buffer = [Float](repeating: 0, count: vector.count) }
+            vector.withUnsafeBytes { raw in
+                buffer.withUnsafeMutableBufferPointer { out in
+                    vDSP_vflt8(raw.bindMemory(to: Int8.self).baseAddress!, 1, out.baseAddress!, 1, vDSP_Length(vector.count))
+                }
+            }
+            return vDSP.dot(buffer, query) * factor
         }
     }
 
@@ -467,7 +502,8 @@ final class ImageIndexStore: @unchecked Sendable {
         guard let clip = VisualSearch.model, !description.trimmingCharacters(in: .whitespaces).isEmpty,
               let query = try? clip.embed(text: description) else { return [] }
         let snapshot = lock.withLock { items }
-        let scored = snapshot.compactMap { path, item in item.vector.map { (path, CLIPModel.similarity(query, $0)) } }
+        var buffer: [Float] = []
+        let scored = snapshot.compactMap { path, item in item.hasVector ? (path, item.similarity(query, buffer: &buffer)) : nil }
         // A standout needs a crowd to stand out from.
         guard scored.count >= 20 else { return [] }
         let mean = scored.reduce(0) { $0 + $1.1 } / Float(scored.count)

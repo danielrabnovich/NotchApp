@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import AudioToolbox
 import Foundation
 
@@ -169,7 +169,7 @@ final class MeetingRecording: @unchecked Sendable {
         journalQueue.async {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            if let data = try? encoder.encode(journal) { try? data.write(to: url, options: .atomic) }
+            if let data = try? encoder.encode(journal) { DataVault.write(data, to: url) }
         }
     }
 }

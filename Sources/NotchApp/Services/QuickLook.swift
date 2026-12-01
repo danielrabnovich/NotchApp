@@ -1,5 +1,5 @@
 import AppKit
-import Quartz
+@preconcurrency import Quartz
 
 /// Quick Look for search results (⌘Y), like Finder's. The panel is shown without taking keyboard
 /// focus, so the search bar keeps the arrow keys and the preview follows the selection.

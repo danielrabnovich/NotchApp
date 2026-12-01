@@ -131,6 +131,31 @@ enum AIProvider: String, CaseIterable, Identifiable {
 /// API keys, in the login Keychain (never in preferences).
 enum APIKeys {
     private static let service = "com.notchapp.NotchApp.ai"
+    private static let braveAccount = "brave-search"
+
+    /// The person's own Brave Search API key (Settings → Search & Chat), for web answers through Brave's
+    /// official API instead of its result pages.
+    static var braveSearchKey: String? {
+        get {
+            let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                        kSecAttrAccount as String: braveAccount, kSecReturnData as String: true,
+                                        kSecMatchLimit as String: kSecMatchLimitOne]
+            var out: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data,
+                  let key = String(data: data, encoding: .utf8), !key.isEmpty else { return nil }
+            return key
+        }
+        set {
+            let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                                       kSecAttrAccount as String: braveAccount]
+            SecItemDelete(base as CFDictionary)
+            guard let key = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
+            var item = base
+            item[kSecValueData as String] = Data(key.utf8)
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            SecItemAdd(item as CFDictionary, nil)
+        }
+    }
 
     static func get(_ provider: AIProvider) -> String? {
         var query = base(provider)
@@ -177,8 +202,10 @@ enum CloudLLM {
     /// The cloud model in use, or nil for the local one (or a cloud provider not set up yet).
     @MainActor static var active: Config? {
         let s = AppSettings.shared
-        guard s.aiProvider.isCloud, s.aiProvider.cliTool == nil else { return nil }
-        return config(for: s.aiProvider)
+        let provider = s.activeProvider
+        guard provider.isCloud, provider.cliTool == nil, let config = config(for: provider) else { return nil }
+        let model = s.activeModel(for: provider)
+        return model.isEmpty ? config : Config(provider: provider, key: config.key, model: model, baseURL: config.baseURL)
     }
 
     @MainActor static func config(for provider: AIProvider) -> Config? {
@@ -352,8 +379,8 @@ enum CloudLLM {
         let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]
         let message = ((obj?["error"] as? [String: Any])?["message"] as? String) ?? (obj?["message"] as? String)
         switch status {
-        case 401, 403: return "\(provider.shortName) didn't accept the API key. Check it in Settings → Search."
-        case 404: return message ?? "\(provider.shortName) doesn't know that model. Pick another in Settings → Search."
+        case 401, 403: return "\(provider.shortName) didn't accept the API key. Check it in Settings → Models."
+        case 404: return message ?? "\(provider.shortName) doesn't know that model. Pick another in Settings → Models."
         case 429: return "\(provider.shortName) is rate-limiting requests. Try again in a moment."
         default: return message ?? "\(provider.shortName) returned an error (\(status))."
         }

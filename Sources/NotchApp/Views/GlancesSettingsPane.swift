@@ -309,6 +309,7 @@ private struct NotchStage: View {
                 (inside ? NSCursor.openHand : NSCursor.arrow).set()
             }
             .onTapGesture { selected = item }
+            .accessibilityAddTraits(.isButton)
             .gesture(dragGesture(for: placed))
             .popover(isPresented: Binding(get: { selected == item }, set: { if !$0 { selected = nil } }), arrowEdge: .bottom) {
                 ActivityOptions(item: item) { selected = nil }

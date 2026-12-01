@@ -250,7 +250,7 @@ enum MemoryReader {
         }
         var m = MemoryReading()
         guard r == KERN_SUCCESS else { return m }
-        let page = UInt64(vm_kernel_page_size)
+        let page = UInt64(sysconf(_SC_PAGESIZE))
         m.app = UInt64(stats.internal_page_count &- stats.purgeable_count) * page
         m.wired = UInt64(stats.wire_count) * page
         m.compressed = UInt64(stats.compressor_page_count) * page

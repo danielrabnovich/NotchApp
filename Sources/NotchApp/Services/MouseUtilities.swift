@@ -54,6 +54,7 @@ final class MouseUtilities {
                     MouseUtilities.shared.reconfigure()
                 }
             }
+            t.tolerance = 0.2
             RunLoop.main.add(t, forMode: .common)
             retryTimer = t
             return

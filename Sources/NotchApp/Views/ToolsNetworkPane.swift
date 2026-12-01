@@ -368,6 +368,7 @@ struct InfoRow: View {
             copied = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { copied = false }
         }
+        .accessibilityAddTraits(.isButton)
         .help(help ?? (copyable != nil ? "Click to copy" : ""))
     }
 }

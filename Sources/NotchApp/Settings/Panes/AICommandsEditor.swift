@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings → Search → AI Commands: saved prompts for selected text, each replacing the selection
+/// Settings → Text → AI Commands: saved prompts for selected text, each replacing the selection
 /// or showing its result. Used from "ai …" in the bar and from Ask About This with a selection.
 struct AICommandsEditor: View {
     @ObservedObject private var store = AICommandStore.shared

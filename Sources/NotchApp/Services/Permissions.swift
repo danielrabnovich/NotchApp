@@ -155,6 +155,7 @@ final class Permissions: ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { _ in
                 MainActor.assumeIsolated { Permissions.shared.refresh() }
             }
+            timer?.tolerance = 0.15
         } else if watchers <= 0 {
             watchers = 0
             timer?.invalidate()
@@ -167,7 +168,7 @@ final class Permissions: ObservableObject {
         if status[kind] == .denied { return openSettings(kind) }
         switch kind {
         case .accessibility:
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
             _ = AXIsProcessTrustedWithOptions(opts)
             openSettings(kind)
         case .screenRecording:

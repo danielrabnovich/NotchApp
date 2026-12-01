@@ -219,6 +219,7 @@ struct SettingsSidebar: View {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
                 }
+                .accessibilityLabel("Clear search")
                 .buttonStyle(.plain)
             } else {
                 Text("⌘F")
@@ -313,7 +314,11 @@ extension SettingsPane {
         case .addOns: ["features", "tabs", "enable", "disable", "music", "calendar", "timer", "mixer", "stats", "tools", "agents", "clipboard"]
         case .appearance: ["accent", "color", "colour", "animation", "bouncy", "shadow", "theme", "haptic", "haptics", "alerts", "notifications", "banners"]
         case .live: ["glances", "live activities", "compact", "density", "spacing", "pin", "beside the notch", "menu bar", "cpu", "battery", "vpn", "network", "agents", "disk", "keep awake", "layout", "apple shortcuts", "shortcuts app", "duo", "duobar"]
-        case .assistant: ["search", "ollama", "ai", "model", "web", "weather", "files", "pictures", "screenshots", "ocr", "notifications"]
+        case .assistant: ["search", "chat", "conversation", "follow-up", "web", "weather", "files", "pictures", "screenshots", "ocr", "notifications", "screen questions", "brave"]
+        case .text: ["ai commands", "selection", "selected text", "rewrite", "translate", "summarize", "ask about this", "bar", "grammar"]
+        case .guide: ["voice", "point", "pointer", "cursor", "clicky", "speak", "hold", "drag", "area", "color", "colour", "agent", "agents", "background", "research", "walkthrough", "steps", "click for me", "type"]
+        case .recall: ["history", "remember", "seen", "screen history", "timeline", "your data"]
+        case .models: ["ollama", "ai", "model", "claude", "codex", "openai", "anthropic", "gemini", "apple intelligence", "api key", "llm", "local"]
         case .home: ["music", "spotify", "now playing", "visualizer", "cards", "layout", "weather", "clock", "world clock", "batteries",
                      "calendar", "events", "meetings", "zoom", "meet", "teams", "join", "alerts", "transcribe", "transcripts", "captions",
                      "notes", "action items", "birthdays", "leave"]
@@ -351,7 +356,7 @@ extension SettingsPane {
     /// Pages whose settings all belong to their feature: while it's off, the page offers to turn it
     /// on instead. (Keyboard Shortcuts and Updates keep their settings in view.)
     var switchHidesPage: Bool {
-        [.assistant, .shelf, .tasks, .timer, .stats, .tools, .agents, .controls].contains(self)
+        [.assistant, .guide, .recall, .shelf, .tasks, .timer, .stats, .tools, .agents, .controls].contains(self)
     }
 
     var offDetail: String {
@@ -365,6 +370,9 @@ extension SettingsPane {
         }
         switch self {
         case .assistant: return bind(\.assistantEnabled)
+        case .text: return bind(\.selectionPill)
+        case .guide: return bind(\.guideEnabled)
+        case .recall: return bind(\.recall)
         case .shelf: return bind(\.shelfEnabled)
         case .tasks: return bind(\.tasksEnabled)
         case .timer: return bind(\.timerEnabled)
@@ -467,6 +475,7 @@ struct InfoButton: View {
                 .foregroundStyle(hovering || showing ? .primary : .secondary)
                 .contentShape(Circle())
         }
+        .accessibilityLabel("More information")
         .buttonStyle(.plain)
             .onHover { on in
                 hovering = on
@@ -546,6 +555,8 @@ private struct PaneShortcuts: View {
     private var actions: [HotKeys.Action] {
         switch pane {
         case .assistant: [.search]
+        case .text: [.askScreen]
+        case .guide: [.guide, .guideArea, .guideType]
         case .home: [.home]
         case .hud: [.mixer]
         case .shelf: [.shelf, .downloads, .clipboard]
@@ -684,7 +695,7 @@ private struct FooterButton: View {
     @ObservedObject private var updater = AppUpdater.shared
     @State private var hovering = false
 
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
+    private var version: String { AppUpdater.currentVersion }
 
     var body: some View {
         HStack(spacing: 8) {

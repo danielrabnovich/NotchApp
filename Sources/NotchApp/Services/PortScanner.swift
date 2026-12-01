@@ -133,6 +133,7 @@ final class DevServerWatcher {
         guard enabled else { return }
         scan()
         let t = Timer(timeInterval: 8, repeats: true) { _ in MainActor.assumeIsolated { DevServerWatcher.shared.scan() } }
+        t.tolerance = 0.8
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

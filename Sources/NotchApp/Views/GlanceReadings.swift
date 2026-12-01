@@ -63,6 +63,7 @@ struct AppActionGlyphs: View {
                         .onTapGesture {
                             if let vm = NotchPresenter.shared.primary { actions.runGlance(command, in: vm) }
                         }
+                        .accessibilityAddTraits(.isButton)
                         .help(command.title)
                 } else {
                     Image(systemName: command.icon)
@@ -172,6 +173,7 @@ struct ShortcutGlyphs: View {
                 if picked.count > 1 {
                     tile.contentShape(Rectangle())
                         .onTapGesture { Haptics.tap(); shortcuts.run(s) }
+                        .accessibilityAddTraits(.isButton)
                         .help(s.name)
                 } else {
                     tile

@@ -49,6 +49,7 @@ final class FocusMonitor: ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
                 MainActor.assumeIsolated { FocusMonitor.shared.refresh() }
             }
+            timer?.tolerance = 3.0
         } else {
             source?.cancel()
             source = nil

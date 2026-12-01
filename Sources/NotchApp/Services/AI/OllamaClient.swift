@@ -22,7 +22,8 @@ enum OllamaClient {
         URL(string: AppSettings.shared.ollamaURL) ?? URL(string: "http://localhost:11434")!
     }
 
-    @MainActor static var model: String { AppSettings.shared.ollamaModel }
+    /// The Ollama model for the work running now (a feature's own, else the default).
+    @MainActor static var model: String { AppSettings.shared.activeModel(for: .local) }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -68,7 +69,7 @@ enum OllamaClient {
     }
 
     static func status() async -> Status {
-        let provider = await AppSettings.shared.aiProvider
+        let provider = await AppSettings.shared.activeProvider
         if provider == .apple {
             return AppleModel.isAvailable ? .ready : .appleUnavailable(AppleModel.unavailableReason ?? "Apple Intelligence isn't available")
         }
@@ -187,7 +188,7 @@ enum OllamaClient {
     /// Single-shot chat. With `json: true` the model is constrained to emit a JSON object.
     /// Models whose runner has no JSON mode get the same request with JSON asked for in the prompt.
     static func chat(system: String, user: String, images: [Data] = [], json: Bool = false, temperature: Double = 0.2) async throws -> String {
-        if await AppSettings.shared.aiProvider == .apple {
+        if await AppSettings.shared.activeProvider == .apple {
             return try await AppleModel.chat(system: system, user: user, json: json, temperature: temperature)
         }
         if let cli = await CLIAgent.active() {
@@ -231,10 +232,10 @@ enum OllamaClient {
     /// Cloud models are assumed to; one that can't is asked again without the picture.
     static func supportsVision(allowCloud: Bool = true) async -> Bool {
         // Apple's model reads text only: the screen is read for it instead.
-        if await AppSettings.shared.aiProvider == .apple { return false }
+        if await AppSettings.shared.activeProvider == .apple { return false }
         if allowCloud, await CloudLLM.active != nil { return true }
         // Claude Code and Codex both take pictures.
-        if allowCloud, await AppSettings.shared.aiProvider.cliTool != nil { return true }
+        if allowCloud, await AppSettings.shared.activeProvider.cliTool != nil { return true }
         let name = await model
         if let known = await MainActor.run(body: { visionSupport[name] }) { return known }
         var request = URLRequest(url: await baseURL.appendingPathComponent("api/show"))
@@ -290,7 +291,7 @@ enum OllamaClient {
     /// (screen questions, when Settings says the screen stays on this Mac).
     static func chatStream(system: String, user: String, images: [Data] = [], temperature: Double = 0.3, allowCloud: Bool = true,
                            onText: @escaping @Sendable (String) async -> Void) async throws -> String {
-        if await AppSettings.shared.aiProvider == .apple {
+        if await AppSettings.shared.activeProvider == .apple {
             return try await AppleModel.stream(system: system, user: user, temperature: temperature, onText: onText)
         }
         if allowCloud, let cli = await CLIAgent.active() {

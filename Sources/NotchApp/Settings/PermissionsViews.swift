@@ -111,6 +111,9 @@ enum Onboarding {
 private struct OnboardingView: View {
     let done: () -> Void
     @ObservedObject private var permissions = Permissions.shared
+    @EnvironmentObject private var settings: AppSettings
+    /// First what the notch is for, then the permissions that needs.
+    @State private var step = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -119,31 +122,37 @@ private struct OnboardingView: View {
                     .resizable()
                     .frame(width: 72, height: 72)
                     .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-                Text("Welcome to NotchApp")
+                    .accessibilityHidden(true)
+                Text(step == 0 ? "Welcome to NotchApp" : "A few permissions")
                     .font(.system(size: 24, weight: .bold))
-                Text("Your notch becomes a search bar, a shelf, your day at a glance, and actions for whatever app you're in.")
+                Text(step == 0 ? "Your notch becomes a search bar and more. Pick what you'd like in it: you can change any of it later in Settings."
+                               : "macOS asks before NotchApp can do some things. Grant them now, or when a feature first needs one.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: 400)
+                    .frame(maxWidth: 420)
             }
-            .padding(.top, 40)
-            .padding(.bottom, 20)
+            .padding(.top, 36)
+            .padding(.bottom, 18)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    group(.essential, note: "Needed for most of what makes NotchApp useful.")
-                    group(.recommended, note: "Grant these now or when you first need them.")
-                    group(.optional, note: "Each one asks on its own the first time you use its feature.")
+                if step == 0 {
+                    FeaturePicker().padding(.horizontal, 28).padding(.bottom, 12)
+                } else {
+                    VStack(alignment: .leading, spacing: 16) {
+                        group(.essential, note: "Needed for most of what makes NotchApp useful.")
+                        group(.recommended, note: "Grant these now or when you first need them.")
+                        group(.optional, note: "Each one asks on its own the first time you use its feature.")
+                    }
+                    .padding(.horizontal, 28)
+                    .padding(.bottom, 12)
                 }
-                .padding(.horizontal, 28)
-                .padding(.bottom, 12)
             }
 
             VStack(spacing: 10) {
                 HStack(spacing: 6) {
                     Text("Hover over the notch, or press")
-                    Text(HotKeys.combo(for: .search)?.display ?? "⌘Space")
+                    Text(HotKeys.combo(for: .search)?.display ?? "⌃⌥G")
                         .font(.system(size: 11, weight: .semibold))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.1)))
@@ -151,13 +160,22 @@ private struct OnboardingView: View {
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                Button(action: done) {
-                    Text(permissions.essentialsGranted ? "Start Using NotchApp" : "Continue Without Accessibility")
-                        .frame(maxWidth: .infinity)
+                HStack(spacing: 10) {
+                    if step == 1 {
+                        Button("Back") { withAnimation(.snappy) { step = 0 } }
+                            .buttonStyle(.capsule)
+                            .controlSize(.large)
+                    }
+                    Button {
+                        if step == 0 { withAnimation(.snappy) { step = 1 } } else { done() }
+                    } label: {
+                        Text(step == 0 ? "Continue" : permissions.essentialsGranted ? "Start Using NotchApp" : "Continue Without Accessibility")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.capsuleProminent)
+                    .controlSize(.large)
+                    .keyboardShortcut(.defaultAction)
                 }
-                .buttonStyle(.capsuleProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 28)
             .padding(.vertical, 20)
@@ -185,6 +203,75 @@ private struct OnboardingView: View {
             }
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.04)))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        }
+    }
+}
+
+/// The welcome window's first step: what the notch is for. Each tile switches the features behind it
+/// on or off (Search is always there), so a new notch starts with only what the person wants.
+private struct FeaturePicker: View {
+    @EnvironmentObject private var s: AppSettings
+
+    private struct Feature: Identifiable {
+        let id: String
+        let icon: String
+        let title: String
+        let detail: String
+        let isOn: (AppSettings) -> Bool
+        let set: (AppSettings, Bool) -> Void
+    }
+
+    private let features: [Feature] = [
+        Feature(id: "music", icon: "music.note", title: "Music", detail: "What's playing, beside the notch and on Home",
+                isOn: { $0.musicEnabled }, set: { $0.musicEnabled = $1 }),
+        Feature(id: "files", icon: "tray.full", title: "Files", detail: "A shelf to drop files on, and recent downloads",
+                isOn: { $0.shelfEnabled }, set: { $0.shelfEnabled = $1; $0.downloadsEnabled = $1 }),
+        Feature(id: "day", icon: "calendar", title: "Your day", detail: "Calendar, meeting alerts with Join, weather",
+                isOn: { $0.calendarEnabled }, set: { $0.calendarEnabled = $1 }),
+        Feature(id: "tasks", icon: "checklist", title: "Tasks & notes", detail: "A to-do list and a scratchpad",
+                isOn: { $0.tasksEnabled }, set: { $0.tasksEnabled = $1; $0.notesEnabled = $1 }),
+        Feature(id: "clipboard", icon: "doc.on.clipboard", title: "Clipboard history", detail: "What you copied, encrypted on this Mac",
+                isOn: { $0.clipboardHistory }, set: { $0.clipboardHistory = $1 }),
+        Feature(id: "notifications", icon: "bell.badge", title: "Notifications", detail: "Messages in the notch, with Reply",
+                isOn: { $0.notificationMirror != .off }, set: { $0.notificationMirror = $1 ? .chats : .off }),
+        Feature(id: "mac", icon: "gauge.with.dots.needle.33percent", title: "Your Mac", detail: "Stats, controls, network and cleaner",
+                isOn: { $0.statsEnabled }, set: { $0.statsEnabled = $1; $0.controlsEnabled = $1; $0.toolsEnabled = $1 }),
+        Feature(id: "agents", icon: "terminal", title: "Coding agents", detail: "Claude Code, Codex and others: who's waiting",
+                isOn: { $0.agentsEnabled }, set: { $0.agentsEnabled = $1 }),
+    ]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+            ForEach(features) { feature in
+                let on = feature.isOn(s)
+                Button { feature.set(s, !on) } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: feature.icon)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(on ? Color.accentColor : .secondary)
+                            .frame(width: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(feature.title).font(.system(size: 13, weight: .semibold))
+                            Text(feature.detail).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(on ? Color.accentColor : Color.secondary.opacity(0.5))
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(on ? Color.accentColor.opacity(0.08) : Color.primary.opacity(0.04)))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(on ? Color.accentColor.opacity(0.5) : Color.primary.opacity(0.08)))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+                .accessibilityHint(on ? "On. Click to turn off." : "Off. Click to turn on.")
+            }
         }
     }
 }

@@ -72,6 +72,7 @@ final class DeviceBatteries: ObservableObject {
     func start() {
         refresh()
         let t = Timer(timeInterval: 90, repeats: true) { _ in MainActor.assumeIsolated { DeviceBatteries.shared.refresh() } }
+        t.tolerance = 9.0
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

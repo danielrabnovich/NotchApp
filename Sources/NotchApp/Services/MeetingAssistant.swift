@@ -76,6 +76,9 @@ final class MeetingAssistant: ObservableObject {
     @Published private(set) var stage: [UUID: Stage] = [:]
     private var call: MeetingMonitor.Call?
     private var recording: MeetingRecording?
+    /// Calls recorded since launch: never mistaken for ones a crash cut off (`recover`), even while
+    /// they're still being written or finished.
+    private var recordedHere: Set<UUID> = []
     private var askPrompt: UUID?
     private var lastNameAlert = Date.distantPast
     private var pipelines: [UUID: Task<Void, Never>] = [:]
@@ -96,18 +99,42 @@ final class MeetingAssistant: ObservableObject {
     func meeting(_ id: UUID) -> Meeting? { meetings.first { $0.id == id } }
 
     /// The tracks a meeting has on disk.
+    /// The call's sound files, ready to play or transcribe. Finished calls keep their sound sealed
+    /// (DataVault); these are then opened copies in a private temporary folder.
     func tracks(_ id: UUID) -> [LiveCaptions.Speaker: URL] {
         var found: [LiveCaptions.Speaker: URL] = [:]
         for side in [LiveCaptions.Speaker.them, .you] {
             let url = MeetingRecording.trackURL(side, in: Self.folder(for: id))
-            if FileManager.default.fileExists(atPath: url.path) { found[side] = url }
+            guard FileManager.default.fileExists(atPath: url.path) else { continue }
+            found[side] = DataVault.openedCopy(of: url, named: "\(id.uuidString)-\(url.lastPathComponent)") ?? url
         }
         return found
     }
 
+    /// Whether the call has sound, without opening it.
+    func hasTracks(_ id: UUID) -> Bool {
+        [LiveCaptions.Speaker.them, .you].contains {
+            FileManager.default.fileExists(atPath: MeetingRecording.trackURL($0, in: Self.folder(for: id)).path)
+        }
+    }
+
+    /// Seals a finished call's sound files (left in the clear while it records and is transcribed).
+    private func sealTracks(_ id: UUID) {
+        let urls = [LiveCaptions.Speaker.them, .you].map { MeetingRecording.trackURL($0, in: Self.folder(for: id)) }
+        DispatchQueue.global(qos: .utility).async {
+            for url in urls where FileManager.default.fileExists(atPath: url.path) { DataVault.sealFile(at: url) }
+        }
+    }
+
     private init() {
-        load()
-        recover()
+        // Transcripts are sealed: read once the data key is ready (it can wait on a Keychain prompt).
+        // (On the next turn: `whenReady` can run at once, and `shared` is still being made here.)
+        DataVault.whenReady {
+            DispatchQueue.main.async {
+                MeetingAssistant.shared.load()
+                MeetingAssistant.shared.recover()
+            }
+        }
     }
 
     // MARK: - The call
@@ -141,6 +168,7 @@ final class MeetingAssistant: ObservableObject {
         let session = MeetingRecording(id: id, folder: Self.folder(for: id), title: call.title, app: call.app, started: call.started,
                                        sides: tracks, inPerson: call.inPerson, attendees: call.attendees)
         recording = session
+        recordedHere.insert(id)
         LiveCaptions.shared.startRecording(session, sides: listen, vocabulary: Self.vocabulary(title: call.title, attendees: call.attendees))
         DebugHooks.log("MEETING recording \(id) tracks=\(tracks) listen=\(listen)")
     }
@@ -200,8 +228,8 @@ final class MeetingAssistant: ObservableObject {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         for dir in dirs {
-            guard let id = UUID(uuidString: dir.lastPathComponent), meeting(id) == nil,
-                  let data = try? Data(contentsOf: MeetingRecording.journalURL(in: dir)),
+            guard let id = UUID(uuidString: dir.lastPathComponent), meeting(id) == nil, !recordedHere.contains(id),
+                  let data = DataVault.read(MeetingRecording.journalURL(in: dir)),
                   let journal = try? decoder.decode(MeetingRecording.Journal.self, from: data) else { continue }
             // It ended about when its sound did.
             let ended = tracks(id).values.compactMap { (try? fm.attributesOfItem(atPath: $0.path))?[.modificationDate] as? Date }.max()
@@ -245,6 +273,7 @@ final class MeetingAssistant: ObservableObject {
             stage[id] = nil
             pipelines[id] = nil
             wantsNotes.remove(id)
+            sealTracks(id)
         }
     }
 
@@ -663,7 +692,7 @@ final class MeetingAssistant: ObservableObject {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         if let data = try? encoder.encode(meeting) {
-            try? data.write(to: Self.folder.appendingPathComponent("\(meeting.id.uuidString).json"), options: .atomic)
+            DataVault.write(data, to: Self.folder.appendingPathComponent("\(meeting.id.uuidString).json"))
         }
     }
 
@@ -671,8 +700,21 @@ final class MeetingAssistant: ObservableObject {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: nil)) ?? []
-        meetings = files.filter { $0.pathExtension == "json" }
-            .compactMap { try? decoder.decode(Meeting.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.started > $1.started }
+        let jsons = files.filter { $0.pathExtension == "json" }
+        let loaded = jsons.compactMap { url in DataVault.read(url).flatMap { try? decoder.decode(Meeting.self, from: $0) } }
+        // A call that ended before the data key was ready couldn't be written yet: kept, and saved now.
+        let pending = meetings.filter { m in !loaded.contains { $0.id == m.id } }
+        meetings = (loaded + pending).sorted { $0.started > $1.started }
+        pending.forEach(save)
+        // Transcripts and sound from before encryption at rest: sealed now.
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        for meeting in meetings {
+            let url = Self.folder.appendingPathComponent("\(meeting.id.uuidString).json")
+            if !DataVault.isSealed((try? Data(contentsOf: url)) ?? Data()), let data = try? encoder.encode(meeting) {
+                DataVault.write(data, to: url)
+            }
+            if meeting.refined == true || meeting.notes != nil { sealTracks(meeting.id) }
+        }
     }
 }

@@ -120,6 +120,7 @@ struct OpenNotchView: View {
                         .font(.system(size: 12))
                         .foregroundStyle(.white.opacity(0.7))
                 }
+                .accessibilityLabel("Settings")
                 .buttonStyle(NotchIconButtonStyle(size: 24))
             }
     }

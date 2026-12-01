@@ -98,6 +98,9 @@ final class HotKeys: ObservableObject {
         case askArea
         case emoji
         case terminal
+        case guide
+        case guideArea
+        case guideType
 
         /// Center and the thirds and quarters start off: their keys (Rectangle's) are tabs' with ⌃⌥.
         var onByDefault: Bool {
@@ -172,6 +175,9 @@ final class HotKeys: ObservableObject {
             case .askArea: "Z"
             case .emoji: "E"
             case .terminal: "`"
+            case .guide: "H"
+            case .guideArea: "L"
+            case .guideType: "Y"
             }
         }
 
@@ -198,6 +204,9 @@ final class HotKeys: ObservableObject {
             case .askArea: "Ask about an area of the screen"
             case .emoji: "Emoji & symbols"
             case .terminal: "Terminal"
+            case .guide: "Guide: hold and ask out loud"
+            case .guideArea: "Guide: drag over something, then ask"
+            case .guideType: "Guide: type a question"
             case .windowLeft: "Window: left half"
             case .windowRight: "Window: right half"
             case .windowMaximize: "Window: maximize"
@@ -264,6 +273,9 @@ final class HotKeys: ObservableObject {
             case .askArea: UInt32(kVK_ANSI_Z)
             case .emoji: UInt32(kVK_ANSI_E)
             case .terminal: UInt32(kVK_ANSI_Grave)
+            case .guide: UInt32(kVK_ANSI_H)
+            case .guideArea: UInt32(kVK_ANSI_L)
+            case .guideType: UInt32(kVK_ANSI_Y)
             }
         }
     }
@@ -351,20 +363,28 @@ final class HotKeys: ObservableObject {
         guard s.hotKeysEnabled, !suspended else { return }
 
         if handler == nil {
-            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            // Released too, for keys that are held (Guide listens while it's down).
+            var specs = [EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
+                         EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased))]
             InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
                 var id = EventHotKeyID()
                 GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                   nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
                 let index = Int(id.id)
+                let released = GetEventKind(event) == UInt32(kEventHotKeyReleased)
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated {
                         guard Action.allCases.indices.contains(index) else { return }
-                        HotKeys.shared.perform(Action.allCases[index])
+                        let action = Action.allCases[index]
+                        if released {
+                            if action == .guide { GuideStore.shared.keyUp() }
+                        } else {
+                            HotKeys.shared.perform(action)
+                        }
                     }
                 }
                 return noErr
-            }, 1, &spec, nil, &handler)
+            }, specs.count, &specs, nil, &handler)
         }
 
         var failed: Set<Action> = []
@@ -455,6 +475,15 @@ final class HotKeys: ObservableObject {
             return
         case .terminal:
             TerminalWindow.shared.toggle()
+            return
+        case .guide:
+            GuideStore.shared.keyDown()
+            return
+        case .guideArea:
+            GuideStore.shared.pickArea()
+            return
+        case .guideType:
+            GuideTypeBox.shared.toggle()
             return
         case .emoji:
             guard vm.tabs.contains(.ask) else { return }

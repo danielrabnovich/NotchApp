@@ -246,6 +246,7 @@ struct ReposCard: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { monitor.reveal(repo) }
+                    .accessibilityAddTraits(.isButton)
                     .contextMenu { menu(repo) }
                 } else {
                     ViewThatFits(in: .vertical) {
@@ -327,6 +328,7 @@ struct SentryCard: View {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .onTapGesture { if let u = top.url { NSWorkspace.shared.open(u) } }
+                    .accessibilityAddTraits(.isButton)
                 } else {
                     ViewThatFits(in: .vertical) {
                         ForEach((1...max(1, min(4, sentry.issues.count))).reversed(), id: \.self) { n in

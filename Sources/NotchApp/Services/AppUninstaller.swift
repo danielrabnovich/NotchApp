@@ -105,30 +105,34 @@ final class AppUninstaller: ObservableObject {
         }
     }
 
+    /// Whether a file in ~/Library/<location> belongs to the app: named by its bundle ID in any of the
+    /// usual forms, or (in Application Support, Caches and Logs) exactly by its name of four letters or more.
+    nonisolated static func isLeftover(_ name: String, in location: String, appName: String, bundleID: String?) -> Bool {
+        let file = name.lowercased()
+        let appName = appName.lowercased()
+        if let id = bundleID?.lowercased(), !id.isEmpty {
+            // com.foo.bar (the name itself: its last part isn't an extension), com.foo.bar.plist,
+            // com.foo.bar.savedState, com.foo.bar.helper, TEAMID.com.foo.bar and TEAMID.com.foo.bar.plist.
+            if file == id || file.hasPrefix(id + ".") { return true }
+            if file.hasSuffix("." + id) || (file as NSString).deletingPathExtension.hasSuffix("." + id) { return true }
+        }
+        // Folders named exactly like the app ("Slack" in Application Support). Short or generic
+        // names would catch other apps' data, so only exact names of four letters or more count.
+        guard appName.count >= 4, ["application support", "caches", "logs"].contains(location.lowercased()) else { return false }
+        return file == appName || file == appName.replacingOccurrences(of: " ", with: "")
+    }
+
     nonisolated private static func leftovers(name: String, bundleID: String?) -> [Cleaner.Item] {
         let fm = FileManager.default
         let library = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library")
         let id = bundleID?.lowercased()
         let appName = name.lowercased()
-        let compactName = appName.replacingOccurrences(of: " ", with: "")
         var found: [URL] = []
         for location in locations {
             let folder = library.appendingPathComponent(location)
             guard let children = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { continue }
-            for child in children {
-                let file = child.lastPathComponent.lowercased()
-                let stem = (file as NSString).deletingPathExtension
-                var match = false
-                if let id {
-                    // com.foo.bar, com.foo.bar.plist, com.foo.bar.savedState, TEAMID.com.foo.bar, com.foo.bar.helper
-                    match = stem == id || file.hasPrefix(id + ".") || stem.hasSuffix("." + id) || file == id + ".savedstate"
-                }
-                // Folders named exactly like the app ("Slack" in Application Support). Short or generic
-                // names would catch other apps' data, so only exact names of four letters or more count.
-                if !match, appName.count >= 4, ["application support", "caches", "logs"].contains(location.lowercased()) {
-                    match = file == appName || file == compactName
-                }
-                if match { found.append(child) }
+            for child in children where isLeftover(child.lastPathComponent, in: location, appName: appName, bundleID: id) {
+                found.append(child)
             }
         }
         return found.map { Cleaner.Item(url: $0, size: Cleaner.allocatedSize($0)) }.sorted { $0.size > $1.size }

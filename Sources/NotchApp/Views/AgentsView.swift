@@ -113,9 +113,10 @@ private struct PeriodPicker: View {
 
 private struct SessionsList: View {
     @EnvironmentObject private var agents: AgentMonitor
+    @ObservedObject private var guide = GuideAgents.shared
 
     var body: some View {
-        if agents.sessions.isEmpty {
+        if agents.sessions.isEmpty, guide.agents.isEmpty {
             VStack(spacing: 6) {
                 Image(systemName: "sparkles").font(.system(size: 18))
                 Text(agents.installed.isEmpty ? "No coding agents found on this Mac" : "No agent sessions in the last hour")
@@ -128,7 +129,10 @@ private struct SessionsList: View {
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 1) {
+                    // Guide's own agents first while one's at work; finished ones go under the sessions.
+                    ForEach(guide.agents.filter(\.isWorking)) { GuideAgentRow(agent: $0) }
                     ForEach(agents.sessions) { SessionRow(session: $0) }
+                    ForEach(guide.agents.filter { !$0.isWorking }.prefix(8)) { GuideAgentRow(agent: $0) }
                 }
             }
         }
@@ -198,6 +202,7 @@ private struct SessionRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { agents.focus(session) }
+        .accessibilityAddTraits(.isButton)
         .help(session.directory ?? session.title)
     }
 
@@ -513,6 +518,101 @@ private struct ValueBars: View {
                 .font(.system(size: 8.5, weight: .medium))
                 .foregroundStyle(.white.opacity(0.35))
             }
+        }
+    }
+}
+
+/// An agent Guide started: what it's doing now (or what it found), and ways to open what it made.
+private struct GuideAgentRow: View {
+    let agent: GuideAgents.Agent
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "cursorarrow.rays")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.teal.gradient))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(agent.title).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                HStack(spacing: 4) {
+                    if agent.isWorking, let icon = agent.steps.last?.icon {
+                        Image(systemName: icon).font(.system(size: 8.5, weight: .semibold))
+                    }
+                    Text(agent.status).lineLimit(1)
+                }
+                .font(.system(size: 9.5))
+                .foregroundStyle(.white.opacity(agent.state == .failed ? 0.55 : 0.4))
+            }
+            Spacer(minLength: 6)
+            if hovering { actions } else { status }
+        }
+        .frame(height: 32)
+        .padding(.horizontal, 6)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hovering ? 0.06 : 0)))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { if !agent.isWorking { GuideAgents.shared.open(agent) } }
+        .accessibilityAddTraits(.isButton)
+        .help(agent.task)
+        .contextMenu {
+            if !agent.isWorking { MenuItem("Open Result", "doc.text") { GuideAgents.shared.open(agent) } }
+            MenuItem("Show in Finder", "folder") { GuideAgents.shared.showInFinder(agent) }
+            MenuItem("Copy Task", "doc.on.doc") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(agent.task, forType: .string)
+            }
+            if agent.isWorking {
+                MenuItem("Stop", "stop.fill") { GuideAgents.shared.stop(agent) }
+            } else {
+                MenuItem("Delete", "trash") { GuideAgents.shared.remove(agent) }
+            }
+        }
+    }
+
+    @ViewBuilder private var status: some View {
+        switch agent.state {
+        case .working:
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini).tint(.teal)
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    Text(Duration.seconds(Date().timeIntervalSince(agent.started)).formatted(.time(pattern: .minuteSecond)))
+                        .monospacedDigit()
+                }
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.teal)
+            }
+        case .done:
+            Text((agent.finished ?? agent.started).formatted(.relative(presentation: .named)))
+                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+        case .failed:
+            Label("Didn't finish", systemImage: "exclamationmark.triangle.fill")
+                .font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
+        case .stopped:
+            Text("Stopped").font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 2) {
+            if agent.isWorking {
+                Button { GuideAgents.shared.stop(agent) } label: {
+                    Image(systemName: "stop.fill").font(.system(size: 9, weight: .semibold))
+                }
+                .buttonStyle(NotchIconButtonStyle(size: 22))
+                .help("Stop this agent")
+            } else if GuideAgents.shared.result(of: agent) != nil {
+                Button { GuideAgents.shared.open(agent) } label: {
+                    Image(systemName: "doc.text").font(.system(size: 10, weight: .semibold))
+                }
+                .buttonStyle(NotchIconButtonStyle(size: 22))
+                .help("Open what it made")
+            }
+            Button { GuideAgents.shared.showInFinder(agent) } label: {
+                Image(systemName: "folder").font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(NotchIconButtonStyle(size: 22))
+            .help("Show its folder in Finder")
         }
     }
 }

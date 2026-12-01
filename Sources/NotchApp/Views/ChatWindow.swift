@@ -102,7 +102,7 @@ private final class ChatPanel: NSPanel {
 /// Drags the window from wherever nothing else takes the click. `isMovableByWindowBackground`
 /// alone is unreliable under SwiftUI, which claims many clicks for itself, so the header moves
 /// the window explicitly. Works on the first click, even while another app is in front.
-private struct WindowDragArea: NSViewRepresentable {
+struct WindowDragArea: NSViewRepresentable {
     final class DragView: NSView {
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { true }
@@ -114,9 +114,9 @@ private struct WindowDragArea: NSViewRepresentable {
 }
 
 /// iMessage's blue, for what you sent and the send button.
-private let messageBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
+let messageBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
 /// The same blue, a touch lighter at the top, as Messages' bubbles catch the light.
-private let messageGradient = LinearGradient(colors: [Color(red: 0.2, green: 0.62, blue: 1.0), messageBlue],
+let messageGradient = LinearGradient(colors: [Color(red: 0.2, green: 0.62, blue: 1.0), messageBlue],
                                              startPoint: .top, endPoint: .bottom)
 
 /// What it's doing, with a soft highlight sweeping across the words, as Apple Intelligence's do.
@@ -349,6 +349,7 @@ private struct ChatView: View {
                             }
                             .overlay(Circle().strokeBorder(.white.opacity(canSend ? 0.22 : 0), lineWidth: 0.5))
                     }
+                    .accessibilityLabel("Send")
                     .disabled(!canSend)
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
                     .animation(.easeOut(duration: 0.12), value: canSend)
@@ -607,6 +608,7 @@ private struct ChatWelcome: View {
                         .frame(width: i == index ? 14 : 5, height: 5)
                         .contentShape(Rectangle().inset(by: -4))
                         .onTapGesture { show(i) }
+                        .accessibilityAddTraits(.isButton)
                 }
             }
         }

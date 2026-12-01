@@ -103,6 +103,7 @@ struct TodayPanel: View {
                     .fixedSize()
                     .contentShape(Rectangle())
                     .onTapGesture { calendar.openCalendar() }
+                    .accessibilityAddTraits(.isButton)
                     .help("Open Calendar")
             }
             WeekStrip(now: now, events: settings.calendarEnabled ? calendar.week : [], pitch: pitch, letters: fit.letters,
@@ -711,6 +712,7 @@ private struct WeekStrip: View {
         .onTapGesture {
             withAnimation(Motion.small.animation) { picked = isToday ? nil : day }
         }
+        .accessibilityAddTraits(.isButton)
         .help(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
     }
 }

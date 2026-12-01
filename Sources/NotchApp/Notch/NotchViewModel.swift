@@ -154,7 +154,7 @@ final class NotchViewModel: ObservableObject {
     var bottomRadius: CGFloat {
         if isOpen { return 26 }
         // A Banner hanging under the notch reads as a card.
-        if ActivityCenter.shared.banner != nil { return 20 }
+        if ActivityCenter.shared.banner != nil || GuideStrip.shared.showing { return 20 }
         return hasPhysicalNotch ? 10 : 12
     }
 
@@ -319,14 +319,21 @@ final class NotchViewModel: ObservableObject {
     }
 
     /// A peek shows only on the closed notch, and gives way to a Banner.
-    var showsGlancePeek: Bool { peekedGlance != nil && !isOpen && ActivityCenter.shared.banner == nil && ActivityCenter.shared.reminder == nil }
+    var showsGlancePeek: Bool {
+        peekedGlance != nil && !isOpen && ActivityCenter.shared.banner == nil && ActivityCenter.shared.reminder == nil && !GuideStrip.shared.showing
+    }
 
     var collapsedSize: CGSize {
         var w = notchSize.width + 2 * sideWidth
         var h = notchSize.height
         // A Banner or a reminder tab hangs below; the Glances beside the notch stay as they are.
         let alerts = ActivityCenter.shared
-        if alerts.banner != nil {
+        if GuideStrip.shared.showing {
+            // As a Banner: the notch keeps its width (never narrower than a Banner), and the
+            // sentence takes two lines rather than pushing the notch out past its Glances.
+            w = max(w, ActivityCenter.bannerWidth(notchWidth: notchSize.width))
+            h += GuideStrip.height
+        } else if alerts.banner != nil {
             w = max(w, ActivityCenter.bannerWidth(notchWidth: notchSize.width))
             h += ActivityCenter.bannerHeight
         } else if showsGlancePeek {

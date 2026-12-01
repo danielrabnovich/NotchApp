@@ -245,6 +245,7 @@ private struct CategoryRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { if id != .trash { toggleExpanded() } }
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -328,6 +329,7 @@ private struct Checkbox: View {
                 .foregroundStyle(on ? Color.white : .white.opacity(0.3))
                 .contentTransition(.symbolEffect(.replace))
         }
+        .accessibilityLabel(on ? "Selected" : "Not selected")
         .buttonStyle(.plain)
     }
 }

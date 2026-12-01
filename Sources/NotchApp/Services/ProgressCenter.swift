@@ -71,6 +71,7 @@ final class ProgressCenter: ObservableObject {
         scanTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { _ in
             MainActor.assumeIsolated { ProgressCenter.shared.scanExporters() }
         }
+        scanTimer?.tolerance = 0.3
         rebuild()
     }
 
@@ -114,6 +115,7 @@ final class ProgressCenter: ObservableObject {
             pruneTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
                 MainActor.assumeIsolated { ProgressCenter.shared.pruneExternal() }
             }
+            pruneTimer?.tolerance = 0.5
         }
         rebuild()
     }

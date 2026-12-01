@@ -40,6 +40,7 @@ struct LiveSide: View {
             .frame(width: LiveActivities.overflowWidth, height: 16)
             .background(Capsule().fill(.white.opacity(0.1)))
             .help("\(row.overflow) more: there's no room beside the notch on this screen")
+            .accessibilityLabel("\(row.overflow) more Glances")
     }
 }
 
@@ -53,8 +54,18 @@ struct GlanceButton<Label: View>: View {
     @State private var hovering = false
     @State private var pressed = false
     @State private var longPressed = false
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    /// What VoiceOver reads: the Glance's peek (its name, reading and details), worked out only while
+    /// VoiceOver runs, since some readings ask the system (the battery's time left) each time.
+    private var spoken: (label: String, value: String) {
+        guard voiceOver else { return (item.title, "") }
+        let content = GlancePeek.content(for: item)
+        return (content.title, content.detail)
+    }
 
     var body: some View {
+        let spoken = spoken
         label()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
@@ -78,6 +89,7 @@ struct GlanceButton<Label: View>: View {
                 GlanceActions.perform(item, in: viewModel)
                 Tips.shared.note(.glanceClicked)
             }
+            .accessibilityAddTraits(.isButton)
             // Press and hold: open the notch on this Glance's details instead.
             .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 6) {
                 longPressed = true
@@ -88,6 +100,13 @@ struct GlanceButton<Label: View>: View {
             .contextMenu { GlanceMenu(item: item, viewModel: viewModel) }
             .animation(.easeOut(duration: 0.12), value: hovering)
             .animation(.spring(response: 0.25, dampingFraction: 0.7), value: pressed)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(spoken.label)
+            .accessibilityValue(spoken.value)
+            .accessibilityHint(voiceOver ? GlanceActions.hint(for: item) : "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { GlanceActions.perform(item, in: viewModel) }
+            .accessibilityAction(named: "Show Details") { GlanceActions.openDetail(item, in: viewModel) }
     }
 }
 

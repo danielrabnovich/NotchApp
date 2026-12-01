@@ -1,4 +1,5 @@
 import AppKit
+import NotchKit
 import Security
 
 /// Keeps NotchApp itself up to date from the GitHub repo's releases: checks the latest one (daily,
@@ -31,7 +32,11 @@ final class AppUpdater: ObservableObject {
     @Published private(set) var lastChecked: Date?
     private var timer: Timer?
 
-    static var currentVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+    /// The full version, beta suffix included ("1.13.0-beta.2"); CFBundleShortVersionString holds numbers only.
+    nonisolated static var currentVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "NotchAppVersion") as? String)
+            ?? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0"
+    }
 
     func start() {
         Self.forgetSavedToken()
@@ -40,6 +45,7 @@ final class AppUpdater: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 24 * 3600, repeats: true) { _ in
             MainActor.assumeIsolated { AppUpdater.shared.check(quietly: true) }
         }
+        timer?.tolerance = 60
     }
 
     /// Builds from when the repo was private kept a GitHub token in the Keychain; it isn't needed
@@ -52,15 +58,23 @@ final class AppUpdater: ObservableObject {
 
     // MARK: - Checking
 
+    /// Prereleases are offered too (Settings → About → Get beta updates).
+    static var wantsBetas: Bool { UserDefaults.standard.bool(forKey: "betaUpdates") }
+
     func check(quietly: Bool = false) {
         guard state != .checking, !isInstalling else { return }
         if !quietly { state = .checking }
         Task {
             do {
-                let release = try await Self.latest()
+                let release = try await Self.latest(includingBetas: Self.wantsBetas)
                 lastChecked = Date()
                 guard let release, Self.isNewer(release.version, than: Self.currentVersion) else {
                     if !quietly { state = .upToDate }
+                    return
+                }
+                // A version this Mac can't run (it needs a newer macOS, found when it was downloaded) isn't offered again.
+                if UserDefaults.standard.string(forKey: "updateUnsupported") == release.version {
+                    if !quietly { state = .failed("NotchApp \(release.version) needs a newer version of macOS.") }
                     return
                 }
                 state = .available(release)
@@ -90,23 +104,34 @@ final class AppUpdater: ObservableObject {
     private static func request(_ url: URL, accept: String = "application/vnd.github+json") async throws -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue(accept, forHTTPHeaderField: "Accept")
-        request.setValue("NotchApp/\(await MainActor.run { currentVersion })", forHTTPHeaderField: "User-Agent")
+        request.setValue("NotchApp/\(currentVersion)", forHTTPHeaderField: "User-Agent")
         return request
     }
 
-    /// The newest published release with a NotchApp zip, or nil when there's none yet.
-    private static func latest() async throws -> Release? {
-        let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest")!
+    /// The newest published release with a NotchApp zip, or nil when there's none yet. Betas come
+    /// from the release list (GitHub's "latest" never points at a prerelease).
+    private static func latest(includingBetas: Bool) async throws -> Release? {
+        let path = includingBetas ? "releases?per_page=20" : "releases/latest"
+        let url = URL(string: "https://api.github.com/repos/\(repo)/\(path)")!
         let (data, response) = try await URLSession.shared.data(for: try await request(url))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         // No release published yet.
         if status == 404 { return nil }
         // Without signing in, GitHub allows 60 requests an hour from one address.
         if status == 403 || status == 429 { throw Failure(message: "GitHub is busy right now. Try again in a little while.") }
-        guard status == 200, let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard status == 200, let json = try? JSONSerialization.jsonObject(with: data) else {
             throw Failure(message: "GitHub didn't answer (\(status)).")
         }
+        let objects: [[String: Any]] = (json as? [[String: Any]]) ?? ((json as? [String: Any]).map { [$0] } ?? [])
+        return objects.compactMap(release(from:))
+            .filter { includingBetas || ReleaseVersion($0.version)?.isPrerelease == false }
+            .max { (ReleaseVersion($0.version) ?? ReleaseVersion("0")!) < (ReleaseVersion($1.version) ?? ReleaseVersion("0")!) }
+    }
+
+    private static func release(from obj: [String: Any]) -> Release? {
+        guard obj["draft"] as? Bool != true else { return nil }
         let tag = (obj["tag_name"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
+        guard ReleaseVersion(tag) != nil else { return nil }
         let assets = obj["assets"] as? [[String: Any]] ?? []
         guard let zip = assets.first(where: { ($0["name"] as? String ?? "").hasSuffix(".zip") }),
               let id = zip["id"] as? Int else { return nil }
@@ -114,31 +139,35 @@ final class AppUpdater: ObservableObject {
                        page: (obj["html_url"] as? String).flatMap(URL.init(string:)))
     }
 
-    /// "1.10.0" is newer than "1.9.2".
+    /// "1.10.0" is newer than "1.9.2"; "1.13.0" is newer than "1.13.0-beta.3".
     nonisolated static func isNewer(_ a: String, than b: String) -> Bool {
-        let pa = a.split(separator: ".").map { Int($0) ?? 0 }, pb = b.split(separator: ".").map { Int($0) ?? 0 }
-        for i in 0..<max(pa.count, pb.count) {
-            let x = i < pa.count ? pa[i] : 0, y = i < pb.count ? pb[i] : 0
-            if x != y { return x > y }
-        }
-        return false
+        guard let x = ReleaseVersion(a) else { return false }
+        guard let y = ReleaseVersion(b) else { return true }
+        return y < x
     }
 
     // MARK: - Installing
 
     func install() {
         guard case .available(let release) = state else { return }
+        // A copy run from a disk image or a translocated download can't be replaced in place.
+        guard !AppLocation.isReadOnly else {
+            state = .failed("Move NotchApp to your Applications folder first, then update.")
+            AppLocation.offerMove(force: true)
+            return
+        }
         state = .installing("Downloading \(release.version)…")
         Task {
             do {
                 let app = try await Self.download(release)
                 state = .installing("Checking it…")
-                try await Self.verify(app)
+                try await Self.verify(app, version: release.version)
                 state = .installing("Restarting…")
                 Tips.rememberRelease(version: release.version, notes: release.notes, page: release.page)
                 try Self.swap(in: app)
             } catch {
                 state = .failed(error.localizedDescription)
+                Self.removeDownloads()
                 ActivityCenter.shared.show(.notice(title: "Update didn't install", detail: error.localizedDescription,
                                                    icon: "exclamationmark.triangle.fill", tone: .warning), for: 5)
             }
@@ -150,6 +179,7 @@ final class AppUpdater: ObservableObject {
         let url = URL(string: "https://api.github.com/repos/\(repo)/releases/assets/\(release.assetID)")!
         let (file, response) = try await URLSession.shared.download(for: try await request(url, accept: "application/octet-stream"))
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Failure(message: "The download didn't come through.") }
+        removeDownloads()
         let work = FileManager.default.temporaryDirectory.appendingPathComponent("NotchAppUpdate-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         // A fixed name: the asset's own name comes from the server and could hold "../".
@@ -167,23 +197,74 @@ final class AppUpdater: ObservableObject {
         return app
     }
 
-    /// The same app (bundle ID), newer, and signed by the same developer as the running copy.
-    private static func verify(_ app: URL) async throws {
+    /// Earlier downloads (a failed or interrupted update) don't pile up in the temporary folder.
+    private static func removeDownloads() {
+        let temp = FileManager.default.temporaryDirectory
+        for item in (try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: nil)) ?? []
+        where item.lastPathComponent.hasPrefix("NotchAppUpdate-") {
+            try? FileManager.default.removeItem(at: item)
+        }
+    }
+
+    /// The same app (bundle ID), one this Mac can run, signed by the same developer as the running
+    /// copy (or one it names as its successor), and, for a Developer ID copy, notarized by Apple.
+    private static func verify(_ app: URL, version: String) async throws {
         guard let bundle = Bundle(url: app), bundle.bundleIdentifier == Bundle.main.bundleIdentifier else {
             throw Failure(message: "The download isn't NotchApp.")
+        }
+        // Checked before anything is swapped: once the old copy is in the Trash, an app that won't
+        // start here would leave no NotchApp at all.
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let minimum = bundle.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String
+        guard ReleaseVersion.system((os.majorVersion, os.minorVersion, os.patchVersion), satisfies: minimum) else {
+            await MainActor.run { UserDefaults.standard.set(version, forKey: "updateUnsupported") }
+            throw Failure(message: "NotchApp \(version) needs macOS \(minimum ?? "") or later.")
+        }
+        guard let archs = bundle.executableArchitectures?.map(\.intValue), archs.contains(Self.runningArchitecture) else {
+            throw Failure(message: "NotchApp \(version) doesn't run on this Mac's processor.")
         }
         guard await Shell.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path], timeout: 60).ok else {
             throw Failure(message: "The download's signature doesn't check out.")
         }
-        // Both must carry a developer's team, and the same one. A copy without one (an ad-hoc build)
-        // can't tell a genuine update from any app with the same bundle ID, so it doesn't install
-        // updates itself; the release page has them.
+        // Both must carry a developer's team. A copy without one (an ad-hoc build) can't tell a
+        // genuine update from any app with the same bundle ID, so it doesn't install updates itself.
         guard let mine = teamIdentifier(Bundle.main.bundleURL) else {
             throw Failure(message: "This copy isn't signed by a developer, so it can't check updates are genuine. Download the update from the release page instead.")
         }
-        guard let theirs = teamIdentifier(app), theirs == mine else {
+        guard let theirs = teamIdentifier(app), trustedTeams(mine).contains(theirs) else {
             throw Failure(message: "The download is signed by someone else.")
         }
+        // A Developer ID copy only takes notarized updates: what Gatekeeper would ask of a download.
+        // (The updater's own download isn't quarantined, so Gatekeeper wouldn't look by itself.)
+        if isDeveloperID(Bundle.main.bundleURL) {
+            guard await Shell.run("/usr/sbin/spctl", ["--assess", "--type", "execute", app.path], timeout: 60).ok else {
+                throw Failure(message: "The download isn't notarized by Apple.")
+            }
+        }
+    }
+
+    /// The running copy's own team, plus any it was built to trust (`NotchAppTrustedTeams`, set by
+    /// build.sh's TRUSTED_TEAMS): how a release moves its users to a new signing team.
+    nonisolated static func trustedTeams(_ mine: String) -> Set<String> {
+        let extra = (Bundle.main.object(forInfoDictionaryKey: "NotchAppTrustedTeams") as? [String]) ?? []
+        return Set([mine] + extra.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+    }
+
+    nonisolated static var runningArchitecture: Int {
+        #if arch(arm64)
+        NSBundleExecutableArchitectureARM64
+        #else
+        NSBundleExecutableArchitectureX86_64
+        #endif
+    }
+
+    /// Signed with a Developer ID Application certificate (what copies outside the App Store carry).
+    nonisolated static func isDeveloperID(_ app: URL) -> Bool {
+        var code: SecStaticCode?, requirement: SecRequirement?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString("anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13]" as CFString,
+                                             [], &requirement) == errSecSuccess else { return false }
+        return SecStaticCodeCheckValidity(code, [], requirement) == errSecSuccess
     }
 
     /// The signing team of an app, read with the Security framework (no shell, so no path can

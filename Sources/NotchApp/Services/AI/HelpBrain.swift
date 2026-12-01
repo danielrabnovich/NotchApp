@@ -136,7 +136,7 @@ enum HelpBrain {
         default: model = "a cloud model (\(s.aiProvider.rawValue))"
         }
         out.append(Entry(id: -3, kind: "live", title: "Your AI model right now",
-                         text: "Search uses \(model). It is \(assistant.aiAvailable ? "ready" : "not ready: \(String(describing: assistant.status))"). Change it in Settings → Search → Intelligence.",
+                         text: "The default model is \(model). It is \(assistant.aiAvailable ? "ready" : "not ready: \(String(describing: assistant.status))"). Change it in Settings → Models, where each feature (Search, Text, Guide, Recall) can also have its own.",
                          pane: "assistant"))
 
         let calendar = EKEventStore.authorizationStatus(for: .event) == .fullAccess
@@ -147,7 +147,7 @@ enum HelpBrain {
                              + ". See and grant them in Settings → Permissions.",
                          pane: "permissions"))
 
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = AppUpdater.currentVersion
         out.append(Entry(id: -5, kind: "live", title: "This copy of NotchApp", text: "Version \(version).", pane: "about"))
         return out
     }

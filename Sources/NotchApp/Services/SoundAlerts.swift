@@ -1,6 +1,6 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreAudio
-import SoundAnalysis
+@preconcurrency import SoundAnalysis
 
 /// Sounds around you, while headphones keep you from hearing them: a doorbell, a knock, a smoke
 /// alarm, a baby, a dog, a siren, a phone. macOS's own sound recognition listens to the microphone

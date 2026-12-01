@@ -13,6 +13,7 @@ struct HomeShot {
     var editing = false
 }
 
+#if NOTCH_DEBUG
 /// Debug (`homeshot <dir>`): Home drawn offscreen in every state that changes its layout (music big,
 /// small or gone; a birthday, a call bar, a busy day, no weather) at two widths, one PNG each plus a
 /// contact sheet. Made-up events, birthdays and weather go in for each shot and the real ones are
@@ -253,3 +254,4 @@ enum HomeShots {
         },
     ]
 }
+#endif

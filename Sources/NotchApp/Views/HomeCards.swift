@@ -92,6 +92,7 @@ struct StatsCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { NotchPresenter.shared.primary?.open(tab: .stats, takeKeyboard: false) }
+        .accessibilityAddTraits(.isButton)
         .help("Open Stats")
         .onAppear { stats.viewerAppeared() }
         .onDisappear { stats.viewerDisappeared() }
@@ -619,6 +620,7 @@ struct MusicTile: View {
                 Button { media.nextTrack() } label: {
                     Image(systemName: "forward.fill").font(.system(size: 11))
                 }
+                .accessibilityLabel("Next track")
                 .buttonStyle(NotchIconButtonStyle(size: 26))
             }
         }
@@ -642,6 +644,7 @@ struct MusicTile: View {
     private func art(_ size: CGFloat) -> some View {
         AlbumArtView(image: media.artwork, size: size, cornerRadius: size > 40 ? 10 : 7)
             .onTapGesture { media.openSourceApp() }
+            .accessibilityAddTraits(.isButton)
             .help(media.appName.map { "Open \($0)" } ?? "")
     }
 
@@ -1012,6 +1015,7 @@ struct CablesCard: View {
                 .lineLimit(1)
                 .contentShape(Rectangle())
                 .onTapGesture { CommandCenter.shared.show(.tools, pane: ToolsPane.cables.rawValue) }
+                .accessibilityAddTraits(.isButton)
                 .help(CableMonitor.verdict(port))
             } else {
                 HomeNote(symbol: "cable.connector", text: small ? "No cable" : "Plug in a USB-C cable")

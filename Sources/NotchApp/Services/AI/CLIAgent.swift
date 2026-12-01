@@ -100,7 +100,8 @@ enum CLIAgent {
     static func active() async -> Config? {
         let (provider, model, custom) = await MainActor.run {
             let s = AppSettings.shared
-            return (s.aiProvider, s.cloudModel(for: s.aiProvider), s.cliPaths[s.aiProvider.rawValue] ?? "")
+            let provider = s.activeProvider
+            return (provider, s.activeModel(for: provider), s.cliPaths[provider.rawValue] ?? "")
         }
         guard let tool = provider.cliTool, let exe = await Locator.shared.executable(for: tool, custom: custom) else { return nil }
         return Config(tool: tool, executable: exe, model: model.trimmingCharacters(in: .whitespaces),
@@ -382,6 +383,75 @@ enum CLIAgent {
         return final
     }
 
+    // MARK: - Background agents
+
+    /// Claude Code as the person has it set up, with `model` ("" for its default), whatever the
+    /// default provider is.
+    static func config(_ tool: Tool, model: String) async -> Config? {
+        let custom = await MainActor.run { AppSettings.shared.cliPaths[tool.providerRawValue] ?? "" }
+        guard let exe = await Locator.shared.executable(for: tool, custom: custom) else { return nil }
+        return Config(tool: tool, executable: exe, model: model, environment: await Locator.shared.environment(for: exe))
+    }
+
+    /// One thing an agent did along the way, or how it ended.
+    enum AgentEvent: Sendable {
+        /// A tool it used: the tool's name and its input.
+        case tool(name: String, input: [String: String])
+        /// What it said between tools.
+        case said(String)
+        case finished(summary: String, failed: Bool, costUSD: Double?)
+    }
+
+    /// The tools an agent has, all of them allowed without asking: the web, reading anything on
+    /// this Mac, and writing only inside its own folder. Nothing else (no commands, no MCP, no
+    /// user settings or hooks), and anything else it tries is turned down, not asked about.
+    static let agentTools = ["WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit"]
+    static let agentRules = ["WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write(./**)", "Edit(./**)"]
+
+    /// Runs `task` as a Claude Code agent in `folder`, headless, reporting each step.
+    static func agent(_ c: Config, task: String, instructions: String, in folder: URL, timeout: TimeInterval,
+                      tools extraTools: [String] = [], mcpConfig: String? = nil,
+                      started: (@Sendable (pid_t) -> Void)? = nil,
+                      onEvent: @escaping @Sendable (AgentEvent) async -> Void) async throws {
+        var args = ["-p", "--output-format", "stream-json", "--verbose",
+                    "--tools", agentTools.joined(separator: ","),
+                    "--permission-mode", "dontAsk",
+                    "--allowedTools"] + agentRules + extraTools
+        if let mcpConfig { args += ["--mcp-config", mcpConfig] }
+        args += ["--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
+                 "--append-system-prompt", instructions]
+        if !c.model.isEmpty { args += ["--model", c.model] }
+        let state = StreamState()
+        let outcome = try await runStreaming(c, args: args, stdin: Data(task.utf8), timeout: timeout, in: folder, started: started) { line in
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
+            switch obj["type"] as? String {
+            case "assistant":
+                if let code = obj["error"] as? String { state.errorCode = code }
+                for block in ((obj["message"] as? [String: Any])?["content"] as? [[String: Any]]) ?? [] {
+                    switch block["type"] as? String {
+                    case "tool_use":
+                        let input = (block["input"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String }
+                        await onEvent(.tool(name: block["name"] as? String ?? "", input: input))
+                    case "text":
+                        if let t = block["text"] as? String, !t.isEmpty { await onEvent(.said(t)) }
+                    default: break
+                    }
+                }
+            case "result":
+                let text = (obj["result"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                state.result = text
+                if obj["is_error"] as? Bool == true { state.error = text.isEmpty ? "Claude Code stopped with an error." : text }
+                await onEvent(.finished(summary: text, failed: obj["is_error"] as? Bool == true, costUSD: obj["total_cost_usd"] as? Double))
+            default: break
+            }
+        }
+        if let error = state.error { throw await failure(error, code: state.errorCode, tool: .claude) }
+        if state.result == nil {
+            throw await failure(outcome.stderr.isEmpty ? "Claude Code exited with code \(outcome.code)." : outcome.stderr,
+                                code: state.errorCode, tool: .claude)
+        }
+    }
+
     // MARK: - Running
 
     /// What a streaming run's events add up to.
@@ -428,14 +498,15 @@ enum CLIAgent {
 
     /// Runs the CLI, feeding `stdin` and handing each stdout line to `onLine`. Stops the process
     /// if the task is cancelled or it runs past the time limit.
-    private static func runStreaming(_ c: Config, args: [String], stdin: Data, timeout: TimeInterval = 300,
+    private static func runStreaming(_ c: Config, args: [String], stdin: Data, timeout: TimeInterval = 300, in folder: URL? = nil,
+                                     started: (@Sendable (pid_t) -> Void)? = nil,
                                      onLine: @escaping @Sendable (String) async -> Void) async throws -> Outcome {
         let box = ProcessBox()
         let p = box.process
         p.executableURL = URL(fileURLWithPath: c.executable)
         p.arguments = args
         p.environment = c.environment
-        p.currentDirectoryURL = try workFolder()
+        p.currentDirectoryURL = try folder ?? workFolder()
         let input = Pipe(), output = Pipe(), errors = Pipe()
         p.standardInput = input
         p.standardOutput = output
@@ -451,6 +522,7 @@ enum CLIAgent {
             errors.fileHandleForReading.readabilityHandler = nil
             throw CLIError(message: "Couldn't start \(c.tool.name) at \(c.executable).")
         }
+        started?(p.processIdentifier)
         // Written off this task so a large prompt (pictures) can't block on a full pipe.
         let writer = input.fileHandleForWriting
         DispatchQueue.global(qos: .userInitiated).async {
@@ -544,9 +616,9 @@ enum CLIAgent {
         let m = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         switch problem(in: m, code: code) {
         case .outdated?:
-            return "This version of \(tool.name) is too old for NotchApp. Update it from Settings → Search."
+            return "This version of \(tool.name) is too old for NotchApp. Update it from Settings → Models."
         case .signedOut?:
-            return "\(tool.name) isn't signed in. Sign in from Settings → Search."
+            return "\(tool.name) isn't signed in. Sign in from Settings → Models."
         case .usageLimit?:
             return "Your \(tool.plan) plan's usage limit is reached for now. \(m)"
         case nil:

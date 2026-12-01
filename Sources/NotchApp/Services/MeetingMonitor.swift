@@ -131,6 +131,7 @@ final class MeetingMonitor: ObservableObject {
         backstop = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { _ in
             MainActor.assumeIsolated { MeetingMonitor.shared.evaluate() }
         }
+        backstop?.tolerance = 2.0
     }
 
     /// The microphone went quiet but the recording should go on: it's now ended by hand.

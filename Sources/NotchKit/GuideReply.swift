@@ -1,0 +1,209 @@
+import Foundation
+
+/// Somewhere a Guide reply points: a numbered control from the list the model was given, or a
+/// spot in the screenshot (its pixels) for what isn't in the list.
+public enum GuidePoint: Equatable, Sendable {
+    case element(Int)
+    case spot(x: Double, y: Double, label: String)
+    /// Control n, pressed by Guide itself (`[CLICK:#12]`), when they asked it to do the step.
+    case press(Int)
+}
+
+/// One sentence of a reply, as it's spoken and shown, with the points made while saying it.
+public struct GuideSegment: Equatable, Sendable {
+    public var text: String
+    public var points: [GuidePoint]
+
+    public init(text: String, points: [GuidePoint] = []) {
+        self.text = text
+        self.points = points
+    }
+}
+
+/// Reads a Guide reply, also while it's still streaming in: the sentences to say, each with the
+/// `[POINT:…]` tags written beside it, so the pointer moves as the voice gets to that part.
+///
+/// Tags: `[POINT:#12]` (control 12), `[POINT:640,212:save button]` (a spot in the picture, with
+/// a label), `[POINT:none]` (nothing to show, ignored). A tag right after a sentence's full stop
+/// belongs to that sentence.
+///
+/// `[AGENT: title | task]` hands a longer job to a background agent; it isn't said either.
+///
+/// `[CLICK:#12]` is Guide pressing control 12 for them (only ever a numbered control).
+///
+/// In a walkthrough, `[NEXT]` at the end means there's another step once they've done this one, and
+/// `[DONE]` that the task is finished; neither is said or shown.
+public enum GuideReply {
+    /// Where a walkthrough stands after this reply.
+    public enum Flow: Equatable, Sendable {
+        /// An answer, not a step.
+        case none
+        /// A step: Guide waits for them to do it, then looks again for the next.
+        case next
+        /// The last step's done.
+        case done
+    }
+
+    /// What a reply does to an agent already started: open what it made, or stop it (its number
+    /// in the list Guide was given, from 1).
+    public enum AgentCommand: Equatable, Sendable {
+        case open(Int)
+        case stop(Int)
+    }
+
+    /// `[AGENT OPEN:1]`, `[AGENT STOP:2]`.
+    public static func agentCommands(_ raw: String) -> [AgentCommand] {
+        raw.matches(of: /\[\s*AGENT\s+(OPEN|STOP)\s*:\s*(\d+)\s*\]/.ignoresCase()).compactMap { m in
+            guard let n = Int(m.output.2) else { return nil }
+            return m.output.1.uppercased() == "OPEN" ? .open(n) : .stop(n)
+        }
+    }
+
+    /// The job the reply hands to a background agent, if it does: a short title and the task in full.
+    public static func agent(_ raw: String) -> (title: String, task: String)? {
+        guard let match = raw.firstMatch(of: /\[\s*AGENT\s*:([^\]]*)\]/.ignoresCase()) else { return nil }
+        let inner = String(match.output.1).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !inner.isEmpty else { return nil }
+        if let bar = inner.firstIndex(of: "|") {
+            let title = inner[..<bar].trimmingCharacters(in: .whitespacesAndNewlines)
+            let task = inner[inner.index(after: bar)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !task.isEmpty { return (title, task) }
+        }
+        return ("", inner)
+    }
+
+    /// Whether the reply hands them a step to do (`[NEXT]`), finishes the task (`[DONE]`), or neither.
+    public static func flow(_ raw: String) -> Flow {
+        let tags = raw.matches(of: flowPattern).map { $0.output.1.uppercased() }
+        if tags.contains("DONE") { return .done }
+        return tags.contains("NEXT") ? .next : .none
+    }
+
+    /// The sentences of `raw` that are settled. While streaming (`final` false), a sentence is held
+    /// back until something follows it, since a tag for it may still be on its way, and so is a
+    /// tag that's only half there.
+    public static func segments(_ raw: String, final: Bool) -> [GuideSegment] {
+        var text = raw
+        if !final, let open = text.lastIndex(of: "["), !text[open...].contains("]") {
+            text = String(text[..<open])
+        }
+        // Each whole tag becomes one private-use character standing for its point (or for nothing).
+        var points: [GuidePoint?] = []
+        var marked = ""
+        var rest = Substring(text)
+        while let match = rest.firstMatch(of: tagPattern) {
+            marked += rest[..<match.range.lowerBound]
+            points.append(point(from: String(rest[match.range])))
+            marked.unicodeScalars.append(Unicode.Scalar(base + UInt32(points.count - 1))!)
+            rest = rest[match.range.upperBound...]
+        }
+        marked += rest
+
+        var done: [GuideSegment] = []
+        var current = GuideSegment(text: "")
+        let chars = Array(marked)
+        for (i, c) in chars.enumerated() {
+            if let index = tagIndex(c) {
+                guard let p = points[index] else { continue }
+                if current.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !done.isEmpty {
+                    done[done.count - 1].points.append(p)
+                } else {
+                    current.points.append(p)
+                }
+                continue
+            }
+            current.text.append(c)
+            guard enders.contains(c) else { continue }
+            let next: Character? = i + 1 < chars.count ? chars[i + 1] : nil
+            let boundary: Bool
+            if c == "\n" {
+                boundary = true
+            } else if let next {
+                boundary = next.isWhitespace || tagIndex(next) != nil || next == "\"" || next == "”" || next == ")"
+            } else {
+                boundary = final
+            }
+            // "1." starting a numbered step isn't a sentence of its own.
+            let said = current.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if boundary, !said.isEmpty, !said.dropLast().allSatisfy(\.isNumber) {
+                current.text = tidy(said)
+                done.append(current)
+                current = GuideSegment(text: "")
+            }
+        }
+        let tail = current.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if final {
+            if !tail.isEmpty {
+                done.append(GuideSegment(text: tidy(tail), points: current.points))
+            } else if !current.points.isEmpty {
+                if done.isEmpty { done.append(GuideSegment(text: "", points: current.points)) } else { done[done.count - 1].points += current.points }
+            }
+            return done
+        }
+        // Nothing said after the last full stop yet: a tag for that sentence may still come.
+        return tail.isEmpty ? Array(done.dropLast()) : done
+    }
+
+    /// The gap a tag leaves ("the sidebar , then") closed up.
+    static func tidy(_ text: String) -> String {
+        text.replacing(/[ \t]+([.,!?;:])/, with: { $0.output.1 })
+            .replacing(/[ \t]{2,}/, with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// The reply as it reads, without tags.
+    public static func readable(_ raw: String) -> String {
+        var text = raw.replacing(tagPattern, with: "")
+        // A tag still streaming in.
+        if let open = text.lastIndex(of: "["), !text[open...].contains("]") {
+            let tail = text[open...].uppercased().filter { !$0.isWhitespace }
+            if ["[POINT", "[CLICK", "[AGENT", "[NEXT", "[DONE"].contains(where: { tail.hasPrefix($0) || $0.hasPrefix(tail) }) { text = String(text[..<open]) }
+        }
+        return tidy(text)
+    }
+
+    /// Text as it should be read aloud: no markdown marks, no code fences.
+    public static func speakable(_ text: String) -> String {
+        text.replacing(/```[\s\S]*?```/, with: "")
+            .replacing(/[*_`#>]+/, with: "")
+            .replacing(/\s{2,}/, with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    nonisolated(unsafe) private static let tagPattern = /\[\s*(?:POINT\s*:[^\]\n]*|CLICK\s*:[^\]\n]*|AGENT\s*:[^\]]*|AGENT\s+(?:OPEN|STOP)\s*:\s*\d+|NEXT|DONE)\s*\]/.ignoresCase()
+    nonisolated(unsafe) private static let flowPattern = /\[\s*(NEXT|DONE)\s*\]/.ignoresCase()
+    private static let base: UInt32 = 0xF0000
+    private static let enders: Set<Character> = [".", "!", "?", "…", "\n"]
+
+    private static func tagIndex(_ c: Character) -> Int? {
+        guard let scalar = c.unicodeScalars.first, c.unicodeScalars.count == 1,
+              scalar.value >= base, scalar.value < base + 0x1000 else { return nil }
+        return Int(scalar.value - base)
+    }
+
+    /// `[POINT:#12]`, `[POINT:12]` with no comma, `[POINT:640, 212 : save button : screen2]`, `[POINT:none]`.
+    static func point(from tag: String) -> GuidePoint? {
+        let inner = tag.drop { $0 != ":" }.dropFirst().dropLast().trimmingCharacters(in: .whitespaces)
+        if tag.dropFirst().trimmingCharacters(in: .whitespaces).uppercased().hasPrefix("CLICK") {
+            // Only a numbered control: a click on a guessed spot could land anywhere.
+            let number = inner.drop { $0 == "#" || $0 == " " }.trimmingCharacters(in: .whitespaces)
+            guard !number.isEmpty, number.allSatisfy(\.isNumber) else { return nil }
+            return Int(number).map { .press($0) }
+        }
+        if inner.lowercased() == "none" || inner.isEmpty { return nil }
+        if inner.hasPrefix("#") {
+            let digits = inner.dropFirst().prefix { $0.isNumber }
+            return Int(digits).map { .element($0) }
+        }
+        let parts = inner.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        let numbers = parts[0].split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+        if numbers.count == 2, let x = numbers[0], let y = numbers[1] {
+            var label = parts.count > 1 ? parts[1] : ""
+            // A screen number some models add, as in Clicky's format.
+            label = label.replacing(/:?\s*screen\s*\d+\s*$/.ignoresCase(), with: "").trimmingCharacters(in: .whitespaces)
+            return .spot(x: x, y: y, label: label)
+        }
+        if numbers.count == 1, let n = numbers[0], n == n.rounded(), parts.count == 1 { return .element(Int(n)) }
+        return nil
+    }
+}

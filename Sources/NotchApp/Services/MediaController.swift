@@ -56,7 +56,7 @@ final class MediaController: ObservableObject {
 
     func start() {
         stopped = false
-        guard process == nil, let paths = adapterPaths else { return }
+        guard process == nil, !RemoteSwitches.isOff(.nowPlaying), let paths = adapterPaths else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/perl")
         p.arguments = [paths.script, paths.lib, "stream"]

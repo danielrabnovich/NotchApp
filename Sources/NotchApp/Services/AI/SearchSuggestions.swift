@@ -108,13 +108,13 @@ final class SearchSuggestions: ObservableObject {
 
         var head: [Suggestion] = commands.map { .command($0) }
         // "export this as pdf" with an app in front: do it there.
-        if AssistantStore.shared.aiAvailable, AppDo.looksLikeInstruction(q), let app = AppActions.shared.context?.appName {
+        if AssistantStore.shared.aiAvailable(for: .search), AppDo.looksLikeInstruction(q), let app = AppActions.shared.context?.appName {
             head.append(.doInApp(q, app: app))
         }
         // What fits the app in front ("summ" in Safari → Summarize page).
         head += AppActions.shared.matches(q, limit: 2).map { .command($0) }
         // With a model, "plan a trip to Lisbon" or "remind me to … and …" can become a set of actions.
-        if AssistantStore.shared.aiAvailable, CommandPlanner.looksLikeRequest(q) { head.append(.plan(q)) }
+        if AssistantStore.shared.aiAvailable(for: .search), CommandPlanner.looksLikeRequest(q) { head.append(.plan(q)) }
         let answer = QuickAnswers.answer(q)
         if let answer { head.append(.answer(answer)) }
         let (appQuery, explicit) = AppIndex.stripLaunchPrefix(q)

@@ -239,11 +239,11 @@ struct BatteryGlyph: View {
     @Environment(\.displayScale) private var displayScale
 
     /// Body plus nub. The bolt sits inside while plugged in, so the width never changes.
-    static func width(height: CGFloat = 13.5, plugged: Bool = false) -> CGFloat {
+    nonisolated static func width(height: CGFloat = 13.5, plugged: Bool = false) -> CGFloat {
         bodyWidth(height) + 1 + nubWidth(height)
     }
-    private static func bodyWidth(_ h: CGFloat) -> CGFloat { (h * 1.95).rounded() }
-    private static func nubWidth(_ h: CGFloat) -> CGFloat { max(1.5, h * 0.11) }
+    nonisolated private static func bodyWidth(_ h: CGFloat) -> CGFloat { (h * 1.95).rounded() }
+    nonisolated private static func nubWidth(_ h: CGFloat) -> CGFloat { max(1.5, h * 0.11) }
 
     /// On power: charging, or plugged in and holding the charge (macOS then says "not charging",
     /// but iPhone and iPad still show it green with the bolt).

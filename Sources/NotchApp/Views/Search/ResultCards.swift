@@ -336,7 +336,7 @@ struct MeetingResults: View {
     }
 
     private func transcript(_ meeting: MeetingAssistant.Meeting, stage: MeetingAssistant.Stage?) -> some View {
-        let audio = !meetings.tracks(id).isEmpty
+        let audio = meetings.hasTracks(id)
         let here = player.meeting == id
         let current = here ? meeting.lines.last(where: { ($0.offset ?? .infinity) <= player.position + 0.3 })?.id : nil
         return VStack(alignment: .leading, spacing: 6) {
@@ -409,6 +409,7 @@ struct MeetingResults: View {
         .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(current ? 0.1 : 0)))
         .contentShape(Rectangle())
         .onTapGesture { if playable, let offset = line.offset { player.play(id, from: max(0, offset - 0.4)) } }
+        .accessibilityAddTraits(.isButton)
         .help(playable ? "Play from here" : "")
     }
 

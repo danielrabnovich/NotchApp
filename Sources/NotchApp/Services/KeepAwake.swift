@@ -64,6 +64,7 @@ final class KeepAwake: ObservableObject {
         if case .minutes(let m) = length { endsAt = Date().addingTimeInterval(Double(m) * 60) } else { endsAt = nil }
         now = Date()
         let t = Timer(timeInterval: 30, repeats: true) { _ in MainActor.assumeIsolated { KeepAwake.shared.tick() } }
+        t.tolerance = 3.0
         RunLoop.main.add(t, forMode: .common)
         timer = t
         ActivityCenter.shared.show(.notice(title: "Keeping your Mac awake",
@@ -151,7 +152,8 @@ enum LidSleep {
     private static let markerKey = "lidSleepDisabled"
     /// Writes run in the order they were asked for.
     private static let queue = DispatchQueue(label: "NotchApp.LidSleep")
-    private static var current = false
+    /// Only read and written on `queue`.
+    nonisolated(unsafe) private static var current = false
 
     /// Turns lid sleep off or back on, without a prompt. Does nothing until the rule is installed.
     static func set(disabled: Bool) {

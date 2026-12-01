@@ -52,6 +52,7 @@ final class UpdateChecker: ObservableObject {
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { _ in
             MainActor.assumeIsolated { UpdateChecker.shared.check() }
         }
+        t.tolerance = 60
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }

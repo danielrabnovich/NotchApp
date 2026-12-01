@@ -43,7 +43,7 @@ final class AskSession: ObservableObject {
         answer = ""
         replaces = false
         error = nil
-        guard AssistantStore.shared.aiAvailable else {
+        guard AssistantStore.shared.aiAvailable(for: .text) else {
             error = AssistantStore.needsModel
             return
         }
@@ -55,8 +55,10 @@ final class AskSession: ObservableObject {
             let around = await context.value
             let user = Self.prompt(question: q, selection: selection, appName: appName, around: around)
             do {
-                let result = try await OllamaClient.chatStream(system: Self.system, user: user) { soFar in
-                    await MainActor.run { [weak self] in self?.show(soFar) }
+                let result = try await AITool.$current.withValue(.text) {
+                    try await OllamaClient.chatStream(system: Self.system, user: user) { soFar in
+                        await MainActor.run { [weak self] in self?.show(soFar) }
+                    }
                 }
                 try Task.checkCancellation()
                 show(result)
@@ -324,19 +326,12 @@ struct AskCard: View {
 
 /// The pill's hover, for the card's buttons too: lit from AppKit's view of the pointer.
 struct PillHoverStyle: ButtonStyle {
-    @ObservedObject var pointer: PillPointer
+    let pointer: PillPointer
     var shape: AnyShape = AnyShape(Capsule())
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .overlay {
-                GeometryReader { g in
-                    let over = pointer.location.map { g.frame(in: .named(PillPointer.space)).contains($0) } ?? false
-                    shape.fill(Color.white.opacity(configuration.isPressed ? 0.18 : over ? 0.1 : 0))
-                        .animation(.easeOut(duration: 0.1), value: over)
-                }
-                .allowsHitTesting(false)
-            }
+        PillHighlight(label: configuration.label, pressed: configuration.isPressed, pointer: pointer, shape: shape,
+                      lit: 0.1, down: 0.18, behind: false)
             .contentShape(shape)
             .scaleEffect(configuration.isPressed ? 0.95 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)

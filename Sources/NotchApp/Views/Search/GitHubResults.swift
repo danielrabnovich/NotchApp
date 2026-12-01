@@ -38,11 +38,13 @@ struct GitHubResults: View {
                                             if answer.choices { AssistantStore.shared.run("\(item.repo)#\(item.number)", route: .github) }
                                             else { NSWorkspace.shared.open(item.url) }
                                         }
+                                        .accessibilityAddTraits(.isButton)
                                         .onHover { if $0 { selection = i } }
                                 }
                                 ForEach(Array(answer.runs.enumerated()), id: \.element.id) { i, run in
                                     RunRow(run: run, selected: i == selection).id(i)
                                         .onTapGesture { NSWorkspace.shared.open(run.url) }
+                                        .accessibilityAddTraits(.isButton)
                                         .onHover { if $0 { selection = i } }
                                 }
                             }

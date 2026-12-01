@@ -64,29 +64,35 @@ enum QuickAnswers {
         }
 
         private mutating func term() -> Double? {
-            guard var v = power() else { return nil }
+            guard var v = unary() else { return nil }
             while i < chars.count, chars[i] == "*" || chars[i] == "/" {
                 let op = chars[i]; i += 1
-                guard let r = power() else { return nil }
+                guard let r = unary() else { return nil }
                 if op == "/" && r == 0 { return nil }
                 v = op == "*" ? v * r : v / r
             }
             return v
         }
 
+        /// A sign binds looser than ^, as on paper (and in Spotlight): -2^2 is -4.
+        private mutating func unary() -> Double? {
+            if i < chars.count, chars[i] == "-" { i += 1; return unary().map { -$0 } }
+            if i < chars.count, chars[i] == "+" { i += 1; return unary() }
+            return power()
+        }
+
+        /// Right-associative (2^3^2 is 2^9), and the exponent may carry a sign (2^-1).
         private mutating func power() -> Double? {
-            guard let base = unary() else { return nil }
+            guard let base = postfix() else { return nil }
             if i < chars.count, chars[i] == "^" {
                 i += 1
-                guard let exp = power() else { return nil }
+                guard let exp = unary() else { return nil }
                 return pow(base, exp)
             }
             return base
         }
 
-        private mutating func unary() -> Double? {
-            if i < chars.count, chars[i] == "-" { i += 1; return unary().map { -$0 } }
-            if i < chars.count, chars[i] == "+" { i += 1; return unary() }
+        private mutating func postfix() -> Double? {
             guard var v = primary() else { return nil }
             while i < chars.count, chars[i] == "%" { i += 1; v /= 100 }
             return v

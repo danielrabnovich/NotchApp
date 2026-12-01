@@ -225,6 +225,7 @@ struct CapsuleStepper: View {
                 .frame(width: 26, height: NotchControl.height - 4)
                 .contentShape(Capsule())
         }
+        .accessibilityLabel(icon == "minus" ? "Decrease" : "Increase")
         .buttonStyle(.plain)
         .disabled(!enabled)
     }
