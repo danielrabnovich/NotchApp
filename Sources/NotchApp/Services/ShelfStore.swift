@@ -85,6 +85,7 @@ final class ShelfStore: ObservableObject {
         expiryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { ShelfStore.shared.removeExpired() }
         }
+        expiryTimer?.tolerance = 6.0
     }
 
     /// Parks files. Dropping one that's already here makes it fresh again (so it doesn't expire).

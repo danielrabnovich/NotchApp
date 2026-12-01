@@ -203,7 +203,7 @@ struct RouteFooter: View {
                 .padding(.leading, (job.followUpTitle == nil || job.state != .done) && !ChatStore.canContinue(job) ? 4 : 0)
             }
             Spacer()
-            if !assistant.aiAvailable && job.route != .weather && job.route != .recall && DevResultsInfo.links(job) == nil && assistant.pullingModel == nil {
+            if !assistant.aiAvailable(for: .search) && job.route != .weather && job.route != .recall && DevResultsInfo.links(job) == nil && assistant.pullingModel == nil {
                 Text(job.route == .web ? "AI writes answers from these ·" : "AI picks the best match ·")
                 if case .modelMissing = assistant.status { DownloadModelMenu() }
             } else if job.route == .recall, !(job.recall?.hits.isEmpty ?? true) {

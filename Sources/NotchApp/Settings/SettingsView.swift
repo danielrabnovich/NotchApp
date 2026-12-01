@@ -96,6 +96,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     // Features in the order of the notch's pages (Search, Home, Shelf, Tasks, Timer, Controls,
     // Stats, Tools, Agents), then the ones that aren't pages.
     case assistant = "Assistant"
+    case text = "Text"
+    case guide = "Guide"
+    case recall = "Recall"
+    case models = "Models"
     case home = "Home"
     case shelf = "Shelf"
     case tasks = "Tasks"
@@ -115,21 +119,23 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    enum Group: String, CaseIterable { case app = "NotchApp", features = "Features", info = "" }
+    enum Group: String, CaseIterable { case app = "NotchApp", assistant = "Assistant", features = "Features", info = "" }
 
     var group: Group {
         switch self {
         case .general, .addOns, .appearance, .live, .shortcuts, .permissions: .app
         case .about: .info
+        case .assistant, .text, .guide, .recall, .models: .assistant
         default: .features
         }
     }
 
     var title: String {
         switch self {
-        case .assistant: "Search"
+        case .assistant: "Search & Chat"
         case .hud: "Volume & Brightness"
         case .tasks: "Tasks & Notes"
+        case .models: "Models"
         case .controls: "Controls & Camera"
         case .mouse: "Mouse & Trackpad"
         case .shortcuts: "Keyboard Shortcuts"
@@ -144,7 +150,11 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "How and where the notch opens."
         case .appearance: "Accent color and motion."
         case .live: "Keep music, a timer, stats and more beside the notch, one click away."
-        case .assistant: "Files, the web and the weather, even without AI; add a model for answers and actions."
+        case .assistant: "Find files, search the web and check the weather, with or without AI. The chat window uses the same model."
+        case .text: "Rewrite, translate or ask about text you select in any app. The switch turns on the bar that appears over your selection."
+        case .guide: "Ask about your screen out loud. Guide answers and points to what it's talking about."
+        case .recall: "Search what was on your screen earlier. Everything stays on this Mac."
+        case .models: "Pick a default model, and a different one for any feature that needs it."
         case .home: "What's on Home and in what order: music, your day, the weather and more. Plus music, calendar and meeting settings."
         case .hud: "Volume and brightness changes in the notch, and the Sound tab's per-app volume."
         case .battery: "What the notch does when you plug in."
@@ -171,6 +181,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .appearance: "paintpalette.fill"
         case .live: "capsule.inset.filled"
         case .assistant: "sparkle.magnifyingglass"
+        case .text: "character.cursor.ibeam"
+        case .guide: "cursorarrow.rays"
+        case .recall: "clock.arrow.circlepath"
+        case .models: "cpu.fill"
         case .home: "house.fill"
         case .hud: "speaker.wave.2.fill"
         case .battery: "battery.100.bolt"
@@ -196,7 +210,12 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: .gray
         case .appearance: .purple
         case .live: Color(red: 1, green: 0.42, blue: 0.4)
-        case .assistant: .indigo
+        // The same hues these have elsewhere: Recall's indigo in Search, writing's orange.
+        case .assistant: Color(red: 0.22, green: 0.5, blue: 1)
+        case .text: .orange
+        case .guide: .teal
+        case .recall: .indigo
+        case .models: Color(red: 0.38, green: 0.36, blue: 0.48)
         case .home: .pink
         case .hud: .blue
         case .battery: .green
@@ -242,6 +261,10 @@ struct SettingsView: View {
                 case .appearance: AppearancePane()
                 case .live: LiveActivitiesPane()
                 case .assistant: AssistantPane()
+                case .text: TextPane()
+                case .guide: GuidePane()
+                case .recall: RecallPane()
+                case .models: ModelsPane()
                 case .home: HomeSettingsPane()
                 case .hud: HUDPane()
                 case .battery: BatteryPane()

@@ -122,6 +122,7 @@ final class UnreadBadges: ObservableObject {
         guard wanted else { badges = []; return }
         poll()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated { UnreadBadges.shared.poll() } }
+        timer?.tolerance = 0.5
     }
 
     private func poll() {

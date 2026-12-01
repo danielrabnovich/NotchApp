@@ -46,12 +46,14 @@ private struct VisualSearchRow: View {
 }
 
 struct AssistantPane: View {
+    @State private var braveKey = ""
+    /// What was there when the pane opened: the Keychain is written only if the key was changed
+    /// (a read that failed shows an empty field, and leaving mustn't then delete the saved key).
+    @State private var loadedBraveKey = ""
     @EnvironmentObject private var s: AppSettings
     @ObservedObject private var assistant = AssistantStore.shared
     @ObservedObject private var folders = FolderAccess.shared
     @ObservedObject private var images = ImageIndex.shared
-    @ObservedObject private var recall = Recall.shared
-    @State private var customModel = ""
 
     private var folderState: PermissionRow.State {
         if folders.access.isEmpty { return .unknown }
@@ -65,14 +67,6 @@ struct AssistantPane: View {
         return "Can't see \(folders.missing.map(\.name).joined(separator: ", ")). Turn it on under Files & Folders."
     }
 
-    /// What Recall does, and (once on) how much it holds.
-    private var recallSubtitle: String {
-        let what = "Search for things you saw (“that error in Terminal yesterday”). Windows are read into text on this Mac and never leave it. Skips password managers, private windows and a locked or shared screen."
-        guard s.recall else { return what }
-        let held = recall.count > 0 ? "\(recall.count.formatted()) moments, \(ByteCountFormatter.string(fromByteCount: recall.bytes, countStyle: .file))." : "Nothing saved yet."
-        return recall.paused ? "Paused from Search (“resume recall” turns it back on). \(held)" : "\(what) \(held)"
-    }
-
     /// What the picture index is up to, under its toggle.
     private var imageSubtitle: String {
         let what = "Find photos and screenshots by what's in them, or the text they contain. Your Mac's built-in Vision looks at each one, on this Mac."
@@ -83,33 +77,10 @@ struct AssistantPane: View {
 
     var body: some View {
         SettingsPage(pane: .assistant) {
+            Section { ModelCard(tool: .search) }
             Section {
                 ToggleRow("Notify when a search finishes", subtitle: "A macOS notification if the notch is closed.",
                           isOn: $s.systemNotifications)
-            } footer: {
-                FooterText(intelligenceFooter)
-            }
-            Section {
-                Picker(selection: $s.aiProvider) {
-                    ForEach(AIProvider.allCases) { Text($0.title).tag($0) }
-                } label: {
-                    RowLabel(title: "Model", subtitle: "On this Mac stays private and free; Claude Code or Codex uses the plan you already pay for; a cloud model with your own key is smarter and faster.")
-                }
-                if s.aiProvider == .apple {
-                    LabeledContent("Status") { statusLabel }
-                } else if let tool = s.aiProvider.cliTool {
-                    CLIProviderSettings(tool: tool, provider: s.aiProvider)
-                } else if s.aiProvider.isCloud {
-                    CloudProviderSettings(provider: s.aiProvider)
-                }
-            } header: {
-                Text("Intelligence")
-            }
-            AICommandsEditor()
-            Section {
-                ToggleRow("Bar over selected text",
-                          subtitle: "Select text in any app and a small bar appears above it: Copy, Search, and your first four AI Commands. Reorder the commands above to choose which.",
-                          isOn: $s.selectionPill)
             }
             Section("Files & folders") {
                 PermissionRow(title: "Desktop, Documents, Downloads & cloud folders",
@@ -129,10 +100,99 @@ struct AssistantPane: View {
                 }
                 if s.imageIndexing { VisualSearchRow() }
             }
-            if s.aiProvider == .local, assistant.pullingModel != nil || assistant.pullError != nil || assistant.justPulled != nil {
+            Section {
+                ToggleRow("Answer questions about your screen",
+                          subtitle: "“What’s the answer to this question” (or Ask about this) looks at the window in front. It’s never saved.",
+                          isOn: $s.screenQuestions)
+                if s.screenQuestions, s.route(for: .search).provider.isCloud {
+                    let name = s.route(for: .search).provider.shortName
+                    ToggleRow("Send the screen to \(name)",
+                              subtitle: s.cloudScreenQuestions
+                                ? "The window you ask about (a picture and its text) is sent to \(name) with your question. Guide does the same when it uses the default model."
+                                : "Screen questions stay on this Mac and use Ollama. So does Guide when it uses the default model.",
+                              isOn: $s.cloudScreenQuestions)
+                }
+                if s.screenQuestions && !ScreenQuestion.hasPermission {
+                    LabeledContent {
+                        Button("Open Settings") { ScreenQuestion.openPrivacySettings() }
+                    } label: {
+                        RowLabel(title: "Screen Recording is off", subtitle: "Needed to see your screen.")
+                    }
+                }
+            } header: {
+                Text("Your screen")
+            }
+            Section {
+                TextField(text: $s.homeCity, prompt: Text("e.g. Chapel Hill, NC")) {
+                    RowLabel(title: "Home city", subtitle: "Used when you don't name a place.")
+                }
+            } header: {
+                Text("Weather")
+            } footer: {
+                FooterText("Weather data by Open-Meteo.com.")
+            }
+            Section("Web") {
+                SecureField(text: $braveKey, prompt: Text("Optional")) {
+                    RowLabel(title: "Brave Search API key",
+                             subtitle: "Web answers come from Brave's official API with your key (free tier at brave.com/search/api). Without one, NotchApp reads search engines' result pages.")
+                }
+                .onSubmit { saveBraveKey() }
+                .onDisappear { saveBraveKey() }
+            }
+        }
+        .onAppear {
+            braveKey = APIKeys.braveSearchKey ?? ""
+            loadedBraveKey = braveKey
+        }
+        .task { assistant.refreshStatus() }
+    }
+
+    private func saveBraveKey() {
+        let key = braveKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard key != loadedBraveKey else { return }
+        APIKeys.braveSearchKey = key
+        loadedBraveKey = key
+    }
+}
+
+/// Settings › Models: each feature's model at a glance, then the default
+/// model the rest share, with its sign-in or key, and Ollama's downloads.
+struct ModelsPane: View {
+    @EnvironmentObject private var s: AppSettings
+    @ObservedObject private var assistant = AssistantStore.shared
+    @State private var customModel = ""
+
+    var body: some View {
+        SettingsPage(pane: .models) {
+            Section {
+                ForEach(AITool.allCases) { tool in WhoThinksRow(tool: tool) }
+            } header: {
+                Text("By feature")
+            } footer: {
+                FooterText("Green runs on this Mac. Orange runs on a plan you're signed in to. Blue runs on your own API key. Briefs, nudges and call notes always use the default.")
+            }
+            Section {
+                Picker(selection: $s.aiProvider) {
+                    ForEach(AIProvider.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    RowLabel(title: "Model", subtitle: "On this Mac stays private and free; Claude Code or Codex uses the plan you already pay for; a cloud model with your own key is smarter and faster.")
+                }
+                if s.aiProvider == .apple {
+                    LabeledContent("Status") { statusLabel }
+                } else if let tool = s.aiProvider.cliTool {
+                    CLIProviderSettings(tool: tool, provider: s.aiProvider)
+                } else if s.aiProvider.isCloud {
+                    CloudProviderSettings(provider: s.aiProvider)
+                }
+            } header: {
+                Text("Default")
+            } footer: {
+                FooterText(intelligenceFooter)
+            }
+            if usesOllama, assistant.pullingModel != nil || assistant.pullError != nil || assistant.justPulled != nil {
                 Section { DownloadActivity() }
             }
-            if s.aiProvider == .local {
+            if usesOllama {
             Section("Ollama") {
                 LabeledContent("Status") {
                     if let pulling = assistant.pullingModel {
@@ -184,55 +244,30 @@ struct AssistantPane: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
             }
-            Section {
-                ToggleRow("Answer questions about your screen",
-                          subtitle: "“What’s the answer to this question” (or Ask about this) looks at the window in front. It’s never saved.",
-                          isOn: $s.screenQuestions)
-                if s.screenQuestions, s.aiProvider.isCloud {
-                    ToggleRow("Use \(s.aiProvider.shortName) for screen questions",
-                              subtitle: s.cloudScreenQuestions
-                                ? "The window you ask about (a picture and its text) is sent to \(s.aiProvider.shortName) with the question."
-                                : "Screen questions stay on this Mac and use the local Ollama model.",
-                              isOn: $s.cloudScreenQuestions)
-                }
-                if s.screenQuestions && !ScreenQuestion.hasPermission {
+            if !usesOllama {
+                Section {
                     LabeledContent {
-                        Button("Open Settings") { ScreenQuestion.openPrivacySettings() }
+                        Button("Show Ollama") { showOllama = true }
                     } label: {
-                        RowLabel(title: "Screen Recording is off", subtitle: "Needed to see your screen.")
+                        RowLabel(title: "Ollama", subtitle: "Free models that run on this Mac. Download one to keep any feature entirely on this Mac.", shown: true)
                     }
-                }
-                ToggleRow("Recall what you've seen", subtitle: recallSubtitle, isOn: $s.recall)
-                if s.recall {
-                    ChoiceRow(selection: $s.recallKeep, options: Recall.Keep.allCases, title: { $0.label }) {
-                        RowLabel(title: "Keep for", subtitle: "Older moments are deleted. Recall never uses more than about 2 GB.")
-                    }
-                    if !ScreenQuestion.hasPermission {
-                        LabeledContent {
-                            Button("Open Settings") { ScreenQuestion.openPrivacySettings() }
-                        } label: {
-                            RowLabel(title: "Screen Recording is off", subtitle: "Recall keeps windows' text without it, but no pictures, and can't read apps that only draw their text.")
-                        }
-                    }
-                }
-            } header: {
-                Text("Your screen")
-            }
-            Section("Weather") {
-                TextField(text: $s.homeCity, prompt: Text("e.g. Chapel Hill, NC")) {
-                    RowLabel(title: "Home city", subtitle: "Used when you don't name a place.")
                 }
             }
         }
         .task { assistant.refreshStatus() }
-        // Recall counts what it holds lazily (at most once a minute while capturing): fresh here.
-        .task { await Recall.shared.refreshStats() }
         .onChange(of: s.ollamaURL) { _, _ in assistant.refreshStatus() }
         .onChange(of: s.aiProvider) { _, _ in assistant.refreshStatus() }
         .onChange(of: assistant.justPulled) { _, done in
             // Keep what was typed until it downloads, so a typo can be fixed and retried.
             if let done, done == cleanedCustom { customModel = "" }
         }
+    }
+
+    @State private var showOllama = false
+
+    /// Ollama's sections show when anything runs on it (or it's asked for).
+    private var usesOllama: Bool {
+        showOllama || s.aiProvider == .local || AITool.allCases.contains { s.route(for: $0).provider == .local }
     }
 
     /// What the chosen model means for privacy and cost, under the Intelligence section.
@@ -244,9 +279,9 @@ struct AssistantPane: View {
             return "With a local model through Ollama, search understands what you mean, picks the right file and writes answers. Everything stays on your Mac except web searches."
         }
         if let tool = s.aiProvider.cliTool {
-            return "Search, briefs, nudges and screen questions go through \(tool.name) on this Mac, signed in with your own \(tool.plan) plan, and count toward its usage limits. NotchApp never sees your login. What you search for (and, if allowed below, the window you ask about) is sent to \(tool.company)."
+            return "Everything on the default goes through \(tool.name) on this Mac, signed in with your own \(tool.plan) plan, and counts toward its usage limits. NotchApp never sees your login. What you ask (and, if Search allows it, the window you ask about) is sent to \(tool.company)."
         }
-        return "Search, briefs, nudges and screen questions use \(s.aiProvider.title) with your key. What you search for (and, if allowed below, the window you ask about) is sent to \(s.aiProvider.shortName)."
+        return "Everything on the default uses \(s.aiProvider.title) with your key. What you ask (and, if Search allows it, the window you ask about) is sent to \(s.aiProvider.shortName)."
     }
 
     @ViewBuilder private var statusLabel: some View {
@@ -289,6 +324,53 @@ struct AssistantPane: View {
     private func downloadCustom() {
         guard customIsValid, assistant.pullingModel == nil else { return }
         assistant.pullModel(cleanedCustom)
+    }
+}
+
+/// A feature, the model it thinks with and where that is, in the colour of how it gets there.
+/// Click to open the feature's page and change it.
+private struct WhoThinksRow: View {
+    let tool: AITool
+    @EnvironmentObject private var s: AppSettings
+    @State private var hovering = false
+
+    var body: some View {
+        let route = s.route(for: tool)
+        let reach = Reach(route.provider)
+        Button { SettingsRouter.shared.pane = tool.pane } label: {
+            HStack(spacing: 10) {
+                SettingsIcon(pane: tool.pane, size: 24)
+                Text(tool.title).frame(width: 104, alignment: .leading)
+                Circle().fill(reach.tint).frame(width: 7, height: 7)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(s.modelName(for: tool)).lineLimit(1)
+                        if s.hasOwnModel(tool) {
+                            Text("Custom")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(reach.tint)
+                                .padding(.horizontal, 6).padding(.vertical, 1)
+                                .background(Capsule().fill(reach.tint.opacity(0.15)))
+                        }
+                    }
+                    Text(route.provider.destination)
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if tool.pane.enabled(s)?.wrappedValue == false {
+                    Text("Off").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .textSelection(.disabled)
+        .opacity(hovering ? 0.8 : 1)
+        .onHover { hovering = $0 }
     }
 }
 

@@ -73,11 +73,13 @@ final class SelectionPill {
 
     private func show(_ text: String, from source: SelectionText.Source, at point: NSPoint) {
         hide()
-        let commands = Array(AICommandStore.shared.commands.prefix(4))
+        let items = SelectionBarItem.current()
+        guard !items.isEmpty else { return }
+        let commands = AICommandStore.shared.commands
         let pointer = PillPointer()
         let ask = AskSession(text: text, source: source)
         session = ask
-        let view = PillView(commands: commands, text: text, source: source, pointer: pointer, ask: ask,
+        let view = PillView(items: items, commands: commands, text: text, source: source, pointer: pointer, ask: ask,
                             done: { [weak self] in self?.hide() },
                             hold: { [weak self] on in self?.holding = on; if !on { self?.hideLater() } },
                             asking: { [weak self] in self?.beginAsking() },
@@ -99,6 +101,8 @@ final class SelectionPill {
         p.becomesKeyOnlyIfNeeded = true
         // Hover has to work while another app is in front: the pill never takes the focus.
         p.acceptsMouseMovedEvents = true
+        // The buttons' names (.help) as tooltips, though NotchApp isn't the app in front.
+        p.allowsToolTipsWhenApplicationIsInactive = true
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
         p.contentView = host
         // Just above where the pointer let go, kept on its screen.
@@ -197,7 +201,7 @@ private final class PillPanel: NSPanel {
 /// in the app in front, and the pill sits over another app, so highlights lagged or never came.
 @MainActor
 final class PillPointer: ObservableObject {
-    static let space = "pill"
+    nonisolated static let space = "pill"
     @Published var location: CGPoint?
 }
 
@@ -252,6 +256,7 @@ private final class PillHostingView<Content: View>: NSHostingView<Content> {
 }
 
 private struct PillView: View {
+    let items: [SelectionBarItem]
     let commands: [AICommand]
     let text: String
     let source: SelectionText.Source
@@ -280,44 +285,66 @@ private struct PillView: View {
 
     private var bar: some View {
         HStack(spacing: 2) {
-            button("sparkles", "Ask about this") {
+            ForEach(Array(items.enumerated()), id: \.element) { index, item in
+                // A hairline where your AI Commands start, after the built-in actions.
+                if index > 0, item.isCommand, !items[index - 1].isCommand {
+                    Divider().frame(height: 16).overlay(Color.white.opacity(0.2))
+                }
+                barButton(item)
+            }
+        }
+        .padding(4)
+        .background(Capsule().fill(Color.black.opacity(0.88)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
+    }
+
+    @ViewBuilder private func barButton(_ item: SelectionBarItem) -> some View {
+        let title = item.title(in: commands)
+        switch item {
+        case .ask:
+            button("sparkles", title) {
                 asking()
                 withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { ask.open = true }
             }
-            button(copied ? "checkmark" : "doc.on.doc", "Copy") {
+        case .copy:
+            button(copied ? "checkmark" : "doc.on.doc", title) {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(text, forType: .string)
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: done)
             }
-            button("magnifyingglass", "Search in the notch") {
+        case .search:
+            button("magnifyingglass", title) {
                 done()
                 AssistantStore.shared.run(text)
                 NotchPresenter.shared.primary?.open(tab: .ask, takeKeyboard: false, reason: .system)
             }
+        case .translate:
             if #available(macOS 15, *) {
                 // Apple's own translator, on this Mac: it finds the language, and Replace puts the
                 // translation back where the text was.
-                button("translate", "Translate") { translating = true }
+                button("translate", title) { translating = true }
                     .translationPresentation(isPresented: $translating, text: text, arrowEdge: .bottom) { translated in
                         done()
                         SelectionText.replace(with: translated, in: source, after: 0.2)
                     }
                     .onChange(of: translating) { _, on in hold(on) }
             }
-            if !commands.isEmpty {
-                Divider().frame(height: 16).overlay(Color.white.opacity(0.2))
+        case .addTask:
+            button("checklist", title) {
+                let line = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+                TaskStore.shared.add(title: String(line.trimmingCharacters(in: .whitespaces).prefix(200)))
+                ActivityCenter.shared.show(.notice(title: "Added to Tasks", detail: String(line.prefix(60)), icon: "checklist", tone: .success), for: 2)
+                done()
             }
-            ForEach(commands) { command in
+        case .command:
+            if let command = item.command(in: commands) {
                 button(command.icon, command.name) {
                     done()
                     AICommandRunner.run(command)
                 }
             }
         }
-        .padding(4)
-        .background(Capsule().fill(Color.black.opacity(0.88)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 0.5))
     }
 
     private func button(_ icon: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -335,19 +362,40 @@ private struct PillView: View {
 
 /// Lit while the pointer (as AppKit sees it) is over it.
 private struct PillButtonStyle: ButtonStyle {
-    @ObservedObject var pointer: PillPointer
+    let pointer: PillPointer
     var shape: AnyShape = AnyShape(Capsule())
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background {
-                GeometryReader { g in
-                    let over = pointer.location.map { g.frame(in: .named(PillPointer.space)).contains($0) } ?? false
-                    shape.fill(Color.white.opacity(configuration.isPressed ? 0.22 : over ? 0.13 : 0))
-                        .animation(.easeOut(duration: 0.1), value: over)
-                }
-            }
+        PillHighlight(label: configuration.label, pressed: configuration.isPressed, pointer: pointer, shape: shape,
+                      lit: 0.13, down: 0.22, behind: true)
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
+/// The highlight itself, as a view of its own. A ButtonStyle doesn't reliably draw again when an
+/// object it watches changes, so the light sometimes stayed off (or on) as the pointer moved across
+/// the bar; a view watching `pointer` always does.
+struct PillHighlight<Label: View>: View {
+    let label: Label
+    let pressed: Bool
+    @ObservedObject var pointer: PillPointer
+    let shape: AnyShape
+    let lit: Double
+    let down: Double
+    /// Behind the label (the bar's icons) or over it (the Ask card's buttons).
+    let behind: Bool
+    @State private var frame: CGRect = .zero
+
+    private var over: Bool { pointer.location.map { frame.contains($0) } ?? false }
+
+    var body: some View {
+        let fill = shape.fill(Color.white.opacity(pressed ? down : over ? lit : 0))
+            .animation(.easeOut(duration: 0.1), value: over)
+            .allowsHitTesting(false)
+        label
+            .background { if behind { fill } }
+            .overlay { if !behind { fill } }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PillPointer.space)) } action: { frame = $0 }
     }
 }

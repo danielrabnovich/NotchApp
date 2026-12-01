@@ -1,4 +1,4 @@
-import AVFoundation
+@preconcurrency import AVFoundation
 import CoreAudio
 import Speech
 
@@ -25,14 +25,18 @@ final class SpeechStream: @unchecked Sendable {
     private let lock = NSLock()
 
     /// `onText`: the text so far of what's being said (volatile), or a finished stretch (final),
-    /// with when it began. `context`: names and words to listen for (people, projects).
-    static func make(context: [String] = [], onText: @escaping @Sendable (String, _ final: Bool, _ began: Date?) -> Void) async throws -> SpeechStream {
-        let transcriber = try await transcriber(volatile: true)
+    /// with when it began. `context`: names and words to listen for (people, projects). `fast`:
+    /// words show up sooner, a little less surely (for someone waiting on them, as Guide is).
+    static func make(context: [String] = [], fast: Bool = false,
+                     onText: @escaping @Sendable (String, _ final: Bool, _ began: Date?) -> Void) async throws -> SpeechStream {
+        let transcriber = try await transcriber(volatile: true, fast: fast)
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         await listen(for: context, in: analyzer)
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
             throw NSError(domain: "NotchApp", code: 1, userInfo: [NSLocalizedDescriptionKey: "Speech isn't available for this language"])
         }
+        // The model loaded before the audio comes, rather than on the first buffer.
+        try? await analyzer.prepareToAnalyze(in: format)
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         try await analyzer.start(inputSequence: stream)
         let s = SpeechStream(transcriber: transcriber, analyzer: analyzer, input: continuation, format: format)
@@ -55,9 +59,11 @@ final class SpeechStream: @unchecked Sendable {
     }
 
     /// The transcriber for the Mac's language; its model downloads once (macOS keeps it).
-    private static func transcriber(volatile: Bool) async throws -> SpeechTranscriber {
+    private static func transcriber(volatile: Bool, fast: Bool = false) async throws -> SpeechTranscriber {
         let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current) ?? Locale(identifier: "en-US")
-        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: volatile ? [.volatileResults] : [],
+        var reporting: Set<SpeechTranscriber.ReportingOption> = volatile ? [.volatileResults] : []
+        if fast { reporting.insert(.fastResults) }
+        let transcriber = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: reporting,
                                             attributeOptions: [])
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()

@@ -34,6 +34,7 @@ struct DeploysResults: View {
                             ForEach(Array(answer.deployments.enumerated()), id: \.element.id) { i, d in
                                 DeployRow(d: d, selected: i == selection).id(i)
                                     .onTapGesture { if let u = d.url ?? d.inspector { NSWorkspace.shared.open(u) } }
+                                    .accessibilityAddTraits(.isButton)
                                     .onHover { if $0 { selection = i } }
                             }
                         }
@@ -117,6 +118,7 @@ struct LinearResults: View {
                                 ForEach(Array(answer.issues.enumerated()), id: \.element.id) { i, issue in
                                     IssueRow(issue: issue, selected: i == selection).id(i)
                                         .onTapGesture { NSWorkspace.shared.open(issue.url) }
+                                        .accessibilityAddTraits(.isButton)
                                         .onHover { if $0 { selection = i } }
                                 }
                             }

@@ -197,6 +197,7 @@ struct FileRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { NSWorkspace.shared.open(hit.url) }
         .onTapGesture(count: 1) { select() }
+        .accessibilityAddTraits(.isButton)
         .onDrag { NSItemProvider(object: hit.url as NSURL) }
         .help(hit.reason ?? hit.url.path)
         .contextMenu {

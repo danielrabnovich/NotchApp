@@ -54,6 +54,7 @@ final class HyperKey {
                     HyperKey.shared.reconfigure()
                 }
             }
+            t.tolerance = 0.2
             RunLoop.main.add(t, forMode: .common)
             retryTimer = t
             return

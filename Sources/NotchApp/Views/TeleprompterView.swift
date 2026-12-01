@@ -130,6 +130,7 @@ struct TeleprompterView: View {
             .contentShape(Rectangle())
             .onHover { h in withAnimation(.easeOut(duration: 0.2)) { hovering = h } }
             .onTapGesture { prompter.togglePause() }
+            .accessibilityAddTraits(.isButton)
         }
     }
 

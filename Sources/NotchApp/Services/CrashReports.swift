@@ -39,8 +39,8 @@ enum CrashReports {
                                            title: "NotchApp quit unexpectedly",
                                            detail: fresh.count == 1 ? "At \(when). The report stays on this Mac."
                                                                     : "\(fresh.count) times, last at \(when). The reports stay on this Mac.",
-                                           actions: [.init(title: "Copy Summary", primary: true) { copySummary(latest) },
-                                                     .init(title: "Show Report") { reveal(latest) }]),
+                                           actions: [.init(title: "Report…", primary: true) { ProblemReport.open(crash: latest) },
+                                                     .init(title: "Copy Summary") { copySummary(latest) }]),
                                     peek: true)
     }
 

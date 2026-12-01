@@ -24,6 +24,25 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Guide's pointer: the Mac's accent colour, black with a white edge like a piece of the notch
+    /// it flies out of (it stands out on any screen, light or dark), or a colour of your own.
+    enum GuidePointer: String, CaseIterable, Identifiable {
+        case accent, notch, custom
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .accent: "Mac accent"
+            case .notch: "Notch black"
+            case .custom: "Custom"
+            }
+        }
+    }
+
+    var guidePointerColor: Color {
+        get { Color(nsColor: NSColor(hex: guidePointerHex) ?? .systemOrange) }
+        set { guidePointerHex = NSColor(newValue).hexString }
+    }
+
     enum AccentMode: String, CaseIterable, Identifiable {
         case albumArt, custom
         var id: String { rawValue }
@@ -133,7 +152,7 @@ final class AppSettings: ObservableObject {
     /// Glass only where the system can draw it, and not in Low Power Mode: the glass is a live
     /// blur and bend of the screen behind it, redrawn by the window server with everything that
     /// moves under it, so the notch goes plain black until the Mac has power to spare again.
-    var usesGlass: Bool { notchMaterial == .glass && NotchMaterial.isAvailable && !lowPower }
+    var usesGlass: Bool { notchMaterial == .glass && NotchMaterial.isAvailable && !lowPower && !RemoteSwitches.isOff(.glass) }
     @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     func setLowPower(_ on: Bool) { if lowPower != on { lowPower = on } }
     @Published var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics") } }
@@ -202,6 +221,11 @@ final class AppSettings: ObservableObject {
     @Published var pomodoroAutoStart: Bool { didSet { defaults.set(pomodoroAutoStart, forKey: "pomodoroAutoStart") } }
     @Published var breakReminders: Bool { didSet { defaults.set(breakReminders, forKey: "breakReminders") } }
     @Published var selectionPill: Bool { didSet { defaults.set(selectionPill, forKey: "selectionPill") } }
+    /// The selection bar's buttons in order (SelectionBarItem ids); nil until edited, which means
+    /// the built-in four and the first four AI Commands.
+    @Published var selectionBarItems: [String]? {
+        didSet { if let items = selectionBarItems { defaults.set(items, forKey: "selectionBarItems") } else { defaults.removeObject(forKey: "selectionBarItems") } }
+    }
     @Published var lockScreenMusic: Bool { didSet { defaults.set(lockScreenMusic, forKey: "lockScreenMusic") } }
 
     // Notes, downloads, mixer
@@ -314,6 +338,26 @@ final class AppSettings: ObservableObject {
     @Published var cliPaths: [String: String] { didSet { defaults.set(cliPaths, forKey: "cliPaths") } }
     /// Screen questions may use the cloud model (sending the captured window); off keeps them on this Mac.
     @Published var cloudScreenQuestions: Bool { didSet { defaults.set(cloudScreenQuestions, forKey: "cloudScreenQuestions") } }
+    /// Each assistant feature's own model (`AITool` raw value → `ToolModel.encoded`); missing means the default.
+    @Published var toolModels: [String: String] { didSet { defaults.set(toolModels, forKey: "toolModels") } }
+    /// Guide's own switch (its key does nothing while it's off).
+    @Published var guideEnabled: Bool { didSet { defaults.set(guideEnabled, forKey: "guideEnabled") } }
+    /// How Guide answers: out loud with this Mac's own voice, or in writing only.
+    @Published var guideVoice: GuideVoice.Mode { didSet { defaults.set(guideVoice.rawValue, forKey: "guideVoice") } }
+    /// The colour of Guide's pointer and the outline it draws.
+    @Published var guidePointer: GuidePointer { didSet { defaults.set(guidePointer.rawValue, forKey: "guidePointer") } }
+    @Published var guidePointerHex: String { didSet { defaults.set(guidePointerHex, forKey: "guidePointerHex") } }
+    /// Asked how to do something that takes several steps, Guide gives one, waits for them to do
+    /// it, then looks again and gives the next, until it's done.
+    @Published var guideSteps: Bool { didSet { defaults.set(guideSteps, forKey: "guideSteps") } }
+    /// Asked to do it for them, Guide may press a control itself (never one that deletes, buys or sends).
+    @Published var guideClicks: Bool { didSet { defaults.set(guideClicks, forKey: "guideClicks") } }
+    /// Guide may hand longer jobs to a background agent (Claude Code, on the person's plan).
+    @Published var guideAgents: Bool { didSet { defaults.set(guideAgents, forKey: "guideAgents") } }
+    /// The Claude Code model agents use ("" for Claude Code's default).
+    @Published var guideAgentModel: String { didSet { defaults.set(guideAgentModel, forKey: "guideAgentModel") } }
+    /// Agents may read the calendar, NotchApp's tasks and notes (never change them).
+    @Published var guideAgentApps: Bool { didSet { defaults.set(guideAgentApps, forKey: "guideAgentApps") } }
 
     func cloudModel(for provider: AIProvider) -> String { cloudModels[provider.rawValue] ?? provider.suggestedModel }
     func cloudBaseURL(for provider: AIProvider) -> String {
@@ -431,7 +475,8 @@ final class AppSettings: ObservableObject {
             "statsEnabled": false,
             "toolsEnabled": false,
             "clipboardHistory": false,
-            "notificationMirror": NotificationMirror.Mode.chats.rawValue,
+            // Off for new installs (the welcome window offers it); copies from before keep Chats (below).
+            "notificationMirror": NotificationMirror.Mode.off.rawValue,
             "deviceBatteryAlerts": true,
             "privacyAlerts": false,
             "lowDiskAlerts": true,
@@ -534,6 +579,7 @@ final class AppSettings: ObservableObject {
         pomodoroAutoStart = defaults.bool(forKey: "pomodoroAutoStart")
         breakReminders = defaults.bool(forKey: "breakReminders")
         selectionPill = defaults.bool(forKey: "selectionPill")
+        selectionBarItems = defaults.stringArray(forKey: "selectionBarItems")
         lockScreenMusic = defaults.bool(forKey: "lockScreenMusic")
         notesEnabled = defaults.bool(forKey: "notesEnabled")
         downloadsEnabled = defaults.bool(forKey: "downloadsEnabled")
@@ -562,7 +608,13 @@ final class AppSettings: ObservableObject {
         statsEnabled = defaults.bool(forKey: "statsEnabled")
         toolsEnabled = defaults.bool(forKey: "toolsEnabled")
         clipboardHistory = defaults.bool(forKey: "clipboardHistory")
-        notificationMirror = NotificationMirror.Mode(rawValue: defaults.string(forKey: "notificationMirror") ?? "") ?? .chats
+        // Mirroring was on (Chats) by default before 1.13: an existing install that never chose keeps it.
+        // (Read from the stored domain: object(forKey:) would return the registered default.)
+        let stored = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        if stored["notificationMirror"] == nil, stored["hasLaunchedBefore"] as? Bool == true {
+            UserDefaults.standard.set(NotificationMirror.Mode.chats.rawValue, forKey: "notificationMirror")
+        }
+        notificationMirror = NotificationMirror.Mode(rawValue: defaults.string(forKey: "notificationMirror") ?? "") ?? .off
         deviceBatteryAlerts = defaults.bool(forKey: "deviceBatteryAlerts")
         privacyAlerts = defaults.bool(forKey: "privacyAlerts")
         lowDiskAlerts = defaults.bool(forKey: "lowDiskAlerts")
@@ -595,6 +647,16 @@ final class AppSettings: ObservableObject {
         cloudBaseURLs = defaults.dictionary(forKey: "cloudBaseURLs") as? [String: String] ?? [:]
         cliPaths = defaults.dictionary(forKey: "cliPaths") as? [String: String] ?? [:]
         cloudScreenQuestions = defaults.object(forKey: "cloudScreenQuestions") as? Bool ?? true
+        guideVoice = GuideVoice.Mode(rawValue: defaults.string(forKey: "guideVoice") ?? "") ?? .spoken
+        toolModels = defaults.dictionary(forKey: "toolModels") as? [String: String] ?? [:]
+        guideEnabled = defaults.object(forKey: "guideEnabled") as? Bool ?? true
+        guidePointer = GuidePointer(rawValue: defaults.string(forKey: "guidePointer") ?? "") ?? .accent
+        guidePointerHex = defaults.string(forKey: "guidePointerHex") ?? "#FF6B3D"
+        guideSteps = defaults.object(forKey: "guideSteps") as? Bool ?? true
+        guideClicks = defaults.object(forKey: "guideClicks") as? Bool ?? true
+        guideAgents = defaults.object(forKey: "guideAgents") as? Bool ?? true
+        guideAgentModel = defaults.string(forKey: "guideAgentModel") ?? ""
+        guideAgentApps = defaults.object(forKey: "guideAgentApps") as? Bool ?? true
         systemNotifications = defaults.bool(forKey: "systemNotifications")
         imageIndexing = defaults.bool(forKey: "imageIndexing")
         homeCity = defaults.string(forKey: "homeCity") ?? ""

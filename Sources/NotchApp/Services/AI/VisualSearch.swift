@@ -1,3 +1,4 @@
+import CryptoKit
 import CoreML
 import Foundation
 
@@ -26,7 +27,14 @@ final class VisualSearch: ObservableObject {
         lock.withLock {
             guard usable else { return nil }
             if loaded == nil {
-                do { loaded = try CLIPModel(directory: directory) } catch { DebugHooks.log("VisualSearch load failed: \(error)") }
+                do {
+                    loaded = try CLIPModel(directory: directory)
+                } catch {
+                    DebugHooks.log("VisualSearch load failed: \(error)")
+                    // Damaged or from an incompatible macOS: say so in Settings, and stop trying.
+                    usable = false
+                    Task { @MainActor in VisualSearch.shared.finishLoading(.failure(error)) }
+                }
             }
             lastUse = Date()
             if loaded != nil, !unloadScheduled { scheduleUnload() }
@@ -76,32 +84,54 @@ final class VisualSearch: ObservableObject {
     nonisolated static let directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("NotchApp/MobileCLIP", isDirectory: true)
 
-    private static let modelBase = "https://huggingface.co/apple/coreml-mobileclip/resolve/main"
-    private static let tokenizerBase = "https://raw.githubusercontent.com/apple/ml-mobileclip/main/ios_app/MobileCLIPExplore/Resources"
-    /// Each file with its size, so progress moves smoothly across the whole download.
-    private static let downloads: [(path: String, url: String, bytes: Int64)] = {
-        var list: [(String, String, Int64)] = []
-        for (name, weights) in [("mobileclip_s0_image", Int64(22_717_696)), ("mobileclip_s0_text", 84_871_616)] {
-            for (file, bytes) in [("Manifest.json", Int64(617)), ("Data/com.apple.CoreML/model.mlmodel", 150_000),
-                                  ("Data/com.apple.CoreML/weights/weight.bin", weights)] {
-                list.append(("\(name).mlpackage/\(file)", "\(modelBase)/\(name).mlpackage/\(file)", bytes))
+    // Pinned to fixed commits, and every file checked against its SHA-256 before it's used: a
+    // change upstream (or anyone in between) can't swap what NotchApp loads.
+    private static let modelBase = "https://huggingface.co/apple/coreml-mobileclip/resolve/3e0a7bfb9fe83da8a3efaa3fd8f7df24214bb947"
+    private static let tokenizerBase = "https://raw.githubusercontent.com/apple/ml-mobileclip/48faa0fea4b08d74188b3841771aca6ff2c92852/ios_app/MobileCLIPExplore/Resources"
+    /// Each file with its size (so progress moves smoothly across the whole download) and hash.
+    private static let downloads: [(path: String, url: String, bytes: Int64, sha256: String)] = {
+        let model: [(String, Int64, String)] = [
+            ("mobileclip_s0_image.mlpackage/Manifest.json", 617, "fe07dde983dae92c1799132816ce55f9ff8487f2681b530abf7222025aa27fa4"),
+            ("mobileclip_s0_image.mlpackage/Data/com.apple.CoreML/model.mlmodel", 153_260, "2c1afa132c41c6535817cc67894bd7484bc2cbd084ed5e2f12b24f611af17591"),
+            ("mobileclip_s0_image.mlpackage/Data/com.apple.CoreML/weights/weight.bin", 22_717_696, "87d8f63997bbd2f38ba7defeaaa2c571928bdece56aa9629542198b3ce906ed6"),
+            ("mobileclip_s0_text.mlpackage/Manifest.json", 617, "a7cb0864a627468a953afd107262097ad74a0fcf82e49df7e00b9c86385bb7db"),
+            ("mobileclip_s0_text.mlpackage/Data/com.apple.CoreML/model.mlmodel", 57_953, "81eba836ff4dbc8ae021d70006288b533ba7eed3c2973d245b0d5ea047305bfd"),
+            ("mobileclip_s0_text.mlpackage/Data/com.apple.CoreML/weights/weight.bin", 84_871_616, "34723e51445b2630106e94e1fdbebed80e7676b404fb839f4eb9bec97bdcad68"),
+        ]
+        let tokenizer: [(String, Int64, String)] = [
+            ("clip-vocab.json", 1_197_317, "7aeb221a2a93047170070379743b49204c13d6993d9947323cd94b75c1f657ba"),
+            ("clip-merges.txt", 3_194_958, "7e0847f6fced8bd28a736dcaeab20e64ac19010771700197ba479a0a8e517d4f"),
+        ]
+        return model.map { ($0.0, "\(modelBase)/\($0.0)", $0.1, $0.2) } + tokenizer.map { ($0.0, "\(tokenizerBase)/\($0.0)", $0.1, $0.2) }
+    }()
+
+    enum DownloadError: LocalizedError {
+        case corrupt(String)
+        var errorDescription: String? {
+            switch self {
+            case .corrupt(let name): "The download of \(name) didn't match what was expected. Try again."
             }
         }
-        list.append(("clip-vocab.json", "\(tokenizerBase)/clip-vocab.json", 1_197_317))
-        list.append(("clip-merges.txt", "\(tokenizerBase)/clip-merges.txt", 3_194_958))
-        return list
-    }()
+    }
+
+    nonisolated static func sha256(of url: URL) -> String? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try? handle.read(upToCount: 1 << 20), !chunk.isEmpty { hasher.update(data: chunk) }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
 
     var isInstalled: Bool { CLIPModel.files.allSatisfy { FileManager.default.fileExists(atPath: Self.directory.appendingPathComponent($0).path) } }
 
     /// Checks the model downloaded before still loads (then lets it go until a search needs it).
+    /// At launch: an installed model counts as ready without loading it (both encoders are over
+    /// 100 MB, and loading them only to let go was most of the app's launch-time memory peak). The
+    /// first search loads it; one that won't load then is reported (`model`).
     func start() {
         guard isInstalled else { return }
-        state = .preparing
-        Task.detached(priority: .utility) {
-            let result = Result { try CLIPModel(directory: Self.directory) }
-            await self.finishLoading(result.map { _ in () })
-        }
+        Self.lock.withLock { Self.usable = true }
+        state = .ready
     }
 
     func install() {
@@ -162,6 +192,11 @@ final class VisualSearch: ObservableObject {
             let base = done
             try await Self.fetch(URL(string: file.url)!, to: target) { [weak self] fraction in
                 Task { @MainActor in self?.state = .downloading(Double(base + Int64(Double(file.bytes) * fraction)) / Double(total)) }
+            }
+            let hash = await Task.detached(priority: .utility) { Self.sha256(of: target) }.value
+            guard hash == file.sha256 else {
+                try? fm.removeItem(at: staging)
+                throw DownloadError.corrupt((file.path as NSString).lastPathComponent)
             }
             done += file.bytes
         }

@@ -1,25 +1,50 @@
 #!/bin/bash
 # Builds NotchApp.app into ./build (no Xcode required — Command Line Tools are enough).
-#   ./build.sh           release build
+#   ./build.sh           release build (with debug hooks, for testing on this Mac)
 #   ./build.sh install   also copy to /Applications and launch it
+# Environment:
+#   VERSION, BUILD       version (1.0.0) and build number (1)
+#   PUBLIC=1             a build for other people (scripts/release.sh sets it): no debug hooks,
+#                        and it must be signed with a Developer ID unless ALLOW_DEV_SIGNING=1
+#   SIGN_IDENTITY        the signing identity to use (default: Developer ID for PUBLIC, else the first found)
+#   RELEASES_REPO        the GitHub repo (owner/name) the updater reads releases from
+#   TRUSTED_TEAMS        other signing team IDs this build accepts updates from (space separated):
+#                        how users move to a new team. See RELEASING.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 APP_NAME="NotchApp"
-BUNDLE_ID="com.notchapp.NotchApp"
+BUNDLE_ID="${BUNDLE_ID:-com.notchapp.NotchApp}"
 VERSION="${VERSION:-1.0.0}"
 BUILD="${BUILD:-1}"
+PUBLIC="${PUBLIC:-0}"
+TRUSTED_TEAMS="${TRUSTED_TEAMS:-}"
+# Where the updater looks for releases (owner/repo on GitHub); empty keeps the app's default.
+RELEASES_REPO="${RELEASES_REPO:-}"
 APP="build/$APP_NAME.app"
+# CFBundleShortVersionString takes numbers only: a beta's "1.13.0-beta.2" is stamped 1.13.0 there,
+# and in full in NotchAppVersion (what the updater compares).
+SHORT_VERSION="${VERSION%%-*}"
+
+# Public builds compile without the debug hooks and in their own folder, so switching between them
+# and everyday builds doesn't rebuild everything each time.
+if [ "$PUBLIC" = "1" ]; then
+  BUILD_PATH=".build/public"; SWIFT_FLAGS=()
+else
+  BUILD_PATH=".build"; SWIFT_FLAGS=(-Xswiftc -DNOTCH_DEBUG)
+fi
 
 echo "▸ Compiling Swift…"
 mkdir -p build
 # A failed build leaves the last good binary in place: stop here rather than package that.
-if ! swift build -c release > build/swift-build.log 2>&1; then
+if ! swift build -c release --build-path "$BUILD_PATH" ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} > build/swift-build.log 2>&1; then
   grep -E "error:" build/swift-build.log || tail -20 build/swift-build.log
   echo "✗ Build failed"; exit 1
 fi
-grep -vE "^\[|Compiling|Write swift-version|Building for|Build complete" build/swift-build.log || true
-BIN=".build/release/$APP_NAME"
+grep -vE "^\[|Compiling|Write swift-version|Building for|Build complete|warning:|^ *\||^ *[0-9]+ \||^ *\`-" build/swift-build.log || true
+WARNINGS=$(grep -c "warning:" build/swift-build.log || true)
+[ "$WARNINGS" != "0" ] && echo "  ($WARNINGS compiler warnings: see build/swift-build.log)"
+BIN="$BUILD_PATH/release/$APP_NAME"
 
 echo "▸ Compiling media adapter…"
 mkdir -p build
@@ -32,13 +57,15 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/$APP_NAME"
 # The `notch` command (scripts, coding agents' hooks and MCP) lives beside it.
-cp .build/release/notch "$APP/Contents/MacOS/notch"
+cp "$BUILD_PATH/release/notch" "$APP/Contents/MacOS/notch"
 cp build/MediaAdapter.dylib MediaAdapter/adapter.pl "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # The emoji picker's list (scripts/build-emoji.py makes it).
 cp Resources/Emoji.json "$APP/Contents/Resources/"
+# Licences of the code NotchApp ships with (Settings → About → Acknowledgements).
+cp Resources/Acknowledgements.md "$APP/Contents/Resources/"
 # Packages' resources (FluidAudio's): their code looks for them in the app's Resources.
-for b in .build/release/*.bundle; do [ -d "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
+for b in "$BUILD_PATH"/release/*.bundle; do [ -d "$b" ] && cp -R "$b" "$APP/Contents/Resources/"; done
 
 # What Search answers questions about NotchApp from: the guide, every setting and the changelog.
 echo "▸ Building help…"
@@ -49,7 +76,7 @@ if TOOL=$(xcrun --find appintentsmetadataprocessor 2>/dev/null); then
   echo "▸ Extracting App Intents…"
   META=build/appintents
   rm -rf "$META" && mkdir -p "$META/out"
-  find "$PWD/.build" -path "*/Release/*" -name "*.swiftconstvalues" > "$META/constvals.list"
+  find "$PWD/$BUILD_PATH" -path "*/Release/*" -name "*.swiftconstvalues" > "$META/constvals.list"
   find "$PWD/Sources/NotchApp" -name "*.swift" > "$META/sources.list"
   if xcrun appintentsmetadataprocessor --output "$META/out" \
        --toolchain-dir "$(dirname "$(dirname "$(dirname "$TOOL")")")" --module-name "$APP_NAME" \
@@ -73,8 +100,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>$APP_NAME</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>$VERSION</string>
+  <key>CFBundleShortVersionString</key><string>$SHORT_VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
+  <key>NotchAppVersion</key><string>$VERSION</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHumanReadableCopyright</key><string>© $(date +%Y) NotchApp</string>
+$( [ -n "$RELEASES_REPO" ] && printf '  <key>NotchAppReleasesRepo</key><string>%s</string>\n' "$RELEASES_REPO" )
+  <key>NotchAppTrustedTeams</key><array>$(for t in $TRUSTED_TEAMS; do printf '<string>%s</string>' "$t"; done)</array>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>LSMinimumSystemVersion</key><string>14.2</string>
   <key>LSUIElement</key><true/>
@@ -101,6 +135,12 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
+# Debug symbols for reading crash reports from other Macs, gathered before they're stripped below.
+# scripts/release.sh keeps each release's dSYM (crash reports name the build's UUID).
+rm -rf "build/$APP_NAME.app.dSYM" "build/notch.dSYM"
+dsymutil "$BIN" -o "build/$APP_NAME.app.dSYM" 2>/dev/null || echo "  (no dSYM: dsymutil failed)"
+dsymutil "$BUILD_PATH/release/notch" -o "build/notch.dSYM" 2>/dev/null || true
+
 # The linker leaves a map back to this Mac's build folders (for debuggers here); copies elsewhere
 # would carry its paths, user name included.
 strip -S "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/MacOS/notch"
@@ -108,13 +148,37 @@ strip -S "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/MacOS/notch"
 echo "▸ Signing…"
 # A stable identity keeps macOS privacy grants (Accessibility, Calendar…) across rebuilds;
 # ad-hoc signatures change every build, so macOS asks again each time.
-IDENTITY=$(security find-identity -v -p codesigning | grep -m1 -oE '"(Apple Development|Developer ID Application)[^"]*"' | tr -d '"' || true)
+IDENTITIES=$(security find-identity -v -p codesigning 2>/dev/null || true)
+DEVID=$(echo "$IDENTITIES" | grep -m1 -oE '"Developer ID Application[^"]*"' | tr -d '"' || true)
+ANY=$(echo "$IDENTITIES" | grep -m1 -oE '"(Apple Development|Developer ID Application)[^"]*"' | tr -d '"' || true)
+if [ -n "${SIGN_IDENTITY:-}" ]; then IDENTITY="$SIGN_IDENTITY"
+elif [ "$PUBLIC" = "1" ]; then IDENTITY="${DEVID:-}"
+else IDENTITY="${ANY:-}"; fi
+if [ "$PUBLIC" = "1" ] && [[ "$IDENTITY" != "Developer ID Application"* ]]; then
+  if [ "${ALLOW_DEV_SIGNING:-}" = "1" ] && [ -n "$ANY" ]; then
+    IDENTITY="${IDENTITY:-$ANY}"
+    echo "  ! not a Developer ID: other Macs' Gatekeeper will block this build"
+  else
+    echo "✗ A public build needs a Developer ID Application certificate (ALLOW_DEV_SIGNING=1 to sign with $ANY)"; exit 1
+  fi
+fi
+# A secure timestamp is required for notarization; ad-hoc signatures can't have one.
+if [ -n "$IDENTITY" ]; then SIGN=(--sign "$IDENTITY" --timestamp); else SIGN=(--sign - --timestamp=none); fi
+
+# Inside out: nested code first, then the app (whose seal covers the resources). --deep is avoided:
+# it signs everything alike and skips the order and options each piece needs.
 # The hardened runtime (--options runtime) keeps other code out of NotchApp, which holds strong
 # permissions (Accessibility, Screen Recording): no injected libraries (DYLD_*), no unsigned code,
 # no debugger attaching. The entitlements list the protected resources it may ask for.
-codesign --force --deep --options runtime --entitlements Resources/NotchApp.entitlements \
-  --sign "${IDENTITY:--}" "$APP" >/dev/null 2>&1
+codesign --force --options runtime "${SIGN[@]}" "$APP/Contents/Resources/MediaAdapter.dylib"
+codesign --force --options runtime "${SIGN[@]}" --identifier "$BUNDLE_ID.notch" "$APP/Contents/MacOS/notch"
+find "$APP/Contents/Resources" -name "*.dylib" ! -name MediaAdapter.dylib -exec codesign --force --options runtime "${SIGN[@]}" {} \;
+codesign --force --options runtime "${SIGN[@]}" --entitlements Resources/NotchApp.entitlements "$APP"
+if ! codesign --verify --strict --deep "$APP" 2>build/codesign-verify.log; then
+  cat build/codesign-verify.log; echo "✗ The signature doesn't verify"; exit 1
+fi
 [ -n "$IDENTITY" ] && echo "  signed as $IDENTITY" || echo "  ad-hoc (permissions will reset on each build)"
+[ "$PUBLIC" = "1" ] && echo "  public build: debug hooks left out" || true
 echo "✓ Built $APP"
 
 if [ "${1:-}" = "install" ]; then

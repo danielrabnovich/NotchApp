@@ -41,6 +41,7 @@ enum DebugHooks {
     private static var token = ""
 
     static func install(controllers: @escaping () -> [NotchWindowController]) {
+        #if NOTCH_DEBUG
         guard UserDefaults.standard.bool(forKey: "debugHooks") else {
             try? FileManager.default.removeItem(at: tokenFile)
             return
@@ -61,8 +62,14 @@ enum DebugHooks {
                 run(String(raw[raw.index(after: space)...]), controllers())
             }
         }
+        #else
+        // Public builds carry no debug commands; a token left by an earlier build goes.
+        _ = controllers
+        try? FileManager.default.removeItem(at: tokenFile)
+        #endif
     }
 
+    #if NOTCH_DEBUG
     private static func constantTimeEqual(_ a: String, _ b: String) -> Bool {
         let x = Array(a.utf8), y = Array(b.utf8)
         guard x.count == y.count else { return false }
@@ -124,6 +131,38 @@ enum DebugHooks {
             }
         case "clear": AssistantStore.shared.clear()
         case "ask": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "))
+        case "guide": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " ")) // guide <question>: as if said out loud
+        case "guidearea": // guidearea x y w h <question>: as if that box (global, top-left points) were dragged first
+            let n = parts.dropFirst().prefix(4).compactMap { Double($0) }
+            if n.count == 4 {
+                let box = CGRect(x: n[0], y: n[1], width: n[2], height: n[3])
+                GuideStore.shared.ask(typed: parts.dropFirst(5).joined(separator: " "), area: box)
+                GuideOverlay.shared.mark(box)
+            }
+        case "guidescene": // guidescene: the controls Guide would offer the model, and the picture's size
+            Task {
+                let scene = try? await GuideScene.capture(picture: true)
+                log("GUIDESCENE \(scene.map { "\($0.elements.count) controls, \(Int($0.imageSize.width))x\(Int($0.imageSize.height)), display \($0.display)\n" + $0.describe(vision: true) } ?? "failed")")
+            }
+        case "guidepoint": // guidepoint <x> <y> [label]: the pointer to that spot (screen points, top-left origin)
+            if let x = Double(parts[safe: 1] ?? ""), let y = Double(parts[safe: 2] ?? "") {
+                GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
+            }
+        case "guidestop": GuideStore.shared.cancel()
+        case "agent": // agent <title> | <task>: starts a Guide agent directly
+            let rest = parts.dropFirst().joined(separator: " ")
+            let bits = rest.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            Task { @MainActor in
+                do { try await GuideAgents.shared.start(title: bits.count > 1 ? bits[0] : "", task: bits.last ?? rest) }
+                catch { log("Agent: didn't start: \(error.localizedDescription)") }
+            }
+        case "agentstop": GuideAgents.shared.working.forEach { GuideAgents.shared.stop($0) }
+        case "agentopen": if let a = GuideAgents.shared.agents.first { GuideAgents.shared.open(a) } // the newest agent's result
+        case "agentclose": AgentResultWindow.shared.close()
+        case "yourdata": DataBrowserWindow.shared.show(parts.count > 1 ? DataSection(rawValue: parts[1]) : nil) // yourdata [recall|calls|clipboard|chats|other]
+        case "yourdatafront": DataBrowserWindow.shared.debugFront(parts[safe: 1] != "close") // yourdatafront [close]
+        case "yourdatasize": DataBrowserWindow.shared.debugSize(CGFloat(Double(parts[safe: 1] ?? "") ?? 1040), CGFloat(Double(parts[safe: 2] ?? "") ?? 680))
+        case "yourdatashot": DataBrowserWindow.shared.debugSnapshot(to: URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")))
         case "fakecall": MeetingAssistant.shared.debugMeeting()
         case "recfile", "recplay": // recfile <path>: a call whose other side is that sound file (recplay plays it out loud for the tap)
             MeetingAssistant.shared.debugRecordFile(URL(fileURLWithPath: parts.dropFirst().joined(separator: " ")), play: verb == "recplay")
@@ -297,6 +336,25 @@ enum DebugHooks {
             Task.detached { log("ZIP \(ShelfStore.makeZip(files, to: out)) \(ShelfStore.zipName(for: files))") }
         case "fakeupgrade": UpdateChecker.shared.debugUpgrading(Array(parts.dropFirst())) // fakeupgrade [names…]; none clears
         case "hotkeys": log("HOTKEYS failed=\(HotKeys.shared.failed.map(\.rawValue).sorted()) window=\(HotKeys.Action.allCases.filter { $0.windowAction != nil }.map { "\($0.rawValue)=\(HotKeys.combo(for: $0)?.display ?? "off")" })")
+        case "selbarshot": // selbarshot <path> [dark]: Settings' selection bar editor, offscreen
+            let view = Form { SelectionBarEditor() }
+                .formStyle(.grouped)
+                .environmentObject(AppSettings.shared)
+                .frame(width: 640, height: 470)
+            let host = NSHostingView(rootView: view)
+            host.frame = CGRect(x: 0, y: 0, width: 640, height: 470)
+            let w = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.appearance = NSAppearance(named: parts[safe: 2] == "light" ? .aqua : .darkAqua)
+            w.contentView = host
+            w.setFrameOrigin(NSPoint(x: -4000, y: -4000))
+            w.orderBack(nil)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: parts[safe: 1] ?? "/tmp/selbar.png"))
+                }
+                w.orderOut(nil)
+            }
         case "settingsshot": // settingsshot <path> <pane title…>
             SettingsWindowController.shared.show(pane: SettingsPane(rawValue: parts.dropFirst(2).joined(separator: " ")))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
@@ -653,6 +711,7 @@ enum DebugHooks {
         default: break
         }
     }
+    #endif
 }
 
 extension Array {
@@ -691,12 +750,20 @@ final class FrameProbe: NSObject {
         guard let view else { return }
         gaps = []
         last = 0
+        Self.measuring = true
         link = view.displayLink(target: self, selector: #selector(tick(_:)))
         link?.add(to: .main, forMode: .common)
     }
 
+    /// Named moments (open, settle…) to blame slow frames on. Kept only while frames are being
+    /// measured (`frames`), on the main thread, and only the latest few.
     nonisolated(unsafe) static var marks: [(String, CFTimeInterval)] = []
-    nonisolated static func mark(_ name: String) { marks.append((name, CACurrentMediaTime())) }
+    nonisolated(unsafe) private static var measuring = false
+    nonisolated static func mark(_ name: String) {
+        guard measuring, Thread.isMainThread else { return }
+        marks.append((name, CACurrentMediaTime()))
+        if marks.count > 64 { marks.removeFirst(marks.count - 64) }
+    }
     private var slow: [String] = []
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -713,6 +780,8 @@ final class FrameProbe: NSObject {
     func stop() {
         link?.invalidate()
         link = nil
+        Self.measuring = false
+        Self.marks = []
         if !slow.isEmpty { DebugHooks.log("SLOW " + slow.joined(separator: " ")) }
         slow = []
         guard !gaps.isEmpty else { return }
@@ -726,6 +795,7 @@ final class FrameProbe: NSObject {
     }
 }
 
+#if NOTCH_DEBUG
 /// `sim <event>`: shows what a real event would, through the same code, for screenshots.
 @MainActor
 enum DebugSimulator {
@@ -770,3 +840,4 @@ enum DebugSimulator {
         }
     }
 }
+#endif

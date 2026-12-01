@@ -448,12 +448,13 @@ final class Recall: ObservableObject {
         let day = date.formatted(.iso8601.year().month().day())
         let name = "\(day)/\(Int(date.timeIntervalSince1970 * 1000)).heic"
         let url = RecallStore.frames.appendingPathComponent(name)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil) else { return nil }
+        // Encoded in memory and sealed (DataVault): a picture of the screen never lands on disk as one.
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.heic.identifier as CFString, 1, nil) else { return nil }
         let options: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.55,
                                         kCGImageDestinationImageMaxPixelSize: 1280]
         CGImageDestinationAddImage(destination, image, options as CFDictionary)
-        guard CGImageDestinationFinalize(destination) else { return nil }
+        guard CGImageDestinationFinalize(destination), DataVault.write(data as Data, to: url) else { return nil }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int64) ?? 0
         return (name, size)
     }
@@ -515,11 +516,10 @@ final class Recall: ObservableObject {
         Task.detached(priority: .background) {
             let todo = RecallStore.shared.needingVectors(limit: limit)
             guard !todo.isEmpty, let clip = VisualSearch.model else { return }
-            for (id, url) in todo {
+            for (id, thumb) in todo {
                 autoreleasepool {
-                    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                                                      kCGImageSourceThumbnailMaxPixelSize: 512] as CFDictionary),
+                    // Opened in memory: the picture never lands on disk in the clear.
+                    guard let image = RecallStore.picture(thumb, maxPixels: 512),
                           let vector = try? clip.embed(image: image) else { return }
                     RecallStore.shared.setVector(id, vector)
                 }

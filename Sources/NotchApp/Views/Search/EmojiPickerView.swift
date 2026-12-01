@@ -101,6 +101,7 @@ struct EmojiPickerView: View {
             .contentShape(Rectangle())
             .onHover { if $0 { picker.selected = index } }
             .onTapGesture { picker.insert(emoji) }
+            .accessibilityAddTraits(.isButton)
             .help(emoji.name)
             .id(index)
     }

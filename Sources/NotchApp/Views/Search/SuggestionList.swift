@@ -31,6 +31,7 @@ struct SuggestionList: View {
                         row(item, highlighted: i == selected)
                             .contentShape(Rectangle())
                             .onTapGesture { selected = i; perform(item) }
+                            .accessibilityAddTraits(.isButton)
                             .onHover { if $0 { selected = i } }
                             .id(i)
                     }
@@ -122,7 +123,7 @@ struct SuggestionList: View {
         case .file(let url):
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
         case .search:
-            Image(systemName: assistant.aiAvailable ? "sparkle.magnifyingglass" : "magnifyingglass")
+            Image(systemName: assistant.aiAvailable(for: .search) ? "sparkle.magnifyingglass" : "magnifyingglass")
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.65))
         case .command(let c):
             if case .quitApp(let pid) = c.action, let icon = NSRunningApplication(processIdentifier: pid)?.icon {
@@ -162,7 +163,7 @@ struct SuggestionList: View {
         case .file(let url):
             ScreenshotText.shared.snippet(for: url, query: SearchSuggestions.shared.currentQuery).map { "Screenshot · “\($0)”" }
                 ?? url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-        case .search: assistant.aiAvailable ? "Files, web and weather, with AI" : "Files, web and weather"
+        case .search: assistant.aiAvailable(for: .search) ? "Files, web and weather, with AI" : "Files, web and weather"
         case .command(let c): c.subtitle
         case .plan: "AI drafts them, you review first"
         case .doInApp(_, let app): "Picks from \(app)'s menus and actions"

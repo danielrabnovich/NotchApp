@@ -70,14 +70,17 @@ final class AssistantStore: ObservableObject {
         withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = job }
         let id = job.id
         task = Task {
-            guard aiAvailable else {
-                update(id) { $0.state = .failed("This needs an AI model: start Ollama, or add a cloud model's key, in Settings → Search.") }
+            guard aiAvailable(for: .text) else {
+                update(id) { $0.state = .failed("This needs an AI model: start Ollama, or add a cloud model's key, in Settings → Models.") }
                 return
             }
             update(id) { $0.state = .running(stage: "Writing") }
             do {
-                let result = try await OllamaClient.chatStream(system: writing.system, user: String(source.prefix(12_000))) { soFar in
-                    await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar } }
+                // Rewriting text (an AI Command, a translation) is Text's work, on Text's model.
+                let result = try await AITool.$current.withValue(.text) {
+                    try await OllamaClient.chatStream(system: writing.system, user: String(source.prefix(12_000))) { soFar in
+                        await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar } }
+                    }
                 }
                 try Task.checkCancellation()
                 update(id) { $0.answer = result; $0.state = .done }
@@ -135,7 +138,7 @@ final class AssistantStore: ObservableObject {
         }
     }
 
-    static let needsModel = "This needs an AI model: Apple Intelligence, Ollama, or a cloud model's key, in Settings → Search."
+    static let needsModel = "This needs an AI model: Apple Intelligence, Ollama, or a cloud model's key, in Settings → Models."
 
     func runFollowUp() { followUp?() }
 
@@ -304,7 +307,14 @@ final class AssistantStore: ObservableObject {
 
     /// Without a ready model, search still works: keyword routing, Spotlight matches by name,
     /// plain web results and weather.
+    /// Whether the default model (Settings › Models) is ready: for work no feature owns.
     var aiAvailable: Bool { status == .ready }
+
+    /// Each feature's own model's status, for features whose model isn't the default.
+    @Published private(set) var toolStatus: [AITool: OllamaClient.Status] = [:]
+
+    /// Whether the model this feature thinks with is ready (its own, or the default).
+    func aiAvailable(for tool: AITool) -> Bool { (toolStatus[tool] ?? status) == .ready }
 
     // MARK: - Ollama status
 
@@ -330,6 +340,13 @@ final class AssistantStore: ObservableObject {
                 s = .modelMissing(OllamaModelCatalog.defaultModel)
             }
             self.status = s
+            // Features on a model of their own: that model's status, as the feature would ask it.
+            let settings = AppSettings.shared
+            var perTool: [AITool: OllamaClient.Status] = [:]
+            for tool in AITool.allCases where settings.route(for: tool) != ToolModel(provider: settings.aiProvider) {
+                perTool[tool] = await AITool.$current.withValue(tool) { await OllamaClient.status() }
+            }
+            if self.toolStatus != perTool { self.toolStatus = perTool }
             // Load the model ahead of the first search, but not on every check: a warm-up runs the
             // model on the GPU, which made the notch's animations stutter when done on each open.
             // (A cloud model has nothing to load.)
@@ -533,6 +550,13 @@ final class AssistantStore: ObservableObject {
 
     /// Finds the answer for a job, by whichever route fits, updating it as it goes.
     private func pipeline(_ job: Job, forced: Route?, aboutScreen: Bool, actOnScreen: Bool, conversation: String? = nil) async {
+        // Everything found or written for a search uses Search's model (Recall's answers switch to Recall's).
+        await AITool.$current.withValue(.search) {
+            await searchPipeline(job, forced: forced, aboutScreen: aboutScreen, actOnScreen: actOnScreen, conversation: conversation)
+        }
+    }
+
+    private func searchPipeline(_ job: Job, forced: Route?, aboutScreen: Bool, actOnScreen: Bool, conversation: String?) async {
         let id = job.id
         let trimmed = job.query
         let progress: @Sendable (String) async -> Void = { stage in
@@ -540,7 +564,7 @@ final class AssistantStore: ObservableObject {
         }
         var pendingMore: FileFinder.More?
         do {
-            let useAI = self.aiAvailable
+            let useAI = self.aiAvailable(for: .search)
             if aboutScreen {
                 try await answerAboutScreen(trimmed, id: id, useAI: useAI, progress: progress)
                 throw Finished()
@@ -678,7 +702,7 @@ final class AssistantStore: ObservableObject {
     private func answerAboutScreen(_ query: String, id: UUID, useAI: Bool,
                                    progress: @escaping @Sendable (String) async -> Void) async throws {
         guard useAI else {
-            throw OllamaClient.OllamaError(message: "Questions about your screen need an AI model: start Ollama, or add a cloud model's key, in Settings → Search.")
+            throw OllamaClient.OllamaError(message: "Questions about your screen need an AI model: start Ollama, or add a cloud model's key, in Settings → Models.")
         }
         // The window captured by "Ask about this" (waiting for it if it's still being taken), or a fresh look.
         // A chat's question always takes its own look and leaves Search's capture and its history alone.
@@ -715,7 +739,7 @@ final class AssistantStore: ObservableObject {
     private func answerRecall(_ query: String, id: UUID, progress: @escaping @Sendable (String) async -> Void) async throws {
         update(id) { $0.route = .recall }
         guard AppSettings.shared.recall else {
-            throw OllamaClient.OllamaError(message: "Recall is off. Turn it on in Settings → Search to find things you've seen.")
+            throw OllamaClient.OllamaError(message: "Recall is off. Turn it on in Settings → Recall to find things you've seen.")
         }
         await progress("Remembering")
         let filter = await RecallSearch.parse(query)
@@ -724,7 +748,9 @@ final class AssistantStore: ObservableObject {
         DebugHooks.log("Recall: \(query) → \(filter) | \(hits.count) hits: \(hits.prefix(3).map { "\($0.appName ?? "?") “\($0.title ?? "")”" })")
         update(id) { $0.recall = RecallAnswer(filter: filter, hits: hits); $0.state = .done }
         // A sentence only from a model on this Mac: what was on screen never goes to the cloud.
-        guard !hits.isEmpty, RecallSearch.wantsSentence(query), aiAvailable, !AppSettings.shared.aiProvider.isCloud else { return }
+        // Recall's route is never a cloud model (route(for:)), whatever the default is.
+        guard !hits.isEmpty, RecallSearch.wantsSentence(query), aiAvailable(for: .recall),
+              !AppSettings.shared.route(for: .recall).provider.isCloud else { return }
         let sentence = try? await RecallSearch.answer(query, hits: hits) { soFar in
             await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.recall?.sentence = soFar } }
         }
@@ -737,7 +763,7 @@ final class AssistantStore: ObservableObject {
     /// Returns false when nothing in the app's menus matches, so Search can try it the usual way.
     private func doInApp(_ request: String, id: UUID, useAI: Bool, progress: @escaping @Sendable (String) async -> Void) async throws -> Bool {
         guard useAI else {
-            throw AppDo.Failure(message: "Doing things in apps needs an AI model: start Ollama, or add a cloud model's key, in Settings → Search.")
+            throw AppDo.Failure(message: "Doing things in apps needs an AI model: start Ollama, or add a cloud model's key, in Settings → Models.")
         }
         let app = FrontmostTracker.shared.userApp?.localizedName ?? "the app"
         await progress("Looking through \(app)")

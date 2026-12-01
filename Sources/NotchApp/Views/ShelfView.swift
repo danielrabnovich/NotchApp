@@ -743,6 +743,7 @@ private struct SendZone<Icon: View>: View {
         .contentShape(shape)
         .onHover { hovering = $0 }
         .onTapGesture { if sending == nil { sendShelf() } }
+        .accessibilityAddTraits(.isButton)
         .onChange(of: targeted) { _, over in if over { Haptics.level() } } // felt while the finger's still down
         .onDrop(of: [UTType.fileURL], isTargeted: $targeted) { providers in
             ShelfStore.urls(from: providers) { send($0) }

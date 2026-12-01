@@ -150,7 +150,7 @@ struct RambleView: View {
                 .buttonStyle(NotchPillButtonStyle(primary: true, height: 26))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(ramble.wordCount == 0 || !AssistantStore.shared.aiAvailable)
-                .help(AssistantStore.shared.aiAvailable ? "AI drafts them; you review before anything's added" : "Needs an AI model (Settings → Search)")
+                .help(AssistantStore.shared.aiAvailable ? "AI drafts them; you review before anything's added" : "Needs an AI model (Settings → Models)")
             }
         }
         .padding(.horizontal, 4)
@@ -402,7 +402,7 @@ struct AIStatusLine: View {
                 case .needsKey(let provider):
                     HStack(spacing: 4) {
                         Text("Searching without AI ·")
-                        Button("Add your \(provider) key") { SettingsWindowController.shared.show(pane: .assistant) }
+                        Button("Add your \(provider) key") { SettingsWindowController.shared.show(pane: .models) }
                             .buttonStyle(NotchLinkButtonStyle())
                     }
                 case .appleUnavailable(let why):
@@ -449,7 +449,7 @@ struct DownloadModelMenu: View {
                 MenuItem("\(option.title) · \(option.size) — \(option.blurb)", "arrow.down.circle") { assistant.pullModel(option.name) }
             }
             Divider()
-            MenuItem("Choose Another Model…", "gearshape") { SettingsWindowController.shared.show(pane: .assistant) }
+            MenuItem("Choose Another Model…", "gearshape") { SettingsWindowController.shared.show(pane: .models) }
         } label: {
             Text("Download a model")
         }

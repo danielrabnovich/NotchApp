@@ -52,6 +52,7 @@ struct ActionPanelView: View {
                             .contentShape(Rectangle())
                             .onHover { if $0 { panel.selected = i } }
                             .onTapGesture { panel.run(action) }
+                            .accessibilityAddTraits(.isButton)
                     }
                 }
             }

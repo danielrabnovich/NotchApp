@@ -38,6 +38,7 @@ ask a question, do a sum, or tell it to do something. Hover and start typing.
 - **Your screen**: ask "what's this error" or "summarize this page" about what's behind the notch. ⌃⌥S asks about the window in front (its real text, through Accessibility), ⌃⌥Z about an area you pick. Explain, Summarize, Translate, Copy text, with follow-ups.
 - **Recall** (off until you turn it on): an on-device memory of what was on screen, so "what was that error in Terminal yesterday" or "the pricing page I looked at Tuesday" finds it. It never captures password managers, private windows or a shared screen, and you can pause it or erase it from the search bar.
 - **AI Commands**: saved prompts like Fix grammar or Make it shorter, run on selected text from the bar or their own shortcut.
+- **A bar over selected text** in any app: Ask, Copy, Search, Translate, Add as a task and your AI Commands, with the buttons and their order chosen on a live preview in Settings.
 
 <p>
 <img src="docs/screenshots/search-instant.webp" alt="An instant answer while typing: 72°F is 22.22°C" width="49%">
@@ -51,7 +52,7 @@ ask a question, do a sum, or tell it to do something. Hover and start typing.
 ### Models
 
 Search works without a model: files by name, web results as links, weather, commands and the instant answers.
-A model adds written answers, smarter file finding and actions. Pick one in Settings → Search:
+A model adds written answers, smarter file finding and actions. Pick one in Settings → Models:
 
 - **On this Mac**: Apple Intelligence on macOS 26 (nothing to install), or any model through [Ollama](https://ollama.com). Nothing leaves the Mac.
 - **Your Claude or ChatGPT plan**: NotchApp runs the `claude` or `codex` command you already have, signed in with your plan. No key to paste, and NotchApp never sees your login.
@@ -240,18 +241,20 @@ No Xcode needed — Command Line Tools are enough.
 ./build.sh install    # also copies to /Applications and launches it
 ```
 
-Releases are published on GitHub and the app updates itself from them.
+Releases are published on GitHub as a notarized disk image, and the app updates itself from them
+(Settings › About; tick **Get beta updates** for prereleases). Publishing one: see [RELEASING.md](RELEASING.md).
 
 ### Local AI (Ollama)
 
 ```bash
 brew install ollama
 brew services start ollama
-ollama pull qwen3.5:9b   # or gemma4:e4b, llama3.2:3b, or pick one in Settings → Search
+ollama pull qwen3.5:9b   # or gemma4:e4b, llama3.2:3b, or pick one in Settings → Models
 ```
 
-Web search sends only the query to Brave Search (falling back to DuckDuckGo, then Bing) and fetches the
-top pages. Weather comes from Open-Meteo. Video downloads use Homebrew's `yt-dlp` and `ffmpeg` if installed.
+Web search sends only the query to Brave Search (its official API if you add a key in Settings › Search & Chat,
+falling back to DuckDuckGo, then Bing) and fetches the top pages. Weather data by [Open-Meteo](https://open-meteo.com).
+Video downloads use Homebrew's `yt-dlp` and `ffmpeg` if installed.
 
 ### Permissions
 
@@ -265,8 +268,10 @@ Each is asked for the first time a feature needs it; Settings → Permissions li
 ### Privacy
 
 Everything runs on your Mac unless you choose a cloud model. Web searches send only the search words. Screen
-questions capture the screen in memory and never save it. Clipboard history, transcripts and Recall are kept on
-this Mac only.
+questions capture the screen in memory and never save it. Clipboard history, chats, call transcripts and Recall
+are kept on this Mac only, **encrypted** with a key in your login Keychain. No accounts, no analytics.
+The full list of what's kept and every service NotchApp talks to is in [PRIVACY.md](PRIVACY.md).
+Settings › About › **Uninstall NotchApp** undoes everything it changed on your Mac.
 
 ## How "Now Playing" works on macOS 15.4+
 
@@ -286,12 +291,16 @@ Sources/NotchApp/
 Sources/NotchKit/  fuzzy matching, emoji catalogue, link cleaning (tested)
 Sources/notch/     the `notch` command (scripts, Claude Code hooks, MCP server), shipped in Contents/MacOS
 Help/          the guide Search answers questions about NotchApp from
+remote/        switches.json: features turned off remotely if a macOS update breaks them
 MediaAdapter/  MediaRemote bridge (ObjC + perl loader)
 scripts/       icon and emoji generators, help builder, debug command sender
 docs/          README screenshots and demo
 ```
 
 ## Debugging
+
+Debug hooks are compiled into everyday `./build.sh` builds only; public builds (`PUBLIC=1`, what
+`scripts/release.sh` makes) leave them out.
 
 ```bash
 defaults write com.notchapp.NotchApp debugHooks -bool YES   # then relaunch
@@ -308,4 +317,8 @@ build/notchdebug expand cpu | timer start|pause|skip|reset | pane notes|download
   access again (remove the old NotchApp entry in System Settings → Privacy & Security → Accessibility,
   then re-add it).
 - Builds are Apple-silicon only; universal builds need full Xcode.
+- Each build keeps its debug symbols in `build/NotchApp.app.dSYM`; releases keep theirs in
+  `~/Library/Developer/NotchApp/dSYMs`.
+- Open-source software, models and data NotchApp uses: [Acknowledgements](Resources/Acknowledgements.md)
+  (also in Settings › About).
 - Inspired by [Boring Notch](https://github.com/TheBoredTeam/boring.notch).

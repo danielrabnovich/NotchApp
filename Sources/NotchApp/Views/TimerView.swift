@@ -395,6 +395,7 @@ private struct SettingStepper: View {
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(.white.opacity(enabled ? 0.7 : 0.2))
         }
+        .accessibilityLabel(icon.contains("minus") ? "Less" : "More")
         .buttonStyle(NotchIconButtonStyle(size: 18))
         .disabled(!enabled)
     }
@@ -423,6 +424,7 @@ private struct MinuteRuler: View {
                             .id(m)
                             .contentShape(Rectangle())
                             .onTapGesture { withAnimation(Motion.pane.animation) { scrolled = m } }
+                            .accessibilityAddTraits(.isButton)
                     }
                 }
                 .scrollTargetLayout()

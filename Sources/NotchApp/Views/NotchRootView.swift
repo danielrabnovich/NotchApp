@@ -11,6 +11,7 @@ struct NotchRootView: View {
     @EnvironmentObject private var assistant: AssistantStore // …and on running searches
     @ObservedObject private var live = LiveActivities.shared // …and on the pinned live activities
     @ObservedObject private var captions = CaptionStrip.shared // …and on live captions hanging below
+    @ObservedObject private var guideStrip = GuideStrip.shared // …and on Guide's strip
     @ObservedObject private var speed = SpeedTest.shared // …and on a running speed test
     @ObservedObject private var videos = VideoDownloader.shared // …and on a video download
     @EnvironmentObject private var shelf: ShelfStore // collapsed height grows for the stack of quick drops
@@ -71,6 +72,7 @@ struct NotchRootView: View {
         .onTapGesture {
             if !vm.isOpen { vm.open() }
         }
+        .accessibilityAddTraits(.isButton)
         .contextMenu {
             // Open on a page (the tab row, the edges): that page's settings first.
             NotchMenu(page: vm.isOpen && vm.overlay == nil && !vm.mirror ? vm.tab : nil)

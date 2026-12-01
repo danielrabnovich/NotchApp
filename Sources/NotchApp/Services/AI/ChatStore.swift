@@ -46,9 +46,27 @@ final class ChatStore: ObservableObject {
         var lines: [Line]
     }
 
+    /// Whether the saved history has been read (or found missing): until then it isn't written,
+    /// so a conversation finished meanwhile can't replace the history.
+    private var historyLoaded = false
+
     private init() {
-        if let data = try? Data(contentsOf: Self.historyURL), let saved = try? JSONDecoder().decode([Saved].self, from: data) {
-            history = saved
+        // Opening the history can wait on the data key (a Keychain prompt): off the main thread.
+        DataVault.whenReady {
+            let url = Self.historyURL
+            DispatchQueue.global(qos: .userInitiated).async {
+                let exists = FileManager.default.fileExists(atPath: url.path)
+                let saved = DataVault.read(url).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) }
+                DispatchQueue.main.async {
+                    let store = ChatStore.shared
+                    if let saved {
+                        let ids = Set(store.history.map(\.id))
+                        store.history += saved.filter { !ids.contains($0.id) }
+                    }
+                    store.historyLoaded = !exists || saved != nil
+                    if store.historyLoaded, !store.history.isEmpty { store.writeHistory() }
+                }
+            }
         }
     }
 
@@ -161,7 +179,7 @@ final class ChatStore: ObservableObject {
 
     // MARK: - History
 
-    private static let historyURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    nonisolated static let historyURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("NotchApp/Chats.json")
     private static let historyLimit = 100
 
@@ -180,11 +198,14 @@ final class ChatStore: ObservableObject {
         writeHistory()
     }
 
+    private static let writeQueue = DispatchQueue(label: "NotchApp.ChatStore.history", qos: .utility)
+
     private func writeHistory() {
+        guard historyLoaded else { return }
         let snapshot = history, url = Self.historyURL
-        DispatchQueue.global(qos: .utility).async {
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) }
+        // One at a time, in order: an older snapshot never lands after a newer one.
+        Self.writeQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) { DataVault.write(data, to: url) }
         }
     }
 
@@ -198,6 +219,7 @@ final class ChatStore: ObservableObject {
         let id = messages[messages.count - 1].id
         let screen = screen
         task = Task {
+            await AITool.$current.withValue(.search) {
             let progress: @Sendable (String) async -> Void = { stage in
                 await MainActor.run { ChatStore.shared.update(id) { if $0.isRunning { $0.state = .running(stage) } } }
             }
@@ -207,12 +229,12 @@ final class ChatStore: ObservableObject {
             do {
                 if let screen {
                     // About the screen it started from: that window, with what's been asked of it.
-                    guard AssistantStore.shared.aiAvailable else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
+                    guard AssistantStore.shared.aiAvailable(for: .search) else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
                     let (text, sources) = try await ScreenQuestion.answer(question, context: screen, history: Self.exchanges(earlier),
                                                                           progress: progress, partial: partial)
                     try Task.checkCancellation()
                     update(id) { $0.text = text; $0.sources = sources; $0.state = .done }
-                } else if earlier.isEmpty || !AssistantStore.shared.aiAvailable || Self.isCommand(question) {
+                } else if earlier.isEmpty || !AssistantStore.shared.aiAvailable(for: .search) || Self.isCommand(question) {
                     // The first question is a search, as in the Search tab; so is a command ("timer 25 min"),
                     // which a model answering in words would only claim to have done.
                     await search(question, conversation: nil, into: id)
@@ -235,6 +257,7 @@ final class ChatStore: ObservableObject {
                 // A stopped stream ends in URLError.cancelled, not CancellationError: Stop already said what happened.
                 guard !Task.isCancelled else { return }
                 update(id) { $0.state = .failed(error.localizedDescription) }
+            }
             }
         }
     }

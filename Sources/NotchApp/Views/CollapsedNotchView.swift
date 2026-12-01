@@ -32,7 +32,7 @@ enum BannerActions {
 /// Live activities shown on either side of the hardware notch.
 struct CollapsedNotchView: View {
     /// The coordinates a peek's caret and the Glance it points at are both measured in.
-    static let space = "collapsedNotch"
+    nonisolated static let space = "collapsedNotch"
     @ObservedObject var viewModel: NotchViewModel
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var media: MediaController
@@ -42,6 +42,7 @@ struct CollapsedNotchView: View {
     @EnvironmentObject private var assistant: AssistantStore
     @EnvironmentObject private var shelf: ShelfStore // the stack of quick drops under the notch
     @ObservedObject private var live = LiveActivities.shared
+    @ObservedObject private var guideStrip = GuideStrip.shared
 
     var body: some View {
         let h = viewModel.notchSize.height
@@ -56,7 +57,14 @@ struct CollapsedNotchView: View {
                 trailing
                     .frame(width: side, height: h)
             }
-            if let banner = activity.banner {
+            if guideStrip.showing {
+                GuideStripView()
+                    .frame(maxWidth: viewModel.notchSize.width + 440)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: GuideStrip.height)
+                    .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.1)),
+                                            removal: .opacity.animation(.easeOut(duration: 0.12))))
+            } else if let banner = activity.banner {
                 bannerCard(banner)
                     .frame(height: ActivityCenter.bannerHeight)
                     .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.2).delay(0.12)),
@@ -359,6 +367,7 @@ struct CollapsedNotchView: View {
             Haptics.tap()
             BannerActions.perform(banner, in: viewModel)
         }
+        .accessibilityAddTraits(.isButton)
     }
 
     /// An unanswered Prompt, folded into a slim tab: click to bring its buttons back.
@@ -378,6 +387,7 @@ struct CollapsedNotchView: View {
             Haptics.tap()
             NotchPresenter.shared.reopenPending()
         }
+        .accessibilityAddTraits(.isButton)
         .help("Show again")
     }
 

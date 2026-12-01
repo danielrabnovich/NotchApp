@@ -60,7 +60,7 @@ final class LockScreenPlayer {
 
 /// The few SkyLight calls that make a space above the lock screen and move a window into it.
 private final class SkyLight {
-    static let shared = SkyLight()
+    nonisolated(unsafe) static let shared = SkyLight()
 
     private typealias MainConnection = @convention(c) () -> Int32
     private typealias SpaceCreate = @convention(c) (Int32, Int32, CFDictionary?) -> Int32
@@ -144,6 +144,7 @@ private struct LockPlayerView: View {
             Image(systemName: icon).font(.system(size: size)).contentTransition(.symbolEffect(.replace))
                 .frame(width: 34, height: 28).contentShape(Rectangle())
         }
+        .accessibilityLabel(icon.hasPrefix("backward") ? "Previous track" : icon.hasPrefix("forward") ? "Next track" : icon.hasPrefix("pause") ? "Pause" : "Play")
         .buttonStyle(.plain)
     }
 }

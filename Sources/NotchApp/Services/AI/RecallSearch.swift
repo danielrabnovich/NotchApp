@@ -46,7 +46,9 @@ enum RecallSearch {
         let title: String?
         let location: String?
         let snippet: String
-        let thumbnail: URL?
+        /// The picture's name in Recall's store, and an opened copy of it for the hits that are shown.
+        var thumb: String? = nil
+        var thumbnail: URL? = nil
         let score: Double
 
         static func == (a: Hit, b: Hit) -> Bool { a.id == b.id }
@@ -337,7 +339,7 @@ enum RecallSearch {
             let score = byRecency ? recency
                 : 0.6 * words + (visual.isEmpty ? 0 : 0.25) * looks + 0.15 * recency
             return Hit(id: hit.id, time: hit.time, bundleID: hit.bundleID, appName: hit.appName, title: hit.title,
-                       location: hit.location, snippet: hit.snippet, thumbnail: hit.thumbnail, score: score)
+                       location: hit.location, snippet: hit.snippet, thumb: hit.thumb, score: score)
         }
         // One per window: the same page captured ten times is one memory.
         var kept: [String: Hit] = [:]
@@ -346,7 +348,12 @@ enum RecallSearch {
             if let have = kept[key], have.score >= hit.score { continue }
             kept[key] = hit
         }
-        return Array(kept.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.time > $1.time }.prefix(limit))
+        // Only the hits shown get their picture opened (a private copy Quick Look and the strip can read).
+        return kept.values.sorted { $0.score != $1.score ? $0.score > $1.score : $0.time > $1.time }.prefix(limit).map { hit in
+            var hit = hit
+            hit.thumbnail = hit.thumb.flatMap(RecallStore.thumbnailURL)
+            return hit
+        }
     }
 
     // MARK: - Answering
@@ -373,8 +380,10 @@ enum RecallSearch {
         never a full date. For several things, name the two or three that matter most. If the text doesn't answer it, say \
         which window looks closest. No preamble, no markdown.
         """
-        return try await OllamaClient.chatStream(system: system, user: "Question: \(query)\n\nWhat was on screen:\n\(context)",
-                                                 allowCloud: false, onText: onText)
+        return try await AITool.$current.withValue(.recall) {
+            try await OllamaClient.chatStream(system: system, user: "Question: \(query)\n\nWhat was on screen:\n\(context)",
+                                              allowCloud: false, onText: onText)
+        }
     }
 
     /// "today at 11:18 PM", "yesterday at 9:10 AM", "Tuesday at 3:42 PM": how the model should say it too.

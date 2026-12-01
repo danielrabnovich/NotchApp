@@ -139,6 +139,7 @@ struct TasksView: View {
                     Text("Clear")
                         .font(.system(size: 10, weight: .medium))
                         .onTapGesture { store.clearCompleted() }
+                        .accessibilityAddTraits(.isButton)
                 }
             }
             .foregroundStyle(.white.opacity(0.4))
@@ -242,6 +243,7 @@ private struct TaskRow: View {
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.white.opacity(0.45))
                 }
+                .accessibilityLabel("Delete task")
                 .buttonStyle(NotchIconButtonStyle(size: 20))
                 .transition(.opacity)
             }

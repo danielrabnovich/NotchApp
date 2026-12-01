@@ -109,6 +109,7 @@ final class Cleaner: ObservableObject {
     func start() {
         refreshDisk()
         let t = Timer(timeInterval: 30 * 60, repeats: true) { _ in MainActor.assumeIsolated { Cleaner.shared.refreshDisk() } }
+        t.tolerance = 180.0
         RunLoop.main.add(t, forMode: .common)
         diskTimer = t
     }

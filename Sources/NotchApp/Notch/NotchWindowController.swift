@@ -157,7 +157,7 @@ final class NotchWindowController {
 
     /// On the card a resting pointer dropped under the notch: it's for reading, not opening.
     private func onGlancePeek(_ p: NSPoint) -> Bool {
-        (viewModel.showsGlancePeek || CaptionStrip.shared.showing) && !viewModel.isOpen
+        (viewModel.showsGlancePeek || CaptionStrip.shared.showing || GuideStrip.shared.showing) && !viewModel.isOpen
             && p.y < screen.frame.maxY - viewModel.notchSize.height
     }
 

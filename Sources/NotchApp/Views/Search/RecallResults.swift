@@ -141,6 +141,7 @@ private struct RecallMoment: View {
             .frame(width: 160, height: 96, alignment: .top)
             .contentShape(Rectangle())
             .onTapGesture { quickLook() }
+            .accessibilityAddTraits(.isButton)
             .id(hit.id)
             .transition(.opacity)
             VStack(alignment: .leading, spacing: 4) {
@@ -235,6 +236,7 @@ private struct RecallRow: View {
         .onHover { hovering = $0 }
         .onTapGesture(count: 2) { RecallSearch.open(hit) }
         .onTapGesture(count: 1) { select() }
+        .accessibilityAddTraits(.isButton)
         .help(hit.snippet.isEmpty ? (hit.location ?? "") : hit.snippet)
     }
 }

@@ -173,6 +173,7 @@ final class BriefingService {
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
             MainActor.assumeIsolated { BriefingService.shared.tick() }
         }
+        timer?.tolerance = 6.0
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { self.tick() }
     }
 

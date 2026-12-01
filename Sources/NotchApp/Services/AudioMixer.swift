@@ -78,6 +78,7 @@ final class AudioMixer: ObservableObject {
         let t = Timer(timeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { AudioMixer.shared.refresh() }
         }
+        t.tolerance = 0.1
         RunLoop.main.add(t, forMode: .common)
         pollTimer = t
     }
@@ -338,7 +339,7 @@ enum AudioCapturePermission {
     private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
     private typealias Request = @convention(c) (CFString, CFDictionary?, @convention(block) @escaping (Bool) -> Void) -> Void
 
-    private static let service = "kTCCServiceAudioCapture" as CFString
+    private static var service: CFString { "kTCCServiceAudioCapture" as CFString }
     nonisolated(unsafe) private static let handle = dlopen("/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC", RTLD_NOW)
 
     static func status() -> AudioMixer.Permission {

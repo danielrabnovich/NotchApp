@@ -4,11 +4,12 @@ import SwiftUI
 struct AboutPane: View {
     @ObservedObject private var updater = AppUpdater.shared
     @State private var crashes = CrashReports.all().prefix(5).map { $0 }
+    @State private var showingAcknowledgements = false
+    @AppStorage("betaUpdates") private var betaUpdates = false
 
     private var version: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
-        return "Version \(short) (\(build))"
+        return "Version \(AppUpdater.currentVersion) (\(build))"
     }
 
     var body: some View {
@@ -31,6 +32,13 @@ struct AboutPane: View {
                     .foregroundStyle(.tertiary)
                     .padding(.top, 8)
                 updateStatus.padding(.top, 18)
+                Toggle("Get beta updates", isOn: $betaUpdates)
+                    .toggleStyle(.checkbox)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .help("Also offers test versions of the next release, before everyone gets them.")
+                    .onChange(of: betaUpdates) { _, _ in updater.check() }
+                    .padding(.top, 10)
 
                 VStack(alignment: .leading, spacing: 18) {
                     if !crashes.isEmpty { crashList }
@@ -38,12 +46,26 @@ struct AboutPane: View {
                 .frame(maxWidth: 520)
                 .padding(.top, 30)
 
-                Button("Quit NotchApp") { NSApp.terminate(nil) }
-                    .controlSize(.large)
-                    .padding(.vertical, 28)
+                HStack(spacing: 18) {
+                    Button("Report a Problem…") { ProblemReport.open() }
+                    Button("Your Data") { DataBrowserWindow.shared.show() }
+                    Button("Privacy") { NSWorkspace.shared.open(ProblemReport.privacyURL) }
+                    Button("Acknowledgements") { showingAcknowledgements = true }
+                }
+                .buttonStyle(.link)
+                .font(.callout)
+                .padding(.top, 26)
+
+                HStack(spacing: 12) {
+                    Button("Quit NotchApp") { NSApp.terminate(nil) }
+                    Button("Uninstall NotchApp…") { SelfUninstaller.confirm() }
+                }
+                .controlSize(.large)
+                .padding(.vertical, 28)
             }
             .frame(maxWidth: .infinity)
         }
+        .sheet(isPresented: $showingAcknowledgements) { AcknowledgementsView() }
     }
 
     @ViewBuilder private var updateStatus: some View {
@@ -84,13 +106,14 @@ struct AboutPane: View {
     private var crashList: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Crash reports").font(.headline)
-            Text("Kept on this Mac. Copy a summary to report a problem.").font(.caption).foregroundStyle(.secondary)
+            Text("Kept on this Mac. Report one to help fix it: you see everything before it's sent.").font(.caption).foregroundStyle(.secondary)
             VStack(spacing: 0) {
                 ForEach(Array(crashes.enumerated()), id: \.element.id) { i, report in
                     HStack {
                         Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
                         Text(report.date.formatted(date: .abbreviated, time: .shortened))
                         Spacer()
+                        Button("Report…") { ProblemReport.open(crash: report) }.buttonStyle(.borderless)
                         Button("Copy Summary") { CrashReports.copySummary(report) }.buttonStyle(.borderless)
                         Button("Show") { CrashReports.reveal(report) }.buttonStyle(.borderless)
                     }
@@ -101,5 +124,38 @@ struct AboutPane: View {
             }
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.04)))
         }
+    }
+}
+
+/// The licences of the software, models and data NotchApp is built with (Resources/Acknowledgements.md).
+private struct AcknowledgementsView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private var text: AttributedString {
+        guard let url = Bundle.main.url(forResource: "Acknowledgements", withExtension: "md"),
+              let raw = try? String(contentsOf: url, encoding: .utf8) else {
+            return AttributedString("The acknowledgements are missing from this copy of NotchApp.")
+        }
+        let cleaned = raw.replacingOccurrences(of: "```\n", with: "").replacingOccurrences(of: "```", with: "")
+        return (try? AttributedString(markdown: cleaned, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(raw)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                Text(text)
+                    .font(.system(size: 12))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(24)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+            .padding(12)
+        }
+        .frame(width: 620, height: 560)
     }
 }

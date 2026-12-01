@@ -41,10 +41,7 @@ enum WebSearcher {
                        partial: @escaping @Sendable (String, [WebSource]) async -> Void) async throws -> (answer: String, sources: [WebSource]) {
         await progress("Searching the web")
         await gate.enter()
-        // Brave first (best results), then DuckDuckGo, then Bing – whichever answers.
-        var results = (try? await searchBrave(searchQuery)) ?? []
-        if results.isEmpty { results = (try? await searchDuckDuckGo(searchQuery)) ?? [] }
-        if results.isEmpty { results = (try? await searchBing(searchQuery)) ?? [] }
+        let results = await search(searchQuery)
         await gate.leave()
         DebugHooks.log("Web search '\(searchQuery)': \(results.count) results")
         guard !results.isEmpty else {
@@ -92,6 +89,40 @@ enum WebSearcher {
     }
 
     // MARK: - Search
+
+    /// With a Brave Search API key (Settings → Search & Chat), Brave's official API; otherwise Brave's,
+    /// DuckDuckGo's and Bing's result pages in turn, whichever answers. Any of them can be switched
+    /// off remotely (RemoteSwitches) if its page changes and starts returning junk.
+    static func search(_ query: String) async -> [WebSource] {
+        if let key = APIKeys.braveSearchKey, let results = try? await searchBraveAPI(query, key: key), !results.isEmpty {
+            return results
+        }
+        let engines: [(RemoteSwitches.Feature, (String) async throws -> [WebSource])] = [
+            (.braveSearch, searchBrave), (.duckDuckGoSearch, searchDuckDuckGo), (.bingSearch, searchBing),
+        ]
+        for (feature, engine) in engines where !RemoteSwitches.isOff(feature) {
+            if let results = try? await engine(query), !results.isEmpty { return results }
+        }
+        return []
+    }
+
+    /// Brave Search's API (api.search.brave.com): the person's own key, under Brave's terms.
+    private static func searchBraveAPI(_ query: String, key: String) async throws -> [WebSource] {
+        var comps = URLComponents(string: "https://api.search.brave.com/res/v1/web/search")!
+        comps.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "count", value: "10")]
+        var request = URLRequest(url: comps.url!)
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(key, forHTTPHeaderField: "X-Subscription-Token")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let web = root["web"] as? [String: Any], let items = web["results"] as? [[String: Any]] else { return [] }
+        return items.compactMap { item in
+            guard let title = item["title"] as? String, let link = (item["url"] as? String).flatMap(URL.init(string:)) else { return nil }
+            let snippet = (item["description"] as? String ?? "").replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+            return WebSource(title: title.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression), url: link, snippet: snippet)
+        }
+    }
 
     private static func searchDuckDuckGo(_ query: String) async throws -> [WebSource] {
         var comps = URLComponents(string: "https://html.duckduckgo.com/html/")!

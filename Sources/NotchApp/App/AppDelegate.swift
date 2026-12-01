@@ -15,6 +15,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Opened copies of sealed files (DataVault) left by the last run, then the data key, fetched
+        // in the background: stores that read sealed files load once it's there.
+        DataVault.removeOpenedCopies()
+        DataVault.prepare()
+        // Before anything it can switch off starts (now playing, the notification mirror).
+        _ = RemoteSwitches.shared
         installEditMenu()
         Presence.shared.start()
         XcodeBuilds.shared.start()
@@ -68,9 +74,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HeatWatcher.shared.start()
         LeaveBy.shared.start()
         SoundAlerts.shared.start()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { Onboarding.showIfNeeded() }
+        // A download run where it landed moves itself to Applications first; then, on the very
+        // first launch, the welcome window (and only that: it ends by opening the notch).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            AppLocation.offerMoveIfNeeded()
+            Onboarding.showIfNeeded()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { CrashReports.checkAtLaunch() }
+        // Chats kept in the clear by versions before encryption at rest are sealed now, not only
+        // once a chat is next opened: loading the history saves it again, sealed (one writer, so a
+        // chat finished meanwhile can't be overwritten by an older copy).
+        _ = ChatStore.shared
         AppUpdater.shared.start()
+        RemoteSwitches.shared.start()
         MeetingMonitor.shared.start()
         ProgressCenter.shared.start()
         CommandBridge.shared.start()
@@ -132,10 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Build the search glow while nothing is happening, not in the first open's first frame.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { SearchGlow.prewarm() }
 
-        if !settings.hasLaunchedBefore {
-            settings.hasLaunchedBefore = true
-            SettingsWindowController.shared.show()
-        }
+        if !settings.hasLaunchedBefore { settings.hasLaunchedBefore = true }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -169,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LidSleep.restoreNow()
         CommandBridge.shared.stop()
         HyperKey.shared.stop()
+        DataVault.removeOpenedCopies()
     }
 
     // MARK: - Windows

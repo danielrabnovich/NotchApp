@@ -291,6 +291,48 @@ enum MCP {
         ],
     ]
 
+    /// `notch mcp --apps`, as Guide's agents run it: also lists the read-only tools for the
+    /// person's calendar, tasks and notes (NotchApp still checks they're allowed).
+    static let apps = CommandLine.arguments.contains("--apps")
+
+    static let appTools: [[String: Any]] = [
+        [
+            "name": "calendar_events",
+            "description": "Read the user's calendar events (all their calendars) between two dates: title, time, place and calendar. Read-only.",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "from": ["type": "string", "description": "Start, as YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time). Default: now."],
+                    "to": ["type": "string", "description": "End, same format. Default: a week after the start."],
+                    "query": ["type": "string", "description": "Only events whose title, place or notes match these words."],
+                ],
+            ],
+        ],
+        [
+            "name": "free_time",
+            "description": "Find free stretches in the user's calendar between two dates, at least a given number of minutes long. Read-only.",
+            "inputSchema": [
+                "type": "object",
+                "properties": [
+                    "from": ["type": "string", "description": "Start, as YYYY-MM-DD or YYYY-MM-DDTHH:MM (local time)."],
+                    "to": ["type": "string", "description": "End, same format."],
+                    "minutes": ["type": "number", "description": "Shortest stretch worth listing (default 30)."],
+                ],
+                "required": ["from", "to"],
+            ],
+        ],
+        [
+            "name": "tasks",
+            "description": "Read the user's to-do list in NotchApp: open tasks with due dates, notes and links, and what they finished today. Read-only.",
+            "inputSchema": ["type": "object", "properties": [:]],
+        ],
+        [
+            "name": "notes",
+            "description": "Read the user's notes in NotchApp (one running scratchpad of text). Read-only.",
+            "inputSchema": ["type": "object", "properties": [:]],
+        ],
+    ]
+
     static func serve() -> Never {
         while let line = readLine(strippingNewline: true) {
             guard let message = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any] else { continue }
@@ -308,7 +350,7 @@ enum MCP {
             case "ping":
                 respond(id, result: [:])
             case "tools/list":
-                respond(id, result: ["tools": tools])
+                respond(id, result: ["tools": apps ? tools + appTools : tools])
             case "tools/call":
                 // Off the reading loop: a question can wait minutes for its answer.
                 DispatchQueue.global().async {
@@ -356,6 +398,12 @@ enum MCP {
             timeout = wait + 5
             body = ["cmd": "ask", "question": args["question"] as? String ?? "", "choices": args["choices"] as? [String] ?? [],
                     "timeout": wait, "agent": true, "source": source]
+        case "calendar_events", "free_time", "tasks", "notes":
+            guard apps else { return ("Unknown tool: \(name)", true) }
+            var b: [String: Any] = ["cmd": "read", "what": name, "source": source]
+            for key in ["from", "to", "query"] { if let v = args[key] as? String { b[key] = v } }
+            if let m = args["minutes"] as? Double { b["minutes"] = Int(m) }
+            body = b
         default:
             return ("Unknown tool: \(name)", true)
         }
@@ -366,6 +414,7 @@ enum MCP {
             if let choice = reply["choice"] as? String { return ("The user chose: \(choice)", false) }
             return (reply["outcome"] as? String ?? "No answer came.", false)
         case "put_on_shelf": return ("On the Shelf.", false)
+        case "calendar_events", "free_time", "tasks", "notes": return (reply["text"] as? String ?? "Nothing found.", false)
         case "report_progress": return (args["done"] as? Bool == true ? "Progress ring removed." : "Progress shown.", false)
         default: return ("Shown.", false)
         }

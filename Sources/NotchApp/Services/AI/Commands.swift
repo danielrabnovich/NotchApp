@@ -442,7 +442,7 @@ enum CommandParser {
         let recall = Recall.shared
         guard AppSettings.shared.recall else {
             guard lower == "recall" || lower.hasPrefix("recall ") else { return nil }
-            return [Command(action: .settingsPane(.assistant), title: "Turn on Recall", subtitle: "Settings → Search · find things you've seen on screen",
+            return [Command(action: .settingsPane(.recall), title: "Turn on Recall", subtitle: "Settings → Recall · find things you've seen on screen",
                             icon: "clock.arrow.circlepath", verb: "Open")]
         }
         let pause = Command(action: .perform(.init(id: "recallPause") { Recall.shared.pause(); return "Recall paused" }),

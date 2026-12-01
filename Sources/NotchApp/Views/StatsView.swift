@@ -563,6 +563,7 @@ private struct PowerBySwitch: View {
             .foregroundStyle(.white.opacity(by == value ? 0.85 : 0.3))
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { by = value } }
+            .accessibilityAddTraits(.isButton)
             .help(help)
     }
 }

@@ -31,6 +31,7 @@ struct CallBar: View {
                     }
                 }
                 .onTapGesture { MeetingControls.showCall() }
+                .accessibilityAddTraits(.isButton)
                 .help("Show \(call.app)")
                 Spacer(minLength: 4)
                 control(controls.micMuted ? "mic.slash.fill" : "mic.fill", on: controls.micMuted, tint: .red,

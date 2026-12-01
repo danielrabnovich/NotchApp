@@ -41,6 +41,7 @@ struct ControlsView: View {
                         .foregroundStyle(.orange)
                         .lineLimit(2)
                         .onTapGesture { controls.clearError() }
+                        .accessibilityAddTraits(.isButton)
                 }
             }
             .padding(.top, 6)
@@ -57,6 +58,7 @@ struct ControlsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { SettingsWindowController.shared.show(pane: .controls) }
+                .accessibilityAddTraits(.isButton)
             } else {
                 // Rows spread over the column's height: the first level with the volume slider, the
                 // last with the bottom of the left column.
@@ -277,6 +279,7 @@ private struct PortsList: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
                 }
+                .accessibilityLabel("Back")
                 .buttonStyle(NotchIconButtonStyle(size: 22))
                 Text("Listening Ports").font(.system(size: 13, weight: .semibold))
                 if ports.loading { ProgressView().controlSize(.mini).tint(.white) }
@@ -564,6 +567,7 @@ private struct UpdatesList: View {
                 Button(action: onBack) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .bold))
                 }
+                .accessibilityLabel("Back")
                 .buttonStyle(NotchIconButtonStyle(size: 22))
                 Text("Updates").font(.system(size: 13, weight: .semibold))
                 if updates.checking { ProgressView().controlSize(.mini).tint(.white) }

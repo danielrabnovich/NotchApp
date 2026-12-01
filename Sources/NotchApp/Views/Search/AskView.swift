@@ -111,6 +111,7 @@ struct AskView: View {
                     // A click anywhere else closes the list (and doesn't reach the rows under it).
                     Color.black.opacity(0.001)
                         .onTapGesture { actionPanel.close() }
+                        .accessibilityAddTraits(.isButton)
                     ActionPanelView(panel: actionPanel)
                         .padding(.trailing, 4)
                         .padding(.bottom, 2)
@@ -128,6 +129,7 @@ struct AskView: View {
             viewModel.wantsKeyboard = true // after a hover-open, a click is the cue to start typing
             focused = true
         }
+        .accessibilityAddTraits(.isButton)
         .onAppear {
             assistant.refreshStatusIfStale()
             if viewModel.isOpen { AppActions.shared.prepare() }

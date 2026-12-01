@@ -242,6 +242,7 @@ final class AppActions: ObservableObject {
                 AppActions.shared.prepare()
             }
         }
+        watch?.tolerance = 0.3
     }
 
     private func updateGlance() {

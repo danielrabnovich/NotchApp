@@ -46,8 +46,8 @@ final class LocalSendService: ObservableObject {
     @Published var pending: [URL] = []
     @Published private(set) var sending: SendJob?
 
-    private static let group = "224.0.0.167"
-    private static let port: UInt16 = 53317
+    nonisolated private static let group = "224.0.0.167"
+    nonisolated private static let port: UInt16 = 53317
 
     /// Who this Mac says it is: its own name, as AirDrop does, and a fingerprint kept across launches.
     nonisolated private static let alias = Host.current().localizedName ?? "Mac"

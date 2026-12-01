@@ -1,3 +1,4 @@
+import EventKit
 import AppKit
 import Darwin
 
@@ -26,7 +27,7 @@ final class CommandBridge: @unchecked Sendable {
 
     /// Where the link to `notch` goes: Homebrew's bin (on everyone's PATH who has Homebrew), the
     /// classic /usr/local/bin if this user can write it, else ~/.local/bin.
-    private static var linkFolders: [URL] {
+    static var linkFolders: [URL] {
         ["/opt/homebrew/bin", "/usr/local/bin"].map { URL(fileURLWithPath: $0) }
             + [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin")]
     }
@@ -81,8 +82,12 @@ final class CommandBridge: @unchecked Sendable {
     private func listen() {
         let path = Self.socketURL.path
         let fm = FileManager.default
-        try? fm.createDirectory(at: Self.socketURL.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                attributes: [.posixPermissions: 0o700])
+        let folder = Self.socketURL.deletingLastPathComponent()
+        try? fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Other accounts can't reach into the folder at all, so the socket is private from the moment
+        // it exists, without changing the process-wide umask from this queue (other threads create
+        // files meanwhile). Connections are checked by user ID as well (acceptAll).
+        try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
         unlink(path)
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { return }
@@ -94,12 +99,9 @@ final class CommandBridge: @unchecked Sendable {
             raw.copyBytes(from: bytes)
             raw[bytes.count] = 0
         }
-        // Owner-only from the moment it exists.
-        let mask = umask(0o077)
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        umask(mask)
         guard bound == 0, Darwin.listen(fd, 16) == 0 else {
             DebugHooks.log("BRIDGE couldn't listen: \(String(cString: strerror(errno)))")
             close(fd)
@@ -139,10 +141,15 @@ final class CommandBridge: @unchecked Sendable {
             data.append(contentsOf: chunk[0..<n])
             if chunk[0..<n].contains(0x0A) { break }
         }
-        guard let request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+        guard var request = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             Self.write(["error": "not a request"], to: fd)
             return
         }
+        // Who's really on the other end, from the kernel (what a request says about itself can't
+        // be checked).
+        var peer: pid_t = 0
+        var size = socklen_t(MemoryLayout<pid_t>.size)
+        request["_peer"] = getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &peer, &size) == 0 ? Int(peer) : 0
         let reply: @Sendable ([String: Any]) -> Void = { body in
             DispatchQueue.global(qos: .userInitiated).async { Self.write(body, to: fd) }
         }
@@ -216,8 +223,70 @@ enum CommandHandler {
         case "hook":
             AgentHooks.shared.receive(request["event"] as? [String: Any] ?? [:])
             reply(["ok": true])
+        case "read":
+            reply(read(request))
         default:
             reply(["error": "unknown command"])
+        }
+    }
+
+    // MARK: - Reading the person's apps (Guide's agents)
+
+    /// Calendar, tasks and notes, read-only, for agents Guide started: only while Settings allows it.
+    private static func read(_ r: [String: Any]) -> [String: Any] {
+        // Only an agent Guide started, through the `notch mcp` it runs: the connecting process's
+        // parent has to be one of those agents, still at work.
+        let peer = pid_t(r["_peer"] as? Int ?? 0)
+        guard peer > 1, GuideAgents.shared.processIDs.contains(AgentMonitor.parentPID(of: peer)) else {
+            return ["error": "Only agents started by NotchApp's Guide can read these."]
+        }
+        guard AppSettings.shared.guideAgentApps else {
+            return ["error": "Reading the user's calendar, tasks and notes is turned off in NotchApp (Settings › Guide › Agents)."]
+        }
+        let day = DateFormatter()
+        day.dateFormat = "EEE d MMM yyyy"
+        let time = DateFormatter()
+        time.dateFormat = "HH:mm"
+        switch r["what"] as? String {
+        case "calendar_events", "free_time":
+            guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+                return ["error": "NotchApp doesn't have access to the calendar."]
+            }
+            let from = DateContext.parse(r["from"])?.date ?? Date()
+            var to = DateContext.parse(r["to"]).map { $0.dateOnly ? Calendar.current.date(byAdding: .day, value: 1, to: $0.date)! : $0.date }
+                ?? Calendar.current.date(byAdding: .day, value: 7, to: from)!
+            if to <= from { to = Calendar.current.date(byAdding: .day, value: 1, to: from)! }
+            to = min(to, Calendar.current.date(byAdding: .day, value: 92, to: from)!)
+            if r["what"] as? String == "free_time" {
+                let slots = CalendarManager.shared.freeSlots(from: from, to: to, minutes: max(5, r["minutes"] as? Int ?? 30))
+                guard !slots.isEmpty else { return ["text": "No free time that long in that range."] }
+                return ["text": slots.prefix(80).map { "\(day.string(from: $0.start)) \(time.string(from: $0.start))–\(time.string(from: $0.end))" }.joined(separator: "\n")]
+            }
+            let events = CalendarManager.shared.summaries(from: from, to: to, matching: r["query"] as? String)
+            guard !events.isEmpty else { return ["text": "No events in that range."] }
+            return ["text": events.prefix(200).map { e in
+                let when = e.allDay ? "\(day.string(from: e.start)), all day" : "\(day.string(from: e.start)) \(time.string(from: e.start))–\(time.string(from: e.end))"
+                return "\(when): \(e.title)" + (e.location.map { " @ \($0)" } ?? "") + " [\(e.calendar)]"
+            }.joined(separator: "\n")]
+        case "tasks":
+            let tasks = TaskStore.shared.tasks
+            let open = tasks.filter { !$0.isDone }, done = TaskStore.shared.doneToday
+            guard !tasks.isEmpty else { return ["text": "No tasks."] }
+            func line(_ t: TaskItem) -> String {
+                var s = "- \(t.title)"
+                if let due = t.due { s += " (due \(day.string(from: due)) \(time.string(from: due)))" }
+                if let note = t.note, !note.isEmpty { s += ": \(note.prefix(300))" }
+                if let link = t.link { s += " <\(link.isFileURL ? link.path : link.absoluteString)>" }
+                return s
+            }
+            var out = open.isEmpty ? "No open tasks." : "Open:\n" + open.map(line).joined(separator: "\n")
+            if !done.isEmpty { out += "\n\nDone today:\n" + done.map(line).joined(separator: "\n") }
+            return ["text": out]
+        case "notes":
+            let text = ScratchpadStore.shared.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return ["text": text.isEmpty ? "The notes are empty." : String(text.prefix(20_000))]
+        default:
+            return ["error": "unknown read"]
         }
     }
 

@@ -400,6 +400,7 @@ final class ConnectionWatcher {
         monitor = m
         // VPN apps don't always change the path (split tunnels); look in now and then too.
         let t = Timer(timeInterval: 30, repeats: true) { _ in MainActor.assumeIsolated { ConnectionWatcher.shared.checkVPNs(checkIP: false) } }
+        t.tolerance = 3.0
         RunLoop.main.add(t, forMode: .common)
         timer = t
         checkVPNs(announce: false, checkIP: true)

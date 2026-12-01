@@ -21,11 +21,16 @@ enum Voices {
             .appendingPathComponent("NotchApp/Models", isDirectory: true)
     }
 
+    static let diarizerRepo = "FluidInference/speaker-diarization-coreml"
+    static let diarizerRevision = "7eab74f3463c736418d0eb10296261ae581146c9"
+
     /// Who spoke when in a track; nil when it can't tell (no models, no speech, macOS 14).
     static func listen(to url: URL, progress: @escaping @Sendable (Progress) -> Void) async -> Heard? {
         // FluidAudio's own warning: Core ML on macOS 14 can crash in this pipeline (fixed in 15).
         guard #available(macOS 15, *) else { return nil }
         do {
+            // The models come from one fixed commit, not whatever the repository's main branch holds today.
+            ModelRegistry.revisionOverrides = [diarizerRepo: diarizerRevision]
             let config = MLModelConfiguration()
             // The Neural Engine: as quick as the GPU here, at half the memory.
             config.computeUnits = .cpuAndNeuralEngine

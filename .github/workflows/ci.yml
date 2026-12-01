@@ -27,7 +27,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Resolve packages
         run: swift package resolve
-      - name: Build release
-        run: swift build -c release
+      - name: Build release (public: no debug hooks)
+        run: |
+          set -o pipefail
+          swift build -c release 2>&1 | tee build.log
       - name: Build the notch command
         run: test -x .build/release/notch
+      - name: Build with debug hooks (everyday builds)
+        run: swift build -c release --build-path .build/debughooks -Xswiftc -DNOTCH_DEBUG
+      - name: No compiler warnings in NotchApp's own code
+        run: "! grep -E '^/.*/Sources/(NotchApp|NotchKit|notch)/.*warning:' build.log"
+      - name: Remote switches file is valid JSON
+        run: python3 -c "import json; d=json.load(open('remote/switches.json')); assert isinstance(d.get('off'), list)"

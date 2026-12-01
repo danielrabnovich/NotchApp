@@ -42,6 +42,7 @@ final class CalendarManager: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.reload() }
         }
+        timer?.tolerance = 3.0
     }
 
     private func deactivate() {

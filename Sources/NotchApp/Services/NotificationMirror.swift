@@ -71,7 +71,7 @@ final class NotificationMirror: ObservableObject {
 
     func apply() {
         stop()
-        guard AppSettings.shared.notificationMirror != .off else { return }
+        guard AppSettings.shared.notificationMirror != .off, !RemoteSwitches.isOff(.notificationMirror) else { return }
         guard AXIsProcessTrusted() else {
             // Granted later (or again, after a rebuild resets it): start then, not at the next launch.
             DebugHooks.log("NotificationMirror: needs Accessibility; starts once it's allowed")
@@ -82,6 +82,7 @@ final class NotificationMirror: ObservableObject {
                 }
             }
             wait.tolerance = 0.5
+            wait.tolerance = 0.2
             RunLoop.main.add(wait, forMode: .common)
             accessWait = wait
             return
@@ -94,6 +95,7 @@ final class NotificationMirror: ObservableObject {
             }
         }
         beat.tolerance = 0.3
+        beat.tolerance = 0.1
         RunLoop.main.add(beat, forMode: .common)
         heartbeat = beat
         // Notification Center restarts now and then (and after a crash): follow it.
