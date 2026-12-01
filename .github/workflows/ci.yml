@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Resolve packages
         run: swift package resolve
-      - name: Build release (public: no debug hooks)
+      - name: "Build release (public: no debug hooks)"
         run: |
           set -o pipefail
           swift build -c release 2>&1 | tee build.log
