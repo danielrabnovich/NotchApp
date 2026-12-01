@@ -297,7 +297,7 @@ final class RecallStore: @unchecked Sendable {
             delete(where: "time < \(cutoff)")
             total = usedBytes()
         }
-        lock.withLock { exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;") }
+        _ = lock.withLock { exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA optimize;") }
     }
 
     private func delete(where condition: String) {
