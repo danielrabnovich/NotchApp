@@ -1,0 +1,183 @@
+# NotchApp for iPhone. The Xcode project is generated from this file (it isn't committed):
+#   brew install xcodegen && cd iOS && xcodegen && open NotchApp.xcodeproj
+# Schemes:
+#   NotchApp Local  simulator, or before the paid account: signed locally, no iCloud, sync off.
+#   NotchApp        signed with DEVELOPMENT_TEAM (paid account): iCloud sync and push.
+name: NotchApp
+options:
+  bundleIdPrefix: com.notchapp
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+configs:
+  Debug: debug
+  Local: debug
+  Release: release
+settings:
+  base:
+    DEVELOPMENT_TEAM: 9SQM8226ZH
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Automatic
+  configs:
+    Local:
+      CODE_SIGN_STYLE: Manual
+      CODE_SIGN_IDENTITY: "-"
+      DEVELOPMENT_TEAM: ""
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG LOCAL_ONLY
+packages:
+  NotchSync:
+    path: ../Packages/NotchSync
+targets:
+  NotchApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: NotchApp
+        excludes: ["*.entitlements"]
+      - path: Shared
+    dependencies:
+      - package: NotchSync
+        product: NotchSync
+      - package: NotchSync
+        product: NotchDesign
+      - target: NotchWidgets
+      - target: NotchShare
+    entitlements:
+      path: NotchApp/NotchApp.entitlements
+      properties:
+        # The same container as the Mac app: that's what makes them one library.
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.notchapp.NotchApp]
+        com.apple.developer.icloud-services: [CloudKit]
+        # CloudKit's pushes wake the app when another device changes something.
+        aps-environment: development
+        # Shared with the widgets and the share extension (Today's tasks file).
+        com.apple.security.application-groups: [group.com.notchapp.NotchApp]
+    info:
+      path: NotchApp/Info.plist
+      properties:
+        CFBundleDisplayName: NotchApp
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: ""
+        UIBackgroundModes: [remote-notification, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.notchapp.NotchApp.iOS.refresh]
+        NSSupportsLiveActivities: true
+        NSMicrophoneUsageDescription: Ramble listens while you talk. What you say is turned into text on this iPhone.
+        NSSpeechRecognitionUsageDescription: Ramble turns what you say into tasks, on this iPhone only.
+        NSCalendarsFullAccessUsageDescription: Today shows your events beside your tasks, as the notch on your Mac does. They're read on this iPhone and never leave it.
+        NSLocationWhenInUseUsageDescription: Today shows the weather where you are, as the notch on your Mac does. Only your rough area is used, to ask Open-Meteo for the forecast.
+        NSLocationDefaultAccuracyReduced: true
+        NSFaceIDUsageDescription: Face ID confirms Guide steps that may not be undoable, and letting Guide take safe steps on your Mac without asking.
+        NSLocalNetworkUsageDescription: When you ask your Mac something, NotchApp tells it to check iCloud right away instead of on its next round. Nothing else goes over your network.
+        NSBonjourServices: [_notchsync._tcp]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notchapp.NotchApp.iOS
+        PRODUCT_NAME: NotchApp
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+      configs:
+        Local:
+          CODE_SIGN_ENTITLEMENTS: NotchApp/NotchApp-Local.entitlements
+
+  NotchWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+        excludes: ["*.entitlements"]
+      - path: Shared
+    dependencies:
+      - package: NotchSync
+    entitlements:
+      path: Widgets/NotchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.notchapp.NotchApp]
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: NotchApp
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notchapp.NotchApp.iOS.Widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SKIP_INSTALL: YES
+
+  NotchShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+        excludes: ["*.entitlements"]
+      - path: Shared
+    dependencies:
+      - package: NotchSync
+    entitlements:
+      path: Share/NotchShare.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.notchapp.NotchApp]
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleDisplayName: Add to Today
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+              NSExtensionActivationSupportsText: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notchapp.NotchApp.iOS.Share
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
+  # Drives the app with a finger in the simulator: holds, drags, taps. Run with scripts/uitest.sh.
+  NotchAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: NotchApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.notchapp.NotchApp.iOS.UITests
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  NotchApp:
+    build:
+      targets:
+        NotchApp: all
+    run:
+      config: Debug
+    archive:
+      config: Release
+  NotchApp Local:
+    build:
+      targets:
+        NotchApp: all
+    run:
+      config: Local
+    test:
+      config: Local
+      targets: [NotchAppUITests]
