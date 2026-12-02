@@ -34,6 +34,8 @@ final class GuideRemote {
         var misses = 0
         /// What the last FIND listed, for the model.
         var found: [String] = []
+        /// The step the phone shows now.
+        var shown: GuideStep?
         init(request: SyncRequest) { self.request = request }
     }
 
@@ -55,7 +57,8 @@ final class GuideRemote {
 
     // MARK: From the phone
 
-    func start(_ request: SyncRequest) {
+    /// `done`: steps already taken (a walkthrough on the Mac carried on from the phone).
+    func start(_ request: SyncRequest, done: [String] = []) {
         guard AppSettings.shared.iPhoneGuide else {
             finish(request, kind: .failed, say: "Guide from iPhone is off on this Mac. Turn on Let iPhone use Guide on this Mac in NotchApp's Settings › Tasks & Notes.")
             return
@@ -69,6 +72,7 @@ final class GuideRemote {
             return
         }
         let run = Run(request: request)
+        run.log = done
         runs[request.id] = run
         watchEscape()
         DebugHooks.log("Guide remote: start “\(request.text.prefix(120))”")
@@ -105,6 +109,7 @@ final class GuideRemote {
             do {
                 scene = locked ? .locked : try await GuideScene.capture(picture: CGPreflightScreenCaptureAccess())
                 guard !Task.isCancelled else { return }
+                showAfter(run, scene: scene, locked: locked)
                 action = try await decide(goal: goal, run: run, scene: scene, correction: correction, locked: locked)
                 correction = nil
                 if locked, action.needsScreen {
@@ -155,6 +160,7 @@ final class GuideRemote {
                 }
                 continue
             case .handoff(let what):
+                run.number -= 1 // handOff counts it.
                 await handOff(run, scene: scene, say: what, plan: plan)
                 continue
             default: break
@@ -189,6 +195,17 @@ final class GuideRemote {
                     run.log.append("They did it themselves: \(plan.action.say)")
                     GuideOverlay.shared.hide()
                     continue
+                case .here:
+                    // They pointed at the spot on the picture: the same action, there.
+                    guard let p = reply.point, p.count == 2,
+                          let moved = plan.moved(to: p[0] * scene.imageSize.width, p[1] * scene.imageSize.height) else {
+                        run.log.append("Skipped: \(plan.action.say)")
+                        correction = "They pointed somewhere else, but the spot couldn't be used. Look again."
+                        GuideOverlay.shared.hide()
+                        continue
+                    }
+                    plan = moved
+                    run.notes.append("For “\(plan.action.say)” they pointed at the right spot themselves.")
                 case .stop: return stopped(run)
                 }
             }
@@ -437,7 +454,19 @@ final class GuideRemote {
 
     // MARK: Telling the phone
 
+    /// A live view: the screen after the last step, on the phone while the model works out the
+    /// next one (which can take a while), instead of the picture from before it.
+    private func showAfter(_ run: Run, scene: GuideScene, locked: Bool) {
+        guard !locked, var shown = run.shown, !shown.awaiting, !shown.isFinal,
+              let image = Self.annotate(scene, outline: nil) else { return }
+        shown.image = image
+        shown.app = scene.appName
+        shown.log = run.log
+        progress(run, shown)
+    }
+
     private func progress(_ run: Run, _ step: GuideStep) {
+        run.shown = step
         PhoneRequests.shared.guideUpdate(run.request, state: .working, step: step)
         #if NOTCH_DEBUG
         // Each step's picture beside the debug log, to check what the phone is shown.
@@ -450,9 +479,9 @@ final class GuideRemote {
 
     #if NOTCH_DEBUG
     /// Answers the step waiting, as the phone would (debug hook `remoteanswer`).
-    func debugAnswer(_ decision: GuideAnswer.Decision, text: String?) {
+    func debugAnswer(_ decision: GuideAnswer.Decision, text: String?, point: [Double]? = nil) {
         guard let run = runs.values.first else { return }
-        let reply = GuideAnswer(run: run.request.id, step: run.number, decision: decision, text: text)
+        let reply = GuideAnswer(run: run.request.id, step: run.number, decision: decision, text: text, point: point)
         answer(SyncRequest(conversation: run.request.conversation, mode: .command, text: reply.json, command: .guideAnswer))
     }
     #endif
@@ -687,6 +716,21 @@ private struct Plan {
         }
     }
 
+    /// The same action at a spot they picked on the picture (in its pixels): a field gets typed
+    /// into there, a double or right click stays one, anything else becomes a click there.
+    func moved(to x: Double, _ y: Double) -> Plan? {
+        guard scene.screenPoint(x: x, y: y) != nil else { return nil }
+        let kind: GuideAction.Kind = switch action.kind {
+        case .type(_, let text), .typeSpot(_, _, let text), .typeHere(let text): .typeSpot(x: x, y: y, text: text)
+        case .doubleClick: .doubleClick(.point(x, y))
+        case .rightClick: .rightClick(.point(x, y))
+        case .drag(_, let to): .drag(.point(x, y), to: to)
+        default: .clickSpot(x: x, y: y, label: label ?? "")
+        }
+        let plan = Plan(action: GuideAction(say: action.say, kind: kind), scene: scene)
+        return plan.problem == nil && !plan.secure ? plan : nil
+    }
+
     init(handoff: String, scene: GuideScene) {
         self.action = GuideAction(say: handoff, kind: .handoff(handoff))
         self.scene = scene
@@ -735,6 +779,10 @@ private struct Plan {
     var quiet: Bool {
         switch action.kind {
         case .wait, .scroll, .rightClick, .find: return true // A menu opening, or a folder read, changes nothing.
+        case .makeFolder(let path):
+            // Already there: nothing to change, so nothing to ask.
+            var isDir: ObjCBool = false
+            return (try? GuideFiles.url(path)).map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir) && isDir.boolValue } ?? false
         case .click:
             return ["text field", "search field", "text area", "combo box"].contains(element?.kind ?? "") && !risky
         default: return false

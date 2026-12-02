@@ -144,6 +144,7 @@ struct NotchWidgets: WidgetBundle {
         TodayWidget()
         MacWidget()
         AgentLiveActivity()
+        TimerLiveActivity()
         NewTaskControl()
     }
 }

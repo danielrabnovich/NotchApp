@@ -57,6 +57,18 @@ final class SyncCenter: SyncDataSource {
         #endif
     }
 
+    /// Stopped because a Mac deleted NotchApp's iCloud data: once it's turned on there again, the
+    /// next look (opening the app) starts sync here too, sending this phone's copy back up.
+    func resumeIfStopped() {
+        guard started, status == .off(CloudSync.stoppedText) else { return }
+        Task {
+            await cloud.start(source: self) { status in
+                Task { @MainActor in SyncCenter.shared.status = status }
+            }
+            await cloud.syncNow()
+        }
+    }
+
     /// Picks up what the widgets, the share sheet and Siri changed in the shared files.
     func reconcile() {
         tasks.reconcile()
@@ -84,6 +96,17 @@ final class SyncCenter: SyncDataSource {
 
     func syncNow() async {
         await cloud.syncNow()
+    }
+
+    /// Sends one change and returns once it's in iCloud (or sync gave up): for a notification's
+    /// button, where iOS may suspend the app as soon as the handler returns.
+    func sendNow(_ item: SyncItemID) async {
+        await cloud.changed(item)
+        // Launched just now for the notification: sync starts a moment after launch.
+        for _ in 0..<40 where await !cloud.isRunning { try? await Task.sleep(for: .milliseconds(250)) }
+        await cloud.syncNow()
+        MacNudge.shared.nudge()
+        watchForAnswers()
     }
 
     // MARK: SyncDataSource

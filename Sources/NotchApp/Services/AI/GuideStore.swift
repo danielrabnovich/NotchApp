@@ -150,6 +150,20 @@ final class GuideStore: ObservableObject {
         work = Task { @MainActor in await ask(question) }
     }
 
+    /// A walkthrough under way can go on from the phone: Guide does the rest of the steps itself,
+    /// each OK'd there (Let iPhone use Guide on this Mac, with sync on).
+    var canContinueOnPhone: Bool {
+        goal != nil && step > 0 && AppSettings.shared.iPhoneGuide && MacSync.shared.isOn && !GuideRemote.shared.isRunning
+    }
+
+    /// Hands the walkthrough to the phone: the goal and the steps so far go to a phone-approved run.
+    func continueOnPhone() {
+        guard let goal, canContinueOnPhone else { return }
+        let done = history.suffix(step).map { "On the Mac, Guide showed them: \($0.answer.prefix(160)) (they did it themselves)" }
+        cancel()
+        PhoneRequests.shared.handToPhone(goal: goal, done: done)
+    }
+
     /// Stops everything: listening, thinking, talking, pointing.
     func cancel() {
         stopAll()

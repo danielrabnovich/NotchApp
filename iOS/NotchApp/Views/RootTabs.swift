@@ -22,6 +22,8 @@ struct RootTabs: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        // A tapped Guide notification opens its run.
+        .onChange(of: Router.shared.conversation) { _, id in if id != nil { tab = "ask" } }
         .onChange(of: phase, initial: true) { _, phase in
             // The "New Task" control opened the app.
             if phase == .active, AppGroup.defaults.bool(forKey: AppGroup.focusAddKey) { tab = "today" }

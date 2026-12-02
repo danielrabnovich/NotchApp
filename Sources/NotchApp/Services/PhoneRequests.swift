@@ -31,9 +31,27 @@ final class PhoneRequests {
         set { UserDefaults.standard.set(Array(newValue.suffix(300)), forKey: "phoneRequestsHandled") }
     }
 
-    var syncIDs: [SyncItemID] { replies.keys.map { SyncItemID(.reply, $0.uuidString) } }
+    /// Requests made here rather than on the phone: Guide walkthroughs handed over to it.
+    private var own: [UUID: SyncRequest] = [:]
+
+    var syncIDs: [SyncItemID] {
+        replies.keys.map { SyncItemID(.reply, $0.uuidString) } + own.keys.map { SyncItemID(.request, $0.uuidString) }
+    }
 
     func reply(_ id: String) -> SyncReply? { UUID(uuidString: id).flatMap { replies[$0] } }
+    func ownRequest(_ id: String) -> SyncRequest? { UUID(uuidString: id).flatMap { own[$0] } }
+
+    /// A Guide walkthrough on the Mac, carried on from the phone: a run like one asked for there,
+    /// in a new conversation that shows up in the phone's Ask, with each step OK'd there.
+    func handToPhone(goal: String, done: [String]) {
+        let request = SyncRequest(conversation: UUID(), mode: .guide, text: goal, macID: MacPresence.macID)
+        own[request.id] = request
+        if own.count > 20, let oldest = own.values.min(by: { $0.created < $1.created }) { own[oldest.id] = nil }
+        handled.append(request.syncID)
+        MacSync.shared.changed([SyncItemID(.request, request.syncID)])
+        DebugHooks.log("Phone: handing “\(goal.prefix(120))” to iPhone")
+        GuideRemote.shared.start(request, done: done)
+    }
 
     // MARK: Taking requests
 

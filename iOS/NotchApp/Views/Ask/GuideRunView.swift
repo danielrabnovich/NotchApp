@@ -1,7 +1,6 @@
 import LocalAuthentication
 import NotchSync
 import SwiftUI
-import UserNotifications
 
 /// A Guide run on the Mac, as the phone follows it: the screen with what it's about to press
 /// outlined, what it'll do in a sentence, and the buttons to OK it, skip it, take over or stop.
@@ -9,10 +8,13 @@ struct GuideRunView: View {
     @Environment(AskStore.self) private var asks
     let request: SyncRequest
     let reply: SyncReply?
-    /// The step just answered here, until the Mac moves on.
-    @State private var answered: Int?
+    /// The step just answered here, until the Mac moves on (or from a notification: `asks`).
+    @State private var answeredHere: Int?
+    private var answered: Int { max(answeredHere ?? 0, asks.answeredStep(request.id) ?? 0) }
     @State private var answerText = ""
     @State private var zoomed = false
+    /// Picking the spot Guide should act on instead, on the full-size picture.
+    @State private var pointing = false
     @State private var correcting = false
     @State private var correction = ""
     @FocusState private var typing: Bool
@@ -53,8 +55,23 @@ struct GuideRunView: View {
         } message: {
             Text("Guide skips this step and works out the next one with what you say.")
         }
+        // "Review and Do It…" on a risky step's notification: Face ID here, then it's sent.
+        .task(id: Router.shared.approve?.step) {
+            guard let pending = Router.shared.approve, pending.run == request.id,
+                  let step = reply?.guide, step.number == pending.step, step.awaiting, answered < step.number else { return }
+            Router.shared.approve = nil
+            try? await Task.sleep(for: .milliseconds(600)) // Let the thread finish opening first.
+            await approve(step, .approve)
+        }
         .fullScreenCover(isPresented: $zoomed) {
             if let data = reply?.guide?.image, let image = UIImage(data: data) { ScreenViewer(image: image) }
+        }
+        .fullScreenCover(isPresented: $pointing) {
+            if let step = reply?.guide, let data = step.image, let image = UIImage(data: data) {
+                ScreenViewer(image: image, pick: .init(verb: step.kind == .type ? "Type Here" : "Click Here") { spot in
+                    Task { await approve(step, .here, point: spot) }
+                })
+            }
         }
     }
 
@@ -125,7 +142,7 @@ struct GuideRunView: View {
     @ViewBuilder private func controls(_ step: GuideStep) -> some View {
         if step.isFinal {
             EmptyView()
-        } else if step.awaiting, answered != step.number {
+        } else if step.awaiting, answered < step.number {
             switch step.kind {
             case .ask:
                 MessageField(placeholder: "Your answer", text: $answerText, focus: $typing, surface: .fill) { sendAnswer(step) }
@@ -153,6 +170,9 @@ struct GuideRunView: View {
                                 Task { await approve(step, .approveSafe) }
                             }
                         }
+                        if step.image != nil, step.kind == .click || step.kind == .type {
+                            Button("Point Somewhere Else…", systemImage: "hand.tap") { pointing = true }
+                        }
                         Button("I Did It Myself", systemImage: "hand.point.up.left") { answer(step, .didIt) }
                         Button("Say Something Else…", systemImage: "text.bubble") { correcting = true }
                         Divider()
@@ -167,7 +187,7 @@ struct GuideRunView: View {
         } else {
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text(answered == step.number && step.awaiting ? "Sending to your Mac…"
+                Text(answered >= step.number && step.awaiting ? "Sending to your Mac…"
                      : step.automatic ? "Doing the safe steps without asking" : "Working on your Mac…")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Spacer()
@@ -184,18 +204,18 @@ struct GuideRunView: View {
     }
 
     /// A risky step, or letting it go on without asking, needs Face ID (or the passcode) first.
-    private func approve(_ step: GuideStep, _ decision: GuideAnswer.Decision) async {
+    private func approve(_ step: GuideStep, _ decision: GuideAnswer.Decision, point: CGPoint? = nil) async {
         if step.risky || decision == .approveSafe {
             let reason = step.risky ? "OK a step that may not be undoable" : "Let Guide take safe steps without asking"
             guard await Self.confirmOwner(reason) else { return }
         }
-        answer(step, decision)
+        answer(step, decision, point: point)
     }
 
-    private func answer(_ step: GuideStep, _ decision: GuideAnswer.Decision, text: String? = nil) {
+    private func answer(_ step: GuideStep, _ decision: GuideAnswer.Decision, text: String? = nil, point: CGPoint? = nil) {
         if decision == .stop { Haptics.remove() } else { Haptics.send() }
-        answered = step.number
-        asks.answerGuide(request, step: step.number, decision, text: text)
+        answeredHere = step.number
+        asks.answerGuide(request, step: step.number, decision, text: text, point: point)
     }
 
     /// Face ID (Touch ID, or the passcode when those aren't set up). Once confirmed, the next
@@ -268,20 +288,45 @@ private struct FileList: View {
     }
 }
 
-/// The Mac's screen, full size, to pinch and pan.
+/// The Mac's screen, full size, to pinch and pan. With `pick`, a tap marks a spot on it and a
+/// button sends that spot (as fractions of the picture's size) for Guide to act on instead.
 private struct ScreenViewer: View {
+    struct Pick {
+        var verb: String
+        var done: (CGPoint) -> Void
+    }
+
     let image: UIImage
+    var pick: Pick?
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
+    @State private var spot: CGPoint?
 
     var body: some View {
         GeometryReader { geo in
+            let width = geo.size.width * scale * pinch
+            let height = width * image.size.height / max(1, image.size.width)
             ScrollView([.horizontal, .vertical]) {
                 Image(uiImage: image)
-                    .resizable().scaledToFit()
-                    .frame(width: geo.size.width * scale * pinch)
-                    .frame(minHeight: geo.size.height)
+                    .resizable()
+                    .frame(width: width, height: height)
+                    .overlay(alignment: .topLeading) {
+                        if let spot {
+                            Circle().strokeBorder(.white, lineWidth: 3)
+                                .background(Circle().fill(NP.guide.opacity(0.85)))
+                                .frame(width: 30, height: 30)
+                                .shadow(radius: 4)
+                                .offset(x: spot.x * width - 15, y: spot.y * height - 15)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .onTapGesture { location in
+                        guard pick != nil else { return }
+                        Haptics.tap()
+                        spot = CGPoint(x: min(max(location.x / width, 0), 1), y: min(max(location.y / height, 0), 1))
+                    }
+                    .frame(minWidth: geo.size.width, minHeight: geo.size.height)
             }
             .scrollIndicators(.hidden)
         }
@@ -289,7 +334,7 @@ private struct ScreenViewer: View {
         .background(.black)
         .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
             .onEnded { value in scale = min(max(scale * value.magnification, 1), 5) })
-        .onTapGesture(count: 2) { withAnimation(.snappy) { scale = scale > 1 ? 1 : 2.5 } }
+        .onTapGesture(count: 2) { if pick == nil { withAnimation(.snappy) { scale = scale > 1 ? 1 : 2.5 } } }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44)
@@ -298,45 +343,26 @@ private struct ScreenViewer: View {
             .padding()
             .accessibilityLabel("Close")
         }
-        .preferredColorScheme(.dark)
-    }
-}
-
-/// A notification when a Guide step needs you and the app isn't open, and when a run ends.
-@MainActor
-enum GuideAlerts {
-    private static var told: Set<String> = []
-
-    static func check(_ replies: [SyncReply]) {
-        for reply in replies {
-            guard let step = reply.guide else { continue }
-            let id = "guide-\(reply.id.uuidString)"
-            if !step.awaiting && !step.isFinal {
-                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
-                continue
+        .overlay(alignment: .bottom) {
+            if let pick {
+                VStack(spacing: 10) {
+                    Text(spot == nil ? "Tap where Guide should act. Pinch to zoom in." : "Tap again to move it.")
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    Button {
+                        guard let spot else { return }
+                        pick.done(spot)
+                        dismiss()
+                    } label: {
+                        Text(pick.verb).font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .disabled(spot == nil)
+                }
+                .padding(16)
+                .glassEffect(.regular, in: .rect(cornerRadius: 28, style: .continuous))
+                .padding(.horizontal, 16).padding(.bottom, 8)
             }
-            let key = "\(reply.id)-\(step.number)-\(step.kind.rawValue)"
-            guard !told.contains(key) else { continue }
-            told.insert(key)
-            guard UIApplication.shared.applicationState != .active else { continue }
-            let content = UNMutableNotificationContent()
-            switch step.kind {
-            case .done: content.title = "Guide is done"
-            case .failed, .stopped: content.title = "Guide stopped"
-            case .handoff: content.title = "Your turn on your Mac"
-            case .ask: content.title = "Guide has a question"
-            default: content.title = step.risky ? "Guide needs your OK (check this one)" : "Guide needs your OK"
-            }
-            content.body = step.say
-            content.sound = .default
-            content.threadIdentifier = "guide"
-            content.interruptionLevel = step.isFinal ? .active : .timeSensitive
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }
-    }
-
-    /// Asked when a run starts, so its steps can reach you with the app closed.
-    static func ask() {
-        Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+        .preferredColorScheme(.dark)
     }
 }

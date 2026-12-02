@@ -21,7 +21,7 @@ final class MacStore {
     var liveActivity: Bool = UserDefaults.standard.object(forKey: "agentLiveActivity") as? Bool ?? true {
         didSet {
             UserDefaults.standard.set(liveActivity, forKey: "agentLiveActivity")
-            Task { await updateActivity() }
+            Task { await updateActivity(); await updateTimerActivity() }
         }
     }
 
@@ -61,7 +61,10 @@ final class MacStore {
         for agent in agents where agent.state == .waiting && before[agent.id]?.state != .waiting {
             notifyWaiting(agent)
         }
-        Task { await updateActivity() }
+        Task {
+            await updateActivity()
+            await updateTimerActivity()
+        }
     }
 
     // MARK: Notifications
@@ -101,6 +104,34 @@ final class MacStore {
             title: top.title, project: top.project, lastWords: top.lastWords, asksPermission: top.asksPermission,
             since: active.map(\.updated).min() ?? top.updated)
         await Self.show(state, macName: mac?.name ?? "Mac")
+    }
+
+    /// The timer's Live Activity, from the Mac's record: started when a countdown is running there,
+    /// ended when it isn't (finished, stopped). Moves when the end moves (paused and resumed).
+    func updateTimerActivity() async {
+        guard liveActivity, ActivityAuthorizationInfo().areActivitiesEnabled,
+              let mac, let ends = mac.controls?.timerEnds, ends > Date() else {
+            await Self.showTimer(nil, macName: "")
+            return
+        }
+        await Self.showTimer(ends, macName: mac.name)
+    }
+
+    nonisolated private static func showTimer(_ ends: Date?, macName: String) async {
+        let current = Activity<TimerActivityAttributes>.activities.first
+        guard let ends else {
+            await current?.end(nil, dismissalPolicy: .immediate)
+            return
+        }
+        // Ten seconds either way is the same timer (the Mac rounds its end to ten seconds).
+        if let current, abs(current.content.state.ends.timeIntervalSince(ends)) < 11 { return }
+        let started = current?.content.state.started ?? Date()
+        let content = ActivityContent(state: TimerActivityAttributes.ContentState(started: min(started, ends), ends: ends), staleDate: ends)
+        if let current {
+            await current.update(content)
+        } else {
+            _ = try? Activity.request(attributes: TimerActivityAttributes(macName: macName), content: content, pushType: nil)
+        }
     }
 
     /// Off the main actor: ActivityKit's activities aren't Sendable, so they stay in one place.

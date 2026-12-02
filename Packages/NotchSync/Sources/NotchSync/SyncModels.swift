@@ -471,6 +471,8 @@ public struct GuideAnswer: Codable, Sendable, Equatable {
         case didIt
         /// An answer to its question, or a correction ("no, the other account"): in `text`.
         case reply
+        /// Do it, but at the spot they picked on the picture (in `point`).
+        case here
         case stop
     }
 
@@ -480,12 +482,15 @@ public struct GuideAnswer: Codable, Sendable, Equatable {
     public var step: Int
     public var decision: Decision
     public var text: String?
+    /// For `here`: the spot on the step's picture, as fractions of its width and height (0–1).
+    public var point: [Double]?
 
-    public init(run: UUID, step: Int, decision: Decision, text: String? = nil) {
+    public init(run: UUID, step: Int, decision: Decision, text: String? = nil, point: [Double]? = nil) {
         self.run = run
         self.step = step
         self.decision = decision
         self.text = text
+        self.point = point
     }
 
     public var json: String { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }

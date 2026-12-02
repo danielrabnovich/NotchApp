@@ -24,12 +24,14 @@ struct NotchAppApp: App {
             switch phase {
             case .active:
                 sync.reconcile()
+                sync.resumeIfStopped()
                 sync.tasks.pruneOldCompleted()
                 sync.calendar.reload()
                 sync.weather.refreshIfStale()
                 Task {
                     await sync.syncNow()
                     await sync.macs.updateActivity() // Agents that started while the app was closed.
+                    await sync.macs.updateTimerActivity()
                 }
                 if sync.asks.isWaiting { sync.watchForAnswers() }
             case .background:
@@ -54,6 +56,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         }
         MainActor.assumeIsolated {
             SyncCenter.shared.start()
+            GuideAlerts.register()
             #if DEBUG
             Demo.load(into: SyncCenter.shared)
             #endif

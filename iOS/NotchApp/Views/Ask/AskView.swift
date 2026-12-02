@@ -80,6 +80,11 @@ struct AskView: View {
         .scrollDismissesKeyboard(.immediately)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $open) { ThreadView(conversation: $0) }
+        .onChange(of: Router.shared.conversation, initial: true) { _, id in
+            guard let id else { return }
+            open = id
+            Router.shared.conversation = nil
+        }
         .onAppear {
             #if DEBUG
             if Demo.open == "thread" { open = asks.conversations.last?.id }

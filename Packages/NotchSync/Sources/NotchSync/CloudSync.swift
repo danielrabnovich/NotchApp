@@ -44,6 +44,8 @@ public actor CloudSync: CKSyncEngineDelegate {
     /// Changes reported before the engine started, sent once it does.
     private var early: [CKSyncEngine.PendingRecordZoneChange] = []
     private var onStatus: (@Sendable (Status) -> Void)?
+    /// Between `start` being called and the engine existing (it waits on iCloud meanwhile).
+    private var starting = false
     public private(set) var status: Status = .off("Not started") {
         didSet { if status != oldValue { onStatus?(status) } }
     }
@@ -61,9 +63,13 @@ public actor CloudSync: CKSyncEngineDelegate {
     /// stops the app when it's touched without the capability.
     /// - Parameter resendAll: offer everything again (merges settle what's already the same):
     ///   after sync was turned off for a while, when changes here weren't reported.
-    public func start(source: any SyncDataSource, resendAll: Bool = false,
+    ///   - resume: sync was turned on again here after it was stopped everywhere
+    ///     (`eraseEverywhere`): take the stop down, so the other devices sync again too.
+    public func start(source: any SyncDataSource, resendAll: Bool = false, resume: Bool = false,
                       onStatus: (@Sendable (Status) -> Void)? = nil) async {
-        guard engine == nil else { return }
+        guard engine == nil, !starting else { return }
+        starting = true
+        defer { starting = false }
         self.source = source
         self.onStatus = onStatus
         let container = CKContainer(identifier: containerID)
@@ -74,6 +80,12 @@ public actor CloudSync: CKSyncEngineDelegate {
             }
         } catch {
             status = .off("iCloud isn't reachable: \(error.localizedDescription)")
+            return
+        }
+        if resume {
+            await takeDownStop(container.privateCloudDatabase)
+        } else if await isStoppedEverywhere(container.privateCloudDatabase) {
+            status = .off(Self.stoppedText)
             return
         }
         let firstRun = ledger.engineState == nil
@@ -105,6 +117,9 @@ public actor CloudSync: CKSyncEngineDelegate {
     }
 
     /// Something changed here: send it.
+    /// Started and talking to iCloud (a launch in the background starts it a moment later).
+    public var isRunning: Bool { engine != nil }
+
     public func changed(_ item: SyncItemID) {
         queue(.saveRecord(RecordCodec.recordID(item.kind, id: item.id)))
     }
@@ -413,6 +428,53 @@ public actor CloudSync: CKSyncEngineDelegate {
         return open(remote)
     }
 
+    // MARK: - Deleting everything
+
+    /// What sync says on a device after a Mac deleted NotchApp's iCloud data.
+    public static let stoppedText = "Stopped: NotchApp's iCloud data was deleted from a Mac. Turn Sync with iPhone on there to start again."
+
+    /// The stop: a record in a zone of its own, so it outlives the data zone being deleted. An
+    /// "Item" with no payload (a type Production already has), whose being there is the message.
+    static let controlZone = CKRecordZone.ID(zoneName: "Control", ownerName: CKCurrentUserDefaultName)
+    static let stopID = CKRecord.ID(recordName: "stopped", zoneID: controlZone)
+
+    /// Deletes everything NotchApp keeps in iCloud and stops sync on every device: first the stop
+    /// goes up (each device checks for it before putting its copy back), then the data zone goes.
+    /// What's on each device stays there. Sync starts again when it's turned on (`resume`).
+    public func eraseEverywhere() async throws {
+        let database = CKContainer(identifier: containerID).privateCloudDatabase
+        _ = try await database.modifyRecordZones(saving: [CKRecordZone(zoneID: Self.controlZone)], deleting: [])
+        let stop = CKRecord(recordType: SyncKind.clip.recordType, recordID: Self.stopID)
+        stop[RecordCodec.schemaKey] = RecordCodec.schema
+        let (saved, _) = try await database.modifyRecords(saving: [stop], deleting: [], savePolicy: .allKeys)
+        _ = try saved[Self.stopID]?.get()
+        if let engine {
+            await engine.cancelOperations()
+            self.engine = nil
+        }
+        let (_, deleted) = try await database.modifyRecordZones(saving: [], deleting: [RecordCodec.zoneID])
+        do { try deleted[RecordCodec.zoneID]?.get() } catch let error as CKError where error.code == .zoneNotFound {}
+        early = []
+        ledger = SyncLedger()
+        save()
+        status = .off("NotchApp's iCloud data was deleted, and sync is off on every device.")
+        log.notice("Erased NotchApp's iCloud data")
+    }
+
+    /// The stop is up. Unreachable iCloud counts as no: being offline mustn't stop sync for good.
+    private func isStoppedEverywhere(_ database: CKDatabase) async -> Bool {
+        do {
+            _ = try await database.record(for: Self.stopID)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func takeDownStop(_ database: CKDatabase) async {
+        _ = try? await database.modifyRecords(saving: [], deleting: [Self.stopID])
+    }
+
     // MARK: - Account and zone
 
     private func accountChanged(_ type: CKSyncEngine.Event.AccountChange.ChangeType, engine: CKSyncEngine) async {
@@ -446,6 +508,15 @@ public actor CloudSync: CKSyncEngineDelegate {
             // The person removed NotchApp's iCloud data in Settings: keep it that way. What's on
             // this device stays; only new changes go up again (into a new zone).
             log.notice("NotchApp's iCloud data was removed")
+        case .deleted where await isStoppedEverywhere(engine.database):
+            // Deleted on purpose (Delete iCloud Data on a Mac): stop here too, rather than put it
+            // all back. What's on this device stays.
+            await engine.cancelOperations()
+            self.engine = nil
+            early = []
+            ledger = SyncLedger()
+            status = .off(Self.stoppedText)
+            log.notice("Sync was stopped everywhere")
         case .deleted, .encryptedDataReset:
             // Deleted by another copy, or the iCloud Keychain was reset (so the encrypted fields up
             // there are unreadable): send everything again, under the current keys.

@@ -186,3 +186,19 @@ import Testing
         #expect((try RecordCodec.decode(RecordCodec.record(for: mac)) as? SyncMac)?.duo == duo)
     }
 }
+
+@Suite struct GuideAnswerTests {
+    @Test func aPickedSpotTravelsWithTheAnswer() {
+        let run = UUID()
+        let answer = GuideAnswer(run: run, step: 3, decision: .here, point: [0.25, 0.75])
+        let back = GuideAnswer.from(answer.json)
+        #expect(back == answer)
+        #expect(back?.point == [0.25, 0.75])
+    }
+
+    @Test func anAnswerWithoutASpotStillReads() {
+        let json = #"{"run":"\#(UUID().uuidString)","step":2,"decision":"approve"}"#
+        #expect(GuideAnswer.from(json)?.decision == .approve)
+        #expect(GuideAnswer.from(json)?.point == nil)
+    }
+}

@@ -182,10 +182,14 @@ enum DebugHooks {
         case "guidestop": GuideStore.shared.cancel()
         case "remote": // remote <goal>: a Guide run as if from the phone (needs iPhoneGuide on)
             GuideRemote.shared.start(SyncRequest(conversation: UUID(), mode: .guide, text: parts.dropFirst().joined(separator: " ")))
-        case "remoteanswer": // remoteanswer approve|approveSafe|skip|didIt|reply|stop [text]: answers the step waiting
+        case "remoteanswer": // remoteanswer approve|approveSafe|skip|didIt|reply|here|stop [text | x y]: answers the step waiting
             if let decision = GuideAnswer.Decision(rawValue: parts.count > 1 ? parts[1] : "") {
-                GuideRemote.shared.debugAnswer(decision, text: parts.count > 2 ? parts.dropFirst(2).joined(separator: " ") : nil)
+                let rest = parts.count > 2 ? parts.dropFirst(2).joined(separator: " ") : nil
+                let point = decision == .here ? parts.dropFirst(2).compactMap { Double($0) } : nil
+                GuideRemote.shared.debugAnswer(decision, text: decision == .here ? nil : rest, point: point)
             }
+        case "tophone": // tophone <goal>: hands a Guide run to the iPhone, as Continue on iPhone does (real sync)
+            PhoneRequests.shared.handToPhone(goal: parts.dropFirst().joined(separator: " "), done: [])
         case "agent": // agent <title> | <task>: starts a Guide agent directly
             let rest = parts.dropFirst().joined(separator: " ")
             let bits = rest.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }

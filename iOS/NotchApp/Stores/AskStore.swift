@@ -59,13 +59,28 @@ final class AskStore {
             || requests.values.contains { $0.mode == .guide && replies[$0.id] == nil && $0.created > Date().addingTimeInterval(-180) }
     }
 
-    /// Answers a Guide step: sent in the run's conversation, for the Mac to pick up.
-    func answerGuide(_ run: SyncRequest, step: Int, _ decision: GuideAnswer.Decision, text: String? = nil) {
-        let answer = GuideAnswer(run: run.id, step: step, decision: decision, text: text)
+    /// Answers a Guide step: sent in the run's conversation, for the Mac to pick up. With `send`
+    /// off the caller sends it (a notification's button, which has to wait until it's out).
+    @discardableResult
+    func answerGuide(_ run: SyncRequest, step: Int, _ decision: GuideAnswer.Decision, text: String? = nil,
+                     point: CGPoint? = nil, send: Bool = true) -> SyncItemID {
+        let answer = GuideAnswer(run: run.id, step: step, decision: decision, text: text, point: point.map { [$0.x, $0.y] })
         let request = SyncRequest(conversation: run.conversation, mode: .command, text: answer.json, command: .guideAnswer)
         requests[request.id] = request
         save()
-        onSend(SyncItemID(.request, request.syncID))
+        let item = SyncItemID(.request, request.syncID)
+        if send { onSend(item) }
+        return item
+    }
+
+    /// The last step of a run answered from this phone (in the app or from a notification), so
+    /// neither offers it again while the Mac gets to it.
+    func answeredStep(_ run: UUID) -> Int? {
+        requests.values.lazy
+            .filter { $0.command == .guideAnswer }
+            .compactMap { GuideAnswer.from($0.text) }
+            .filter { $0.run == run }
+            .map(\.step).max()
     }
 
     /// Asks the Mac; the answer arrives as the Mac writes it.

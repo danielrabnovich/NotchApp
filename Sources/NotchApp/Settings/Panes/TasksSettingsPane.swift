@@ -3,6 +3,9 @@ import SwiftUI
 struct TasksSettingsPane: View {
     @EnvironmentObject private var s: AppSettings
     @ObservedObject private var sync = MacSync.shared
+    @State var confirmErase = false
+    @State var erasing = false
+    @State var eraseError: String?
 
     var body: some View {
         SettingsPage(pane: .tasks) {
@@ -96,6 +99,28 @@ extension TasksSettingsPane {
                             Button("Sync Now") { Task { await sync.syncNow() } }
                                 .disabled(sync.status == .syncing)
                         }
+                    }
+                }
+                if s.iPhoneSync {
+                    LabeledContent("iCloud data") {
+                        Button("Delete…", role: .destructive) { confirmErase = true }
+                            .disabled(erasing)
+                    }
+                    .confirmationDialog("Delete NotchApp's data from iCloud?", isPresented: $confirmErase) {
+                        Button("Delete from iCloud", role: .destructive) {
+                            erasing = true
+                            Task {
+                                eraseError = await sync.eraseEverywhere()
+                                erasing = false
+                            }
+                        }
+                    } message: {
+                        Text("Tasks, the note, chats, clipboard items and everything else NotchApp keeps in iCloud. Sync turns off here and on your iPhone; each keeps what it has. Turn Sync with iPhone on again to start over.")
+                    }
+                    .alert("Couldn't delete it", isPresented: Binding(get: { eraseError != nil }, set: { if !$0 { eraseError = nil } })) {
+                        Button("OK") { eraseError = nil }
+                    } message: {
+                        Text(eraseError ?? "")
                     }
                 }
             } else {

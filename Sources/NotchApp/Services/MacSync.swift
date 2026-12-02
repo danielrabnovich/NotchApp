@@ -25,8 +25,9 @@ final class MacSync: ObservableObject, SyncDataSource {
 
     private var wanted: Bool { isAvailable && AppSettings.shared.iPhoneSync }
 
-    /// At launch, once the stores have loaded.
-    func start() {
+    /// At launch, once the stores have loaded. `resume`: turned on in Settings, which also lifts a
+    /// stop left by Delete iCloud Data, so the phone syncs again too.
+    func start(resume: Bool = false) {
         guard wanted, !running else { return }
         running = true
         // Sync's bookkeeping is sealed like the rest of NotchApp's data, so it waits for the key.
@@ -37,7 +38,7 @@ final class MacSync: ObservableObject, SyncDataSource {
             let resend = resendOnStart
             resendOnStart = false
             Task {
-                await cloud.start(source: self, resendAll: resend) { status in
+                await cloud.start(source: self, resendAll: resend, resume: resume) { status in
                     Task { @MainActor in MacSync.shared.status = status }
                 }
                 // Now, not whenever the system schedules the engine's first sync (minutes, at times).
@@ -81,7 +82,7 @@ final class MacSync: ObservableObject, SyncDataSource {
     /// Sync with iPhone was switched in Settings.
     func settingChanged() {
         if wanted {
-            start()
+            start(resume: true)
         } else if running {
             running = false
             resendOnStart = true
@@ -92,6 +93,24 @@ final class MacSync: ObservableObject, SyncDataSource {
             Task { await cloud?.stop() }
         }
     }
+
+    /// Deletes NotchApp's data from iCloud and turns sync off here and on the phone (which keeps
+    /// its own copy). An error's description when it couldn't.
+    func eraseEverywhere() async -> String? {
+        let cloud = self.cloud ?? CloudSync(containerID: Self.containerID, persistence: Self.persistence)
+        self.cloud = cloud
+        do {
+            try await cloud.eraseEverywhere()
+        } catch {
+            return error.localizedDescription
+        }
+        AppSettings.shared.iPhoneSync = false
+        status = await cloud.status
+        return nil
+    }
+
+    /// Sync with iPhone is on and running.
+    var isOn: Bool { wanted && running }
 
     func changed(_ items: [SyncItemID]) {
         guard running, !items.isEmpty, let cloud else { return }
@@ -138,7 +157,7 @@ final class MacSync: ObservableObject, SyncDataSource {
         case .agent, .mac: MacPresence.shared.value(item)
         case .reply: PhoneRequests.shared.reply(item.id)
         case .clip, .chat: MacLibrary.shared.value(item)
-        case .request: nil // Written by the phone.
+        case .request: PhoneRequests.shared.ownRequest(item.id) // The phone's own, except runs handed over from here.
         }
     }
 

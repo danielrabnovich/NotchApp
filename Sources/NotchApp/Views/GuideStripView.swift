@@ -40,6 +40,14 @@ struct GuideStripView: View {
             .font(.system(size: 12.5, weight: .medium))
             .frame(maxWidth: .infinity, alignment: .leading)
             if hovering {
+                if guide.canContinueOnPhone {
+                    Button { guide.continueOnPhone() } label: {
+                        Image(systemName: "iphone.gen3").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Continue on iPhone: Guide does the rest, and you OK each step there")
+                    .transition(.opacity)
+                }
                 Button { GuideTypeBox.shared.open() } label: {
                     Image(systemName: "keyboard").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                 }
@@ -67,6 +75,9 @@ struct GuideStripView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(guide.reply, forType: .string)
                 }
+            }
+            if guide.canContinueOnPhone {
+                MenuItem("Continue on iPhone", "iphone.gen3") { guide.continueOnPhone() }
             }
             MenuItem("Type a Question", "keyboard") { GuideTypeBox.shared.open() }
             MenuItem("Stop Guide", "xmark") { guide.cancel() }
