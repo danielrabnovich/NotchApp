@@ -317,8 +317,20 @@ conversation did and gives it to the model.
 **Speed**: on the same Wi‑Fi the phone nudges the Mac at once; elsewhere the Mac polls every 3 s
 while it waits for an answer, and the phone polls every 2 s while a run is live.
 
-**Later**: approve from the notification itself; a live view between steps; drag to correct where
-it clicks; runs that start on the Mac and continue from the phone.
+**Built 2026-12-02 (second pass)**
+- Answer from the notification: each step's notification carries the picture and Do It, Skip and
+  Stop (a question: Answer with a text field; a hand-off: I've Done It). They need the phone
+  unlocked. A risky step offers Review and Do It…, which opens the run and asks for Face ID.
+  `AskStore.answeredStep` keeps the app and the notification from answering the same step twice.
+- Live view: after each action the Mac sends the screen as it is now, before the model works out
+  the next step.
+- Point Somewhere Else… (the step's … menu): tap the spot on the full-size picture; the answer is
+  `GuideAnswer.here` with the spot as fractions of the picture, and the Mac does the same action
+  there (types there for a typing step).
+- Continue on iPhone: hovering Guide's strip under the notch during a walkthrough (or its context
+  menu) hands the goal and the steps so far to a phone-approved run. The Mac writes the request
+  itself (`PhoneRequests.handToPhone`); the phone shows it as a Guide thread.
+- Debug hooks: `remoteanswer here 0.5 0.4`, `tophone <goal>`.
 
 ## Roadmap
 
@@ -333,10 +345,13 @@ Done:
   widget ticks and share-sheet adds reach the Mac without opening the app.
 - Runs in the simulator (Local scheme), App Group included.
 
+- Delete iCloud Data (Mac, Settings › Tasks & Notes, under the status): puts a stop record in a
+  zone of its own ("Control", an "Item" with no payload, so no schema deploy), then deletes the data
+  zone. Other devices see the zone go, find the stop, and stop rather than re-upload; each keeps its
+  copy. Turning Sync with iPhone on again on the Mac takes the stop down (`start(resume:)`), and the
+  phone starts again the next time it's opened. Not tried against real data yet.
+
 Left:
-- Mac, Your Data: what's in iCloud, and "Delete NotchApp's iCloud data". Deleting the zone makes
-  other devices re-upload (that's how a reset is handled now), so this has to turn sync off on
-  every device first: a small `SyncControl` record that says "stopped", checked before re-uploading.
 - Day one, step 2 also registers `group.com.notchapp.NotchApp` (App Groups) and the extensions'
   App IDs (`.iOS.Widgets`, `.iOS.Share`); automatic signing does it once the team can.
 
@@ -364,7 +379,15 @@ Mac, and when one is **waiting for you**.
   for later.
 - Never answer a permission prompt from the phone. Hooks stay observational, as in the notch.
 
-### Phase 3: Shelf across devices
+### Phase 3: Shelf across devices (first version built 2026-12-02, through iCloud only)
+Built: Send to iPhone in a Shelf file's menu; on the phone, the Clipboard tab's Shelf (files from
+the Mac, Quick Look, share, remove) with Send to Mac (Photos, Files), and Send to Mac in the share
+sheet (files wait in the App Group until the app next runs). A file goes as a `SyncDrop` and
+`SyncDropPart`s of 560 KB in the encrypted payload: end-to-end encrypted, no CKAsset, no schema
+change. Up to 40 MB. The receiver deletes the records; a send nobody took goes after a day (Mac).
+Left: LocalSend for nearby and big files; an outgoing list that survives the Mac quitting.
+
+Original plan:
 - iPhone → Mac: share sheet "Send to Mac's Shelf". Mac → iPhone: "Send to iPhone" on a shelf item.
 - Nearby: the Mac already speaks LocalSend (`LocalSendService`). The iPhone app speaks the same
   protocol, so nearby transfers are direct, fast and never touch iCloud.
@@ -374,7 +397,9 @@ Mac, and when one is **waiting for you**.
 
 ### Phase 4: Your Mac at a glance (battery and playing done 2026-12-01)
 Built: `SyncMac` with battery in 5% steps, charging, plugged in and what's playing, shown in NP's
-Mac tab and the "Your Mac" widget. Left: the controls below.
+Mac tab and the "Your Mac" widget; the control cards (Keep Awake, timer, dark mode…); a timer
+running on the Mac as a Live Activity countdown (`TimerActivityAttributes`, from `controls.timerEnds`,
+2026-12-02). Left: a Stop button on that Live Activity.
 
 Original plan:
 - Battery and charging, what's playing, timer; play/pause/skip from the phone.
@@ -385,9 +410,11 @@ Original plan:
   every minute).
 - Timer started on the Mac → Live Activity countdown on the phone (needs no updates once started).
 
-### Phase 5: Reading what the Mac kept
-- Saved chats, meeting notes and transcripts, read-only on the phone (large ones as sealed assets).
-- Pinned clipboard items, opt-in only (off by default: clipboards are private).
+### Phase 5: Reading what the Mac kept (built)
+- Chats (Ask › Chats on your Mac) and the clipboard (its own tab), each with its switch on the Mac.
+- Meeting notes (2026-12-02): `SyncMeeting` with the notes, action items, attendees and up to 150,000
+  characters of transcript, the latest 20; Ask › Meetings on your Mac. Off until Meeting notes on
+  iPhone is turned on.
 
 ## Decisions for you
 
