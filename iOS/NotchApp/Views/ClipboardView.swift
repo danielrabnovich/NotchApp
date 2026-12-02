@@ -16,10 +16,9 @@ struct ClipboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: NP.sectionGap) {
                 PageTitle("Clipboard", subtitle: subtitle)
-                VStack(spacing: NP.gap) {
-                    SendToMac()
-                    if !library.clips.isEmpty { searchField }
-                }
+                SendToMac()
+                ShelfSection()
+                if !library.clips.isEmpty { searchField }
                 if library.clips.isEmpty {
                     Panel {
                         HStack(spacing: 12) {

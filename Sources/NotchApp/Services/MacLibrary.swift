@@ -13,18 +13,21 @@ final class MacLibrary {
 
     private(set) var clips: [String: SyncClip] = [:]
     private(set) var chats: [String: SyncChat] = [:]
+    private(set) var meetings: [String: SyncMeeting] = [:]
     private var watching: AnyCancellable?
     private var work: DispatchWorkItem?
     private var appNames: [String: String] = [:]
 
     var syncIDs: [SyncItemID] {
         clips.keys.map { SyncItemID(.clip, $0) } + chats.keys.map { SyncItemID(.chat, $0) }
+            + meetings.keys.map { SyncItemID(.meeting, $0) }
     }
 
     func value(_ item: SyncItemID) -> (any Syncable)? {
         switch item.kind {
         case .clip: clips[item.id]
         case .chat: chats[item.id]
+        case .meeting: meetings[item.id]
         default: nil
         }
     }
@@ -36,7 +39,9 @@ final class MacLibrary {
             ClipboardHistory.shared.$clips.map { _ in () }.eraseToAnyPublisher(),
             ChatStore.shared.$history.map { _ in () }.eraseToAnyPublisher(),
             s.$iPhoneClipboard.map { _ in () }.eraseToAnyPublisher(),
-            s.$iPhoneChats.map { _ in () }.eraseToAnyPublisher()
+            s.$iPhoneChats.map { _ in () }.eraseToAnyPublisher(),
+            MeetingAssistant.shared.$meetings.map { _ in () }.eraseToAnyPublisher(),
+            s.$iPhoneMeetings.map { _ in () }.eraseToAnyPublisher()
         )
         .sink { [weak self] in self?.schedule() }
         schedule()
@@ -99,6 +104,23 @@ final class MacLibrary {
         }
         removed += chats.keys.filter { nextChats[$0] == nil }.map { SyncItemID(.chat, $0) }
         chats = nextChats
+
+        // Kept calls, the latest 20. Only once a call's over (a meeting in `meetings` is).
+        var nextMeetings: [String: SyncMeeting] = [:]
+        if s.iPhoneMeetings {
+            for meeting in MeetingAssistant.shared.meetings.prefix(20) {
+                let transcript = meeting.transcript
+                var synced = SyncMeeting(id: meeting.id, title: meeting.title, app: meeting.app, started: meeting.started,
+                                         ended: meeting.ended, notes: meeting.notes, actions: meeting.actions,
+                                         attendees: meeting.attendees, transcript: String(transcript.prefix(150_000)),
+                                         truncated: transcript.count > 150_000, macID: MacPresence.macID)
+                if let before = meetings[synced.syncID], before.sameContent(as: synced) { synced = before }
+                else { changed.append(SyncItemID(.meeting, synced.syncID)) }
+                nextMeetings[synced.syncID] = synced
+            }
+        }
+        removed += meetings.keys.filter { nextMeetings[$0] == nil }.map { SyncItemID(.meeting, $0) }
+        meetings = nextMeetings
 
         MacSync.shared.changed(changed)
         MacSync.shared.deleted(removed)

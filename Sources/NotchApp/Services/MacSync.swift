@@ -156,20 +156,24 @@ final class MacSync: ObservableObject, SyncDataSource {
         case .note: item.id == SyncNote.scratchpad ? ScratchpadStore.shared.synced : nil
         case .agent, .mac: MacPresence.shared.value(item)
         case .reply: PhoneRequests.shared.reply(item.id)
-        case .clip, .chat: MacLibrary.shared.value(item)
+        case .clip, .chat, .meeting: MacLibrary.shared.value(item)
+        case .drop, .dropPart: ShelfSync.shared.value(item)
         case .request: PhoneRequests.shared.ownRequest(item.id) // The phone's own, except runs handed over from here.
         }
     }
 
     func allItems() async -> [SyncItemID] {
         TaskStore.shared.syncIDs + (ScratchpadStore.shared.synced == nil ? [] : [SyncItemID(.note, SyncNote.scratchpad)])
-            + MacPresence.shared.syncIDs + PhoneRequests.shared.syncIDs + MacLibrary.shared.syncIDs
+            + MacPresence.shared.syncIDs + PhoneRequests.shared.syncIDs + MacLibrary.shared.syncIDs + ShelfSync.shared.syncIDs
     }
 
     func apply(_ changes: [SyncChange]) async {
         var tasks: [SyncTask] = []
         var deletedTasks: [String] = []
         var requests: [SyncRequest] = []
+        var drops: [SyncDrop] = []
+        var parts: [SyncDropPart] = []
+        var dropsGone: [(SyncKind, String)] = []
         for change in changes {
             switch change {
             case .task(let task): tasks.append(task)
@@ -177,13 +181,19 @@ final class MacSync: ObservableObject, SyncDataSource {
             case .note(let note) where note.id == SyncNote.scratchpad: ScratchpadStore.shared.applyFromSync(note)
             case .note, .deleted(.note, _): break
             case .request(let request): requests.append(request)
+            case .drop(let drop): drops.append(drop)
+            case .dropPart(let part): parts.append(part)
+            case .deleted(.drop, let id): dropsGone.append((.drop, id))
             // Agents, Macs and replies are written by each Mac about itself; nothing to take from elsewhere.
-            case .agent, .mac, .reply, .clip, .chat, .deleted: break
+            case .agent, .mac, .reply, .clip, .chat, .meeting, .deleted: break
             }
         }
         if !tasks.isEmpty || !deletedTasks.isEmpty {
             TaskStore.shared.applyFromSync(tasks, deleted: deletedTasks)
         }
         if !requests.isEmpty { PhoneRequests.shared.receive(requests) }
+        if !drops.isEmpty || !parts.isEmpty || !dropsGone.isEmpty {
+            ShelfSync.shared.apply(drops: drops, parts: parts, deleted: dropsGone)
+        }
     }
 }

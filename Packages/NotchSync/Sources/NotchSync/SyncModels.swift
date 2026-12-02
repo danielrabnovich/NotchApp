@@ -17,6 +17,11 @@ public enum SyncKind: String, CaseIterable, Sendable, Codable {
     case clip = "Clip"
     /// A conversation from a Mac's chat window.
     case chat = "Chat"
+    /// A call the Mac kept: its notes, action items and transcript.
+    case meeting = "Meeting"
+    /// A file sent to the other device's Shelf (Mac ↔ iPhone), and its bytes in pieces.
+    case drop = "Drop"
+    case dropPart = "DropPart"
 
     /// The CloudKit record type. Task and Note have their own; every kind added later shares
     /// "Item" (the payload is opaque anyway), so a new kind needs no schema change in Production.
@@ -577,6 +582,163 @@ public struct SyncChat: Syncable, Identifiable {
     }
 }
 
+/// A call a Mac kept (Meeting Assistant), to read on the phone: the notes, the action items and
+/// the transcript ("You:", "Them:" or the voice's name before each line). Read-only.
+public struct SyncMeeting: Syncable, Identifiable {
+    public static let kind = SyncKind.meeting
+
+    public var id: UUID
+    public var title: String
+    /// The app the call was in (Zoom, FaceTime…), or "" for one in a room.
+    public var app: String
+    public var started: Date
+    public var ended: Date
+    /// Markdown, once written.
+    public var notes: String?
+    public var actions: [String]?
+    public var attendees: [String]?
+    /// Up to 150,000 characters (`truncated` when there was more).
+    public var transcript: String
+    public var truncated: Bool
+    public var macID: String
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID, title: String, app: String, started: Date, ended: Date, notes: String?, actions: [String]?,
+                attendees: [String]?, transcript: String, truncated: Bool, macID: String, modified: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.app = app
+        self.started = started
+        self.ended = ended
+        self.notes = notes
+        self.actions = actions
+        self.attendees = attendees
+        self.transcript = transcript
+        self.truncated = truncated
+        self.macID = macID
+        self.modified = modified
+    }
+
+    public func sameContent(as other: SyncMeeting) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
+    }
+}
+
+/// A file on its way to the other device's Shelf: a Mac's Send to iPhone, the phone's Send to Mac.
+/// Its bytes travel in `parts` SyncDropParts, each in the record's encrypted payload (so the file
+/// is end-to-end encrypted like everything else, and no new record type is needed). The receiver
+/// deletes it all once the file is put together; the sender, if nobody has after a day.
+public struct SyncDrop: Syncable, Identifiable {
+    public static let kind = SyncKind.drop
+    /// Raw bytes per part: under CloudKit's 1 MB record once base64'd into the JSON payload.
+    public static let partSize = 560_000
+    /// Bigger files go by AirDrop or LocalSend.
+    public static let maxSize = 40_000_000
+
+    public var id: UUID
+    public var name: String
+    public var size: Int
+    public var parts: Int
+    /// To a Mac's Shelf (from the phone), or to the phone (from a Mac).
+    public var toMac: Bool
+    /// The Mac it came from, or is for (nil: any of them).
+    public var macID: String?
+    public var created: Date
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID = UUID(), name: String, size: Int, toMac: Bool, macID: String?, created: Date = Date(), modified: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.size = size
+        self.parts = max(1, (size + Self.partSize - 1) / Self.partSize)
+        self.toMac = toMac
+        self.macID = macID
+        self.created = created
+        self.modified = modified
+    }
+
+    public func partID(_ index: Int) -> String { "\(id.uuidString)-\(index)" }
+    public var partIDs: [SyncItemID] { (0..<parts).map { SyncItemID(.dropPart, partID($0)) } }
+}
+
+/// One piece of a SyncDrop's file.
+public struct SyncDropPart: Syncable {
+    public static let kind = SyncKind.dropPart
+
+    public var drop: UUID
+    public var index: Int
+    public var data: Data
+    public var modified: Date
+
+    public var syncID: String { "\(drop.uuidString)-\(index)" }
+
+    public init(drop: UUID, index: Int, data: Data, modified: Date = Date()) {
+        self.drop = drop
+        self.index = index
+        self.data = data
+        self.modified = modified
+    }
+
+    /// Part `index` of the file at `url`, read from disk when it's sent.
+    public static func read(_ url: URL, drop: UUID, index: Int) -> SyncDropPart? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        try? handle.seek(toOffset: UInt64(index * SyncDrop.partSize))
+        guard let data = try? handle.read(upToCount: SyncDrop.partSize) else { return nil }
+        return SyncDropPart(drop: drop, index: index, data: data)
+    }
+}
+
+/// Puts a drop's file together as its parts arrive, in a folder of its own per drop.
+public struct DropAssembler: Sendable {
+    public let folder: URL
+
+    public init(folder: URL) { self.folder = folder }
+
+    private func dir(_ drop: UUID) -> URL { folder.appendingPathComponent(drop.uuidString, isDirectory: true) }
+
+    /// Keeps a part on disk until the rest are here.
+    public func store(_ part: SyncDropPart) {
+        let dir = dir(part.drop)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? part.data.write(to: dir.appendingPathComponent("part-\(part.index)"), options: .atomic)
+    }
+
+    /// The finished file, in `destination` under the drop's name (numbered if the name's taken),
+    /// once every part is here; nil until then.
+    public func finish(_ drop: SyncDrop, into destination: URL) -> URL? {
+        let dir = dir(drop.id)
+        let parts = (0..<drop.parts).map { dir.appendingPathComponent("part-\($0)") }
+        guard parts.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+        try? FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        let safe = drop.name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        var target = destination.appendingPathComponent(safe.isEmpty ? "File" : safe)
+        let base = target.deletingPathExtension().lastPathComponent, ext = target.pathExtension
+        var n = 2
+        while FileManager.default.fileExists(atPath: target.path) {
+            target = destination.appendingPathComponent(ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)")
+            n += 1
+        }
+        guard FileManager.default.createFile(atPath: target.path, contents: nil),
+              let out = try? FileHandle(forWritingTo: target) else { return nil }
+        defer { try? out.close() }
+        for part in parts {
+            guard let data = try? Data(contentsOf: part) else { return nil }
+            out.write(data)
+        }
+        try? FileManager.default.removeItem(at: dir)
+        return target
+    }
+
+    public func discard(_ drop: UUID) { try? FileManager.default.removeItem(at: dir(drop)) }
+}
+
 /// What came in from another device, for the app to apply to its own store.
 public enum SyncChange: Sendable {
     case task(SyncTask)
@@ -587,6 +749,9 @@ public enum SyncChange: Sendable {
     case reply(SyncReply)
     case clip(SyncClip)
     case chat(SyncChat)
+    case meeting(SyncMeeting)
+    case drop(SyncDrop)
+    case dropPart(SyncDropPart)
     case deleted(SyncKind, id: String)
 
     init(_ value: any Syncable) {
@@ -599,6 +764,9 @@ public enum SyncChange: Sendable {
         case let reply as SyncReply: self = .reply(reply)
         case let clip as SyncClip: self = .clip(clip)
         case let chat as SyncChat: self = .chat(chat)
+        case let meeting as SyncMeeting: self = .meeting(meeting)
+        case let drop as SyncDrop: self = .drop(drop)
+        case let part as SyncDropPart: self = .dropPart(part)
         default: preconditionFailure("SyncChange doesn't know \(type(of: value))")
         }
     }
@@ -616,6 +784,9 @@ extension SyncKind {
         case .reply: SyncReply.self
         case .clip: SyncClip.self
         case .chat: SyncChat.self
+        case .meeting: SyncMeeting.self
+        case .drop: SyncDrop.self
+        case .dropPart: SyncDropPart.self
         }
     }
 }

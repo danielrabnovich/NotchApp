@@ -240,6 +240,8 @@ final class AppSettings: ObservableObject {
     @Published var iPhoneClipboard: Bool { didSet { defaults.set(iPhoneClipboard, forKey: "iPhoneClipboard") } }
     /// The chat window's conversations on NotchApp for iPhone.
     @Published var iPhoneChats: Bool { didSet { defaults.set(iPhoneChats, forKey: "iPhoneChats") } }
+    /// Kept calls' notes and transcripts on NotchApp for iPhone (off until turned on: calls are private).
+    @Published var iPhoneMeetings: Bool { didSet { defaults.set(iPhoneMeetings, forKey: "iPhoneMeetings") } }
     /// NotchApp on iPhone may ask this Mac to search Recall (answers go back; the history stays here).
     @Published var iPhoneRecall: Bool { didSet { defaults.set(iPhoneRecall, forKey: "iPhoneRecall") } }
     /// The phone may have Guide work on this Mac's screen, a step at a time, each step OK'd there
@@ -471,6 +473,7 @@ final class AppSettings: ObservableObject {
             "iPhoneRequests": true,
             "iPhoneClipboard": true,
             "iPhoneChats": true,
+            "iPhoneMeetings": false,
             "iPhoneRecall": false,
             "iPhoneGuide": false,
             "downloadsEnabled": true,
@@ -609,6 +612,7 @@ final class AppSettings: ObservableObject {
         iPhoneRequests = defaults.bool(forKey: "iPhoneRequests")
         iPhoneClipboard = defaults.bool(forKey: "iPhoneClipboard")
         iPhoneChats = defaults.bool(forKey: "iPhoneChats")
+        iPhoneMeetings = defaults.bool(forKey: "iPhoneMeetings")
         iPhoneRecall = defaults.bool(forKey: "iPhoneRecall")
         iPhoneGuide = defaults.bool(forKey: "iPhoneGuide")
         downloadsEnabled = defaults.bool(forKey: "downloadsEnabled")

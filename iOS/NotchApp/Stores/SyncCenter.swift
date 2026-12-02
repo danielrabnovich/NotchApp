@@ -14,6 +14,7 @@ final class SyncCenter: SyncDataSource {
     let macs = MacStore()
     let asks = AskStore()
     let library = LibraryStore()
+    let drops = DropStore()
     /// Not synced: this phone's own calendar and weather, for Today.
     let calendar = CalendarStore()
     let weather = WeatherStore()
@@ -28,6 +29,14 @@ final class SyncCenter: SyncDataSource {
         tasks.onChange = { items in Task { await cloud.changed(items) } }
         tasks.onDelete = { items in Task { for item in items { await cloud.deleted(item) } } }
         note.onChange = { item in Task { await cloud.changed(item) } }
+        drops.onSend = { items in
+            Task {
+                await cloud.changed(items)
+                await cloud.syncNow()
+                await MainActor.run { MacNudge.shared.nudge() }
+            }
+        }
+        drops.onDelete = { items in Task { for item in items { await cloud.deleted(item) } } }
         asks.onSend = { item in
             Task {
                 await cloud.changed(item)
@@ -115,7 +124,8 @@ final class SyncCenter: SyncDataSource {
         switch item.kind {
         case .task: tasks.task(item.id)
         case .note: item.id == note.note.id ? note.current : nil
-        case .agent, .mac, .reply, .clip, .chat: nil // Written by the Mac; the phone never sends them.
+        case .agent, .mac, .reply, .clip, .chat, .meeting: nil // Written by the Mac; the phone never sends them.
+        case .drop, .dropPart: drops.value(item)
         case .request: asks.request(item.id)
         }
     }
@@ -134,6 +144,10 @@ final class SyncCenter: SyncDataSource {
         var replies: [SyncReply] = []
         var clips: [SyncClip] = []
         var chats: [SyncChat] = []
+        var meetings: [SyncMeeting] = []
+        var drops: [SyncDrop] = []
+        var parts: [SyncDropPart] = []
+        var dropsGone: [(SyncKind, String)] = []
         var libraryGone: [(SyncKind, String)] = []
         for change in changes {
             switch change {
@@ -148,6 +162,12 @@ final class SyncCenter: SyncDataSource {
             case .reply(let reply): replies.append(reply)
             case .clip(let clip): clips.append(clip)
             case .chat(let chat): chats.append(chat)
+            case .meeting(let meeting): meetings.append(meeting)
+            case .drop(let drop): drops.append(drop)
+            case .dropPart(let part): parts.append(part)
+            case .deleted(.drop, let id): dropsGone.append((.drop, id))
+            case .deleted(.dropPart, _): break
+            case .deleted(.meeting, let id): libraryGone.append((.meeting, id))
             case .deleted(.clip, let id): libraryGone.append((.clip, id))
             case .deleted(.chat, let id): libraryGone.append((.chat, id))
             // The Mac trims its old replies; the phone keeps its own history of them.
@@ -162,6 +182,11 @@ final class SyncCenter: SyncDataSource {
             GuideAlerts.check(replies)
             if asks.hasLiveGuide { watchForAnswers() }
         }
-        if !clips.isEmpty || !chats.isEmpty || !libraryGone.isEmpty { library.apply(clips: clips, chats: chats, deleted: libraryGone) }
+        if !drops.isEmpty || !parts.isEmpty || !dropsGone.isEmpty {
+            self.drops.apply(drops: drops, parts: parts, deleted: dropsGone)
+        }
+        if !clips.isEmpty || !chats.isEmpty || !meetings.isEmpty || !libraryGone.isEmpty {
+            library.apply(clips: clips, chats: chats, meetings: meetings, deleted: libraryGone)
+        }
     }
 }

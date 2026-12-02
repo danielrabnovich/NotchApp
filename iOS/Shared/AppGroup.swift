@@ -15,6 +15,13 @@ enum AppGroup {
 
     nonisolated(unsafe) static let defaults = UserDefaults(suiteName: id) ?? .standard
 
+    /// Files the share sheet's Send to Mac left for the app to send to the Mac's Shelf.
+    static var sendToMac: URL {
+        let dir = folder.appending(path: "Send to Mac", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
     /// Set by the "New Task" control: the app opens with the add field focused.
     static let focusAddKey = "focusAdd"
 }

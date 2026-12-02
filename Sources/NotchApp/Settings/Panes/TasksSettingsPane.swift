@@ -88,6 +88,8 @@ extension TasksSettingsPane {
                     ToggleRow("Clipboard history on iPhone", subtitle: "Texts and links you copy (the latest 40). Images, files and passwords stay here.",
                               isOn: $s.iPhoneClipboard)
                     ToggleRow("Chats on iPhone", subtitle: "Read the chat window's conversations there, and carry them on.", isOn: $s.iPhoneChats)
+                    ToggleRow("Meeting notes on iPhone", subtitle: "Kept calls' notes, action items and transcripts (the latest 20). Recordings stay here.",
+                              isOn: $s.iPhoneMeetings)
                     if s.recall {
                         ToggleRow("Let iPhone search Recall",
                                   subtitle: "It asks; this Mac searches and sends back what it found. Your screen history itself never leaves the Mac.",

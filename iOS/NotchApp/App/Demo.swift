@@ -66,6 +66,10 @@ enum Demo {
         Groceries: oat milk, lemons, coffee
         """)
 
+        sync.drops.showDemo([
+            DropStore.Received(url: URL(fileURLWithPath: "/tmp/Screenshot 2026-12-02 at 14.10.png"), date: now.addingTimeInterval(-300)),
+            DropStore.Received(url: URL(fileURLWithPath: "/tmp/Invoice 2026-118.pdf"), date: now.addingTimeInterval(-7200)),
+        ], sending: [SyncDrop(name: "Photo 2026-12-02.heic", size: 2_400_000, toMac: true, macID: mac)])
         sync.library.showDemo(clips: [
             SyncClip(id: UUID(), isLink: true, text: "https://developer.apple.com/design/human-interface-guidelines",
                      date: now.addingTimeInterval(-120), pinned: false, app: "Safari", macID: mac),
@@ -108,6 +112,19 @@ enum Demo {
                              > Glass can't sample other glass, so keep them in one container.
                              """)],
                      macID: mac),
+        ], meetings: [
+            SyncMeeting(id: UUID(), title: "Launch planning", app: "Zoom", started: now.addingTimeInterval(-7200),
+                        ended: now.addingTimeInterval(-4680), notes: """
+                        ## Summary
+                        Agreed to ship the iPhone app to TestFlight on Friday and hold the public post until the review.
+
+                        ## Decisions
+                        - Lead the post with the Duo
+                        - Keep Guide from iPhone off by default
+                        """, actions: ["Sam: draft the launch post (Thursday)", "You: send the TestFlight link to the beta group"],
+                        attendees: ["Sam", "Priya"],
+                        transcript: "You: Shall we aim for Friday?\nSam: Friday works if the review's done.\nPriya: I'll check the build tonight.",
+                        truncated: false, macID: mac),
         ])
 
         func event(_ title: String, _ start: Date, minutes: Double, _ color: Color, calendar: String, place: String? = nil,

@@ -9,6 +9,11 @@ struct AskView: View {
     @Environment(LibraryStore.self) private var library
     @State private var open: UUID?
     @State private var showAllChats = false
+    @State private var showAllMeetings = false
+    @State private var openMeeting: MeetingRef?
+
+    /// A kept call to open (its own type, so its navigation doesn't mix with conversations').
+    struct MeetingRef: Hashable, Identifiable { let id: UUID }
 
     var body: some View {
         ScrollView {
@@ -54,6 +59,29 @@ struct AskView: View {
                         }
                     }
                 }
+                if !library.meetings.isEmpty {
+                    let meetings = showAllMeetings ? library.meetings : Array(library.meetings.prefix(3))
+                    TitledSection(header: Header("Meetings on your Mac",
+                                                 detail: library.meetings.count > 3 ? (showAllMeetings ? "Less" : "All \(library.meetings.count)") : nil) {
+                        withAnimation(.snappy) { showAllMeetings.toggle() }
+                    }) {
+                        RowGroup(data: meetings, inset: 64) { meeting in
+                            Button {
+                                Haptics.tap()
+                                openMeeting = MeetingRef(id: meeting.id)
+                            } label: { MeetingRow(meeting: meeting) }
+                                .buttonStyle(.plain)
+                                .contextMenu {
+                                    if let notes = meeting.notes {
+                                        Button("Copy Notes", systemImage: "doc.on.doc") {
+                                            UIPasteboard.general.string = notes
+                                            Haptics.success()
+                                        }
+                                    }
+                                }
+                        }
+                    }
+                }
                 if past.isEmpty && library.chats.isEmpty {
                     TitledSection(header: Header("Try")) {
                         RowGroup(data: Self.examples) { example in
@@ -80,6 +108,9 @@ struct AskView: View {
         .scrollDismissesKeyboard(.immediately)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(item: $open) { ThreadView(conversation: $0) }
+        .navigationDestination(item: $openMeeting) { ref in
+            if let meeting = library.meeting(ref.id) { MeetingView(meeting: meeting) }
+        }
         .onChange(of: Router.shared.conversation, initial: true) { _, id in
             guard let id else { return }
             open = id
@@ -89,6 +120,7 @@ struct AskView: View {
             #if DEBUG
             if Demo.open == "thread" { open = asks.conversations.last?.id }
             if Demo.open == "chat" { open = library.chats.last?.id }
+            if Demo.open == "meeting" { openMeeting = library.meetings.first.map { MeetingRef(id: $0.id) } }
             if Demo.open?.hasPrefix("guide") == true {
                 open = asks.conversations.first { $0.exchanges.first?.request.mode == .guide }?.id
             }

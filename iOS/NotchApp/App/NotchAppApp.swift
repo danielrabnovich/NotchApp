@@ -17,6 +17,7 @@ struct NotchAppApp: App {
                 .environment(sync.macs)
                 .environment(sync.asks)
                 .environment(sync.library)
+                .environment(sync.drops)
                 .environment(sync.calendar)
                 .environment(sync.weather)
         }
@@ -25,6 +26,7 @@ struct NotchAppApp: App {
             case .active:
                 sync.reconcile()
                 sync.resumeIfStopped()
+                sync.drops.sendShared(to: sync.macs.mac?.id) // From the share sheet.
                 sync.tasks.pruneOldCompleted()
                 sync.calendar.reload()
                 sync.weather.refreshIfStale()
@@ -81,6 +83,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         nonisolated(unsafe) let task = task
         let work = Task { @MainActor in
             SyncCenter.shared.reconcile()
+            SyncCenter.shared.drops.sendShared(to: SyncCenter.shared.macs.mac?.id)
             await SyncCenter.shared.syncNow()
             task.setTaskCompleted(success: !Task.isCancelled)
         }

@@ -66,6 +66,9 @@ struct GuideRunView: View {
         .fullScreenCover(isPresented: $zoomed) {
             if let data = reply?.guide?.image, let image = UIImage(data: data) { ScreenViewer(image: image) }
         }
+        #if DEBUG
+        .onAppear { if Demo.open == "guide-point" { pointing = true } }
+        #endif
         .fullScreenCover(isPresented: $pointing) {
             if let step = reply?.guide, let data = step.image, let image = UIImage(data: data) {
                 ScreenViewer(image: image, pick: .init(verb: step.kind == .type ? "Type Here" : "Click Here") { spot in

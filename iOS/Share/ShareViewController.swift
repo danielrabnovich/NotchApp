@@ -24,10 +24,12 @@ final class ShareViewController: UIViewController {
     }
 }
 
-/// What was shared, made into a task's title and link.
+/// What was shared, made into a task's title and link, or files for the Mac's Shelf.
 struct SharedThing {
     var title = ""
     var link: URL?
+    /// Photos, videos and files, copied where the app will pick them up to send.
+    var files: [URL] = []
 
     @MainActor
     static func from(_ items: [NSExtensionItem]) async -> SharedThing {
@@ -36,6 +38,16 @@ struct SharedThing {
             // Safari puts the page's title here.
             if thing.title.isEmpty, let text = item.attributedContentText?.string, !text.isEmpty { thing.title = text }
             for provider in item.attachments ?? [] {
+                // A file (a photo, a PDF, anything from Files), not a web page's link or plain text.
+                let isText = provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+                    || (provider.hasItemConformingToTypeIdentifier(UTType.url.identifier)
+                        && !provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier))
+                if let type = [UTType.image, .movie, .pdf].first(where: { provider.hasItemConformingToTypeIdentifier($0.identifier) })
+                    ?? (isText ? nil : provider.hasItemConformingToTypeIdentifier(UTType.data.identifier) ? .data : nil),
+                   let file = await copyFile(type, from: provider) {
+                    thing.files.append(file)
+                    continue
+                }
                 if thing.link == nil, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                     thing.link = await load(URL.self, from: provider)
                 } else if thing.title.isEmpty, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
@@ -48,6 +60,23 @@ struct SharedThing {
         // Text that is itself a link.
         if thing.link == nil, let url = URL(string: thing.title), url.scheme?.hasPrefix("http") == true { thing.link = url }
         return thing
+    }
+
+    /// A copy in the folder the app sends from, named as the file was.
+    @MainActor
+    private static func copyFile(_ type: UTType, from provider: NSItemProvider) async -> URL? {
+        await withCheckedContinuation { continuation in
+            _ = provider.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, _ in
+                guard let url else { return continuation.resume(returning: nil) }
+                let name = provider.suggestedName.map { name in
+                    url.pathExtension.isEmpty || name.hasSuffix("." + url.pathExtension) ? name : name + "." + url.pathExtension
+                } ?? url.lastPathComponent
+                let dir = AppGroup.sendToMac.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                let target = dir.appending(path: name)
+                continuation.resume(returning: (try? FileManager.default.copyItem(at: url, to: target)) != nil ? target : nil)
+            }
+        }
     }
 
     @MainActor
@@ -68,6 +97,14 @@ struct ShareView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        if !thing.files.isEmpty {
+            SendFilesView(files: thing.files, finish: finish)
+        } else {
+            addView
+        }
+    }
+
+    private var addView: some View {
         NavigationStack {
             Form {
                 Picker("Add as", selection: $destination) {
@@ -115,6 +152,40 @@ struct ShareView: View {
                 }
             }
             .onAppear { focused = true }
+        }
+    }
+}
+
+/// Photos and files shared to NotchApp: onto the Mac's Shelf. They go from the app the next time
+/// it runs (opened, or its background refresh), as a share extension can't wait on iCloud.
+struct SendFilesView: View {
+    let files: [URL]
+    let finish: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(files, id: \.self) { file in
+                        Label(file.lastPathComponent, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                    }
+                } footer: {
+                    Text("Onto your Mac's Shelf, through your iCloud. They go the next time NotchApp opens, or within about 15 minutes. Up to 40 MB each.")
+                }
+            }
+            .navigationTitle("Send to Mac")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) {
+                        for file in files { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+                        finish()
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send", systemImage: "arrow.up") { finish() }
+                }
+            }
         }
     }
 }

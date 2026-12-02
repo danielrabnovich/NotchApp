@@ -202,3 +202,28 @@ import Testing
         #expect(GuideAnswer.from(json)?.point == nil)
     }
 }
+
+@Suite struct DropTests {
+    @Test func aFileGoesInPiecesAndComesBackWhole() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("drop-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let bytes = Data((0..<(SyncDrop.partSize * 2 + 1234)).map { UInt8($0 % 251) })
+        let source = tmp.appendingPathComponent("photo.jpg")
+        try bytes.write(to: source)
+        let drop = SyncDrop(name: "photo.jpg", size: bytes.count, toMac: true, macID: nil)
+        #expect(drop.parts == 3)
+        let assembler = DropAssembler(folder: tmp.appendingPathComponent("in"))
+        // In any order, through the record codec as they'd travel.
+        for i in [2, 0, 1] {
+            let part = try #require(SyncDropPart.read(source, drop: drop.id, index: i))
+            let back = try #require(try RecordCodec.decode(RecordCodec.record(for: part)) as? SyncDropPart)
+            #expect(drop.partIDs.contains(SyncItemID(.dropPart, back.syncID)))
+            if i != 1 { #expect(assembler.finish(drop, into: tmp) == nil || i == 1) }
+            assembler.store(back)
+        }
+        let out = try #require(assembler.finish(drop, into: tmp.appendingPathComponent("out")))
+        #expect(try Data(contentsOf: out) == bytes)
+        #expect(out.lastPathComponent == "photo.jpg")
+    }
+}
