@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TasksSettingsPane: View {
     @EnvironmentObject private var s: AppSettings
+    @ObservedObject private var sync = MacSync.shared
 
     var body: some View {
         SettingsPage(pane: .tasks) {
@@ -10,6 +11,9 @@ struct TasksSettingsPane: View {
                     ToggleRow("Open count beside the notch", isOn: $s.showTaskCount)
                     ToggleRow("Notes scratchpad", subtitle: "A free-form note next to your tasks, saved automatically.", isOn: $s.notesEnabled)
                 }
+            }
+            if s.tasksEnabled {
+                iPhoneSection
             }
             Section {
                 if RambleStore.canDictate {
@@ -55,6 +59,64 @@ struct TasksSettingsPane: View {
                     }
                 }
             }
+        }
+    }
+}
+
+extension TasksSettingsPane {
+    /// Tasks and the note on NotchApp for iPhone.
+    @ViewBuilder var iPhoneSection: some View {
+        Section {
+            if sync.isAvailable {
+                ToggleRow("Sync with iPhone", subtitle: "Today's tasks and your note, on NotchApp for iPhone.", isOn: $s.iPhoneSync)
+                if s.iPhoneSync {
+                    ToggleRow("Show this Mac on iPhone",
+                              subtitle: s.agentsEnabled ? "Your coding agents (and when one is waiting for you), the battery and what's playing."
+                                                        : "The battery and what's playing. Turn on Agents to see your coding agents there too.",
+                              isOn: $s.iPhoneShowMac)
+                    ToggleRow("Let iPhone ask this Mac",
+                              subtitle: "Questions answered by Search, Guide agents\(s.guideAgents ? "" : " (turn on in Guide)"), and a few commands: music, Keep Awake, the timer. Agent permission prompts stay on the Mac.",
+                              isOn: $s.iPhoneRequests)
+                    if s.iPhoneRequests {
+                        ToggleRow("Let iPhone use Guide on this Mac",
+                                  subtitle: "Ask from iPhone for something to be done here, and Guide does it on this screen a step at a time. Each step goes to the phone as a picture of the screen, through your iCloud, and runs only when you OK it there. Passwords and sign-ins stay yours.",
+                                  isOn: $s.iPhoneGuide)
+                    }
+                    ToggleRow("Clipboard history on iPhone", subtitle: "Texts and links you copy (the latest 40). Images, files and passwords stay here.",
+                              isOn: $s.iPhoneClipboard)
+                    ToggleRow("Chats on iPhone", subtitle: "Read the chat window's conversations there, and carry them on.", isOn: $s.iPhoneChats)
+                    if s.recall {
+                        ToggleRow("Let iPhone search Recall",
+                                  subtitle: "It asks; this Mac searches and sends back what it found. Your screen history itself never leaves the Mac.",
+                                  isOn: $s.iPhoneRecall)
+                    }
+                    LabeledContent("Status") {
+                        HStack(spacing: 8) {
+                            Text(statusText).foregroundStyle(.secondary)
+                            Button("Sync Now") { Task { await sync.syncNow() } }
+                                .disabled(sync.status == .syncing)
+                        }
+                    }
+                }
+            } else {
+                LabeledContent("Sync with iPhone") {
+                    Text("Not in this copy of NotchApp").foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("iPhone")
+        } footer: {
+            FooterText("Through your iCloud account, encrypted end to end: Apple keeps a copy it can't read. Nothing goes to any other server.")
+        }
+    }
+
+    private var statusText: String {
+        switch sync.status {
+        case .off(let why): why
+        case .syncing: "Syncing…"
+        case .upToDate(let date?): "Up to date, \(date.formatted(.relative(presentation: .named)))"
+        case .upToDate(nil): "Up to date"
+        case .failed(let why): "Couldn't sync: \(why)"
         }
     }
 }

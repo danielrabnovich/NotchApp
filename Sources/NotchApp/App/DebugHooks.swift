@@ -1,3 +1,6 @@
+import NotchDesign
+import CloudKit
+import NotchSync
 import AVFoundation
 import AppKit
 import SwiftUI
@@ -85,6 +88,34 @@ enum DebugHooks {
         case "openkey": c.viewModel.open(tab: parts.count > 1 ? NotchTab(rawValue: parts[1]) : nil, reason: .keyboard)
         case "addtask": TaskStore.shared.add(title: parts.dropFirst().joined(separator: " "))
         case "done": if let t = TaskStore.shared.open.first { TaskStore.shared.setDone(t.id, true) }
+        case "phoneask": // phoneask <text>: as if NotchApp on iPhone asked it (logs the reply when it's done)
+            let request = SyncRequest(conversation: UUID(), mode: .ask, text: parts.dropFirst().joined(separator: " "))
+            PhoneRequests.shared.receive([request])
+            Task { @MainActor in
+                for _ in 0..<60 {
+                    try? await Task.sleep(for: .seconds(1))
+                    if let reply = PhoneRequests.shared.reply(request.syncID), reply.state != .working {
+                        log("PHONE \(reply.state.rawValue): \(reply.text.prefix(300))")
+                        return
+                    }
+                }
+                log("PHONE no answer in a minute")
+            }
+        case "cloudcheck": // cloudcheck: what's in NotchApp's iCloud zone, read directly (not through the sync engine)
+            Task {
+                let db = CKContainer(identifier: MacSync.containerID).privateCloudDatabase
+                do {
+                    let zones = try await db.allRecordZones().map(\.zoneID.zoneName)
+                    let changes = try await db.recordZoneChanges(inZoneWith: RecordCodec.zoneID, since: nil)
+                    let types = changes.modificationResultsByID.values.compactMap { try? $0.get().record.recordType }
+                    log("CLOUD zones=\(zones) records=\(types.count) types=\(Dictionary(grouping: types, by: { $0 }).mapValues(\.count)) deleted=\(changes.deletions.count) status=\(MacSync.shared.status)")
+                } catch {
+                    log("CLOUD error \(error)")
+                }
+            }
+        case "deletetask": // deletetask <exact title>: every task with that title, open or done
+            let title = parts.dropFirst().joined(separator: " ")
+            for task in TaskStore.shared.tasks where task.title == title { TaskStore.shared.delete(task.id) }
         case "page": // page <offset>: holds the pages there, as a finger would; "page release" lets go
             if parts[safe: 1] == "release" { c.viewModel.slide(to: c.viewModel.tab, velocity: 0) } else {
                 c.viewModel.ensureNeighbors()
@@ -149,6 +180,12 @@ enum DebugHooks {
                 GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
             }
         case "guidestop": GuideStore.shared.cancel()
+        case "remote": // remote <goal>: a Guide run as if from the phone (needs iPhoneGuide on)
+            GuideRemote.shared.start(SyncRequest(conversation: UUID(), mode: .guide, text: parts.dropFirst().joined(separator: " ")))
+        case "remoteanswer": // remoteanswer approve|approveSafe|skip|didIt|reply|stop [text]: answers the step waiting
+            if let decision = GuideAnswer.Decision(rawValue: parts.count > 1 ? parts[1] : "") {
+                GuideRemote.shared.debugAnswer(decision, text: parts.count > 2 ? parts.dropFirst(2).joined(separator: " ") : nil)
+            }
         case "agent": // agent <title> | <task>: starts a Guide agent directly
             let rest = parts.dropFirst().joined(separator: " ")
             let bits = rest.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }

@@ -513,7 +513,10 @@ final class AssistantStore: ObservableObject {
     /// Search for a chat (`ChatStore`): the same routes and answers as the Search tab, but the job is
     /// the chat's, its progress goes to `sink`, and `current` is left alone. `conversation` is
     /// what was said before, for a web answer to follow on from.
-    func runForChat(_ query: String, conversation: String?, sink: @escaping (Job) -> Void) -> Task<Void, Never> {
+    /// - Parameter allowScreen: questions about the screen may look at it. Off for requests from the
+    ///   phone: nothing takes a picture of this Mac's screen from someone's pocket.
+    func runForChat(_ query: String, conversation: String?, allowScreen: Bool = true,
+                    sink: @escaping (Job) -> Void) -> Task<Void, Never> {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var job = Job(query: trimmed)
         let instant = Self.instantCommands(trimmed)
@@ -532,7 +535,7 @@ final class AssistantStore: ObservableObject {
             return Task {}
         }
         let past = RecallSearch.looksLikeRecall(trimmed)
-        let aboutScreen = !past && AppSettings.shared.screenQuestions && Router.isAboutScreen(trimmed)
+        let aboutScreen = allowScreen && !past && AppSettings.shared.screenQuestions && Router.isAboutScreen(trimmed)
         if aboutScreen { job.route = .screen }
         detached[job.id] = (job, sink)
         sink(job)

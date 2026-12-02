@@ -1,0 +1,616 @@
+import Foundation
+
+/// The kinds of things that sync. Each is its own CloudKit record type, named by the raw value:
+/// never rename one, or copies on other devices stop understanding each other.
+public enum SyncKind: String, CaseIterable, Sendable, Codable {
+    case task = "Task"
+    case note = "Note"
+    /// A coding agent session running on a Mac.
+    case agent = "Agent"
+    /// A Mac at a glance: battery, what's playing.
+    case mac = "Mac"
+    /// Something asked of a Mac from the phone (a question, an agent's job, a command).
+    case request = "Request"
+    /// The Mac's answer to a request, written as it goes.
+    case reply = "Reply"
+    /// Something in a Mac's clipboard history (text or a link).
+    case clip = "Clip"
+    /// A conversation from a Mac's chat window.
+    case chat = "Chat"
+
+    /// The CloudKit record type. Task and Note have their own; every kind added later shares
+    /// "Item" (the payload is opaque anyway), so a new kind needs no schema change in Production.
+    public var recordType: String {
+        switch self {
+        case .task, .note: rawValue
+        default: "Item"
+        }
+    }
+}
+
+/// A value that syncs. It's written to iCloud whole, as one encrypted payload, so adding a field
+/// later only needs a default (older copies ignore fields they don't know).
+public protocol Syncable: Codable, Sendable, Equatable {
+    static var kind: SyncKind { get }
+    /// Stable and unique within its kind (a UUID string, or a fixed name like "scratchpad").
+    var syncID: String { get }
+    /// When it last changed on any device: the newer side wins a conflict.
+    var modified: Date { get }
+    /// Both sides changed since they last agreed. The default keeps whichever changed last.
+    static func merge(local: Self, remote: Self) -> Self
+}
+
+public extension Syncable {
+    static func merge(local: Self, remote: Self) -> Self {
+        local.modified > remote.modified ? local : remote
+    }
+}
+
+/// One of Today's tasks (Tasks in the notch, Tasks on iPhone).
+public struct SyncTask: Syncable, Identifiable {
+    public static let kind = SyncKind.task
+
+    public var id: UUID
+    public var title: String
+    public var note: String?
+    /// A web page, an email (message:) or a file. A file's path only means something on the Mac
+    /// it came from, so other devices show it without opening it.
+    public var link: URL?
+    /// "file", "web" or "email".
+    public var linkKind: String?
+    public var createdAt: Date
+    public var completedAt: Date?
+    public var due: Date?
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+    public var isDone: Bool { completedAt != nil }
+
+    public init(id: UUID = UUID(), title: String, note: String? = nil, link: URL? = nil, linkKind: String? = nil,
+                createdAt: Date = Date(), completedAt: Date? = nil, due: Date? = nil, modified: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.note = note
+        self.link = link
+        self.linkKind = linkKind
+        self.createdAt = createdAt
+        self.completedAt = completedAt
+        self.due = due
+        self.modified = modified
+    }
+}
+
+/// A free-form note. The notch's Notes page is the one called "scratchpad".
+public struct SyncNote: Syncable, Identifiable {
+    public static let kind = SyncKind.note
+    public static let scratchpad = "scratchpad"
+
+    public var id: String
+    public var text: String
+    public var modified: Date
+
+    public var syncID: String { id }
+
+    public init(id: String = SyncNote.scratchpad, text: String, modified: Date = Date()) {
+        self.id = id
+        self.text = text
+        self.modified = modified
+    }
+
+    /// Both sides typed into the note since they last agreed: keep the newer text, and the other
+    /// side's below it unless one already contains the other, so nothing typed is lost.
+    public static func merge(local: SyncNote, remote: SyncNote) -> SyncNote {
+        let (newer, older) = local.modified > remote.modified ? (local, remote) : (remote, local)
+        if newer.text.contains(older.text) { return newer }
+        if older.text.contains(newer.text) { return SyncNote(id: newer.id, text: older.text, modified: newer.modified) }
+        return SyncNote(id: newer.id, text: newer.text + "\n\n" + older.text, modified: newer.modified)
+    }
+}
+
+/// A coding agent session on a Mac (Claude Code, Codex, OpenCode, ZCode), as the notch shows it.
+/// Written by the Mac only; phones read it.
+public struct SyncAgent: Syncable, Identifiable {
+    public static let kind = SyncKind.agent
+
+    public enum State: String, Codable, Sendable { case working, waiting, idle }
+
+    /// The Mac's own ID for the session ("claude:…").
+    public var id: String
+    /// "claude", "codex", "opencode", "zcode".
+    public var tool: String
+    public var toolName: String
+    public var title: String
+    /// The folder's name, not its path.
+    public var project: String
+    public var state: State
+    /// Waiting on a tool's permission (answered on the Mac only, never from the phone).
+    public var asksPermission: Bool
+    /// While waiting: what it last said, or the tool it wants to use.
+    public var lastWords: String?
+    public var model: String?
+    /// When the session last did something.
+    public var updated: Date
+    /// Which Mac it runs on (`SyncMac.id`).
+    public var macID: String
+    public var modified: Date
+
+    public var syncID: String { id }
+
+    public init(id: String, tool: String, toolName: String, title: String, project: String, state: State,
+                asksPermission: Bool = false, lastWords: String? = nil, model: String? = nil, updated: Date,
+                macID: String, modified: Date = Date()) {
+        self.id = id
+        self.tool = tool
+        self.toolName = toolName
+        self.title = title
+        self.project = project
+        self.state = state
+        self.asksPermission = asksPermission
+        self.lastWords = lastWords
+        self.model = model
+        self.updated = updated
+        self.macID = macID
+        self.modified = modified
+    }
+
+    /// The same session, whenever each copy was written.
+    public func sameContent(as other: SyncAgent) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
+    }
+}
+
+/// A Mac at a glance, written by that Mac when something worth showing changes.
+public struct SyncMac: Syncable, Identifiable {
+    public static let kind = SyncKind.mac
+
+    public struct Playing: Codable, Sendable, Equatable {
+        public var title: String
+        public var artist: String
+        public var app: String?
+        public var isPlaying: Bool
+        /// The cover, small (a JPEG about 120 px square, a few KB): the phone shows it as the
+        /// notch does. Changes only with the track.
+        public var artwork: Data?
+        public init(title: String, artist: String, app: String?, isPlaying: Bool, artwork: Data? = nil) {
+            self.title = title
+            self.artist = artist
+            self.app = app
+            self.isPlaying = isPlaying
+            self.artwork = artwork
+        }
+    }
+
+    /// A random ID the Mac picks once (not a hardware ID).
+    public var id: String
+    /// "Phil's MacBook Pro".
+    public var name: String
+    /// Nil on Macs without a battery.
+    public var battery: Int?
+    public var charging: Bool
+    public var pluggedIn: Bool
+    public var playing: Playing?
+    /// Agents are turned on in NotchApp on that Mac (otherwise none are shared).
+    public var agentsOn: Bool
+    /// What each coding tool used today. Nil from Macs before 2.0.1.
+    public var usage: [Usage]?
+    /// The Mac's Duo (battery, network, volume), as its Glance shows it. Nil from Macs before 2.0.1.
+    public var duo: DuoState?
+    /// Today's API value hour by hour (midnight to now), for the bars. Nil from Macs before 2.0.1.
+    public var usageHours: [Double]?
+    /// What the phone's control cards show as on or off. Nil from Macs before 2.0.1.
+    public var controls: Controls?
+    /// The agents this Mac is showing now: the phone drops any others of this Mac it still has
+    /// (a deletion it missed). Nil from Macs before 2.0.1.
+    public var agentIDs: [String]?
+    public var modified: Date
+
+    public struct Usage: Codable, Sendable, Equatable, Identifiable {
+        public var tool: String
+        public var toolName: String
+        /// Rounded (to 10k): enough to read, without a write for every request.
+        public var tokens: Int
+        /// In dollars, at list prices; rounded to 10 cents.
+        public var cost: Double
+        /// Of `tokens`: written by the model, and read back from the cache (rounded alike).
+        public var output: Int?
+        public var cached: Int?
+        /// The plan it's on ("Max 5×"), its monthly price, and whether it pays per token instead.
+        public var plan: String?
+        public var planMonthly: Double?
+        public var planIsAPI: Bool?
+        public var id: String { tool }
+        public init(tool: String, toolName: String, tokens: Int, cost: Double, output: Int? = nil, cached: Int? = nil,
+                    plan: String? = nil, planMonthly: Double? = nil, planIsAPI: Bool? = nil) {
+            self.tool = tool
+            self.toolName = toolName
+            self.tokens = tokens
+            self.cost = cost
+            self.output = output
+            self.cached = cached
+            self.plan = plan
+            self.planMonthly = planMonthly
+            self.planIsAPI = planIsAPI
+        }
+    }
+
+    /// The Mac's switches, as its notch's Controls show them.
+    public struct Controls: Codable, Sendable, Equatable {
+        public var darkMode: Bool
+        public var micMuted: Bool
+        public var nightShift: Bool
+        public var desktopIconsHidden: Bool
+        /// Keep Awake is on: until `awakeUntil`, or with no end when that's nil.
+        public var awake: Bool
+        public var awakeUntil: Date?
+        /// When the notch's timer ends; nil when none is counting down.
+        public var timerEnds: Date?
+        public init(darkMode: Bool, micMuted: Bool, nightShift: Bool, desktopIconsHidden: Bool, awake: Bool,
+                    awakeUntil: Date?, timerEnds: Date?) {
+            self.darkMode = darkMode
+            self.micMuted = micMuted
+            self.nightShift = nightShift
+            self.desktopIconsHidden = desktopIconsHidden
+            self.awake = awake
+            self.awakeUntil = awakeUntil
+            self.timerEnds = timerEnds
+        }
+    }
+
+    public var syncID: String { id }
+
+    public init(id: String, name: String, battery: Int?, charging: Bool, pluggedIn: Bool, playing: Playing?,
+                agentsOn: Bool, usage: [Usage]? = nil, duo: DuoState? = nil, usageHours: [Double]? = nil,
+                controls: Controls? = nil, agentIDs: [String]? = nil, modified: Date = Date()) {
+        self.id = id
+        self.name = name
+        self.battery = battery
+        self.charging = charging
+        self.pluggedIn = pluggedIn
+        self.playing = playing
+        self.agentsOn = agentsOn
+        self.usage = usage
+        self.duo = duo
+        self.usageHours = usageHours
+        self.controls = controls
+        self.agentIDs = agentIDs
+        self.modified = modified
+    }
+
+    public func sameContent(as other: SyncMac) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
+    }
+}
+
+/// Something asked of a Mac from the phone. The phone writes it once; the Mac answers with a
+/// `SyncReply` of the same ID.
+public struct SyncRequest: Syncable, Identifiable {
+    public static let kind = SyncKind.request
+
+    public enum Mode: String, Codable, Sendable {
+        /// What NotchApp's Search answers: a question, a web search, files, "timer 25 min".
+        case ask
+        /// A Guide agent's job: research, a summary, a file. Runs with its fixed set of tools.
+        case agent
+        /// One of `Command`'s actions.
+        case command
+        /// Guide doing something on the Mac's screen, a step at a time, each step OK'd on the phone
+        /// (`SyncReply.guide`). The text is the goal.
+        case guide
+    }
+
+    /// The fixed commands a phone may send. Nothing outside this list runs.
+    public enum Command: String, Codable, Sendable, CaseIterable {
+        /// `keepAwake` and `timer25` take a length in minutes as the request's text (Keep Awake: "0"
+        /// for no end); without one they're an hour and 25 minutes, as before.
+        case playPause, nextTrack, previousTrack, keepAwake, stopKeepAwake, timer25, stopTimer, stopAgents
+        /// Puts the request's text on the Mac's clipboard.
+        case setClipboard
+        /// The switches take "on" or "off" as the text (else they flip).
+        case darkMode, muteMic, nightShift, desktopIcons
+        case lockScreen, sleep, emptyTrash
+        /// Plays a sound on the Mac, to find it.
+        case ring
+        /// The answer to a Guide step: the text is a `GuideAnswer` as JSON. Sent in the run's own
+        /// conversation and never shown as an exchange of its own.
+        case guideAnswer
+    }
+
+    public var id: UUID
+    /// Requests in one conversation share it (follow-up questions see what came before).
+    public var conversation: UUID
+    public var mode: Mode
+    public var text: String
+    public var command: Command?
+    /// Which Mac should answer (`SyncMac.id`); nil for whichever sees it first.
+    public var macID: String?
+    public var created: Date
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID = UUID(), conversation: UUID, mode: Mode, text: String, command: Command? = nil,
+                macID: String? = nil, created: Date = Date(), modified: Date = Date()) {
+        self.id = id
+        self.conversation = conversation
+        self.mode = mode
+        self.text = text
+        self.command = command
+        self.macID = macID
+        self.created = created
+        self.modified = modified
+    }
+}
+
+/// A Mac's answer to a request: written as it works (stage, partial text), then once more when done.
+public struct SyncReply: Syncable, Identifiable {
+    public static let kind = SyncKind.reply
+
+    public enum State: String, Codable, Sendable { case working, done, failed }
+
+    public struct Source: Codable, Sendable, Equatable, Hashable {
+        public var title: String
+        public var url: URL
+        public init(title: String, url: URL) {
+            self.title = title
+            self.url = url
+        }
+    }
+
+    /// The request's ID.
+    public var id: UUID
+    public var conversation: UUID
+    public var state: State
+    /// What it's doing now ("Searching the web"), while working.
+    public var stage: String?
+    /// The answer so far, Markdown.
+    public var text: String
+    public var sources: [Source]
+    /// Files it found or made on the Mac, by name.
+    public var files: [String]
+    /// A Guide run's latest step (mode `.guide`).
+    public var guide: GuideStep?
+    public var macID: String
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID, conversation: UUID, state: State, stage: String? = nil, text: String = "",
+                sources: [Source] = [], files: [String] = [], guide: GuideStep? = nil, macID: String, modified: Date = Date()) {
+        self.id = id
+        self.conversation = conversation
+        self.state = state
+        self.stage = stage
+        self.text = text
+        self.sources = sources
+        self.files = files
+        self.guide = guide
+        self.macID = macID
+        self.modified = modified
+    }
+}
+
+/// Where a Guide run on the Mac is: the step it wants to take (or took), with a picture of the
+/// screen that outlines what it's about to press.
+public struct GuideStep: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable {
+        case click, type, key, scroll, open, wait
+        /// A question only you can answer; `say` is the question.
+        case ask
+        /// Your turn: sign in, a code, a payment, a permission prompt. `say` is what to do.
+        case handoff
+        case done, stopped, failed
+        /// Making a folder, moving, copying, renaming or trashing files (`files` lists them).
+        case files
+
+        /// A kind from a newer Mac reads as a plain step instead of losing the whole reply.
+        public init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = Kind(rawValue: raw) ?? .wait
+        }
+    }
+
+    /// 1 for the first step.
+    public var number: Int
+    public var kind: Kind
+    /// For you, in a sentence: "Click Integrations at the top."
+    public var say: String
+    /// The control it's about to use.
+    public var target: String?
+    /// What it's about to type.
+    public var typing: String?
+    /// The files a file step acts on, by name.
+    public var files: [String]?
+    /// Deletes, buys, sends, signs out, can't be undone…: always asked, in red, after Face ID.
+    public var risky: Bool
+    /// Waiting for your answer. False while it works, or for a step it took on its own.
+    public var awaiting: Bool
+    /// Taken without asking, under "Do the Safe Steps".
+    public var automatic: Bool
+    /// The screen as a JPEG, the target outlined.
+    public var image: Data?
+    /// The app in front.
+    public var app: String?
+    /// The steps so far, one line each ("Clicked Users and Access").
+    public var log: [String]
+
+    public init(number: Int, kind: Kind, say: String, target: String? = nil, typing: String? = nil, files: [String]? = nil,
+                risky: Bool = false, awaiting: Bool = false, automatic: Bool = false, image: Data? = nil, app: String? = nil,
+                log: [String] = []) {
+        self.number = number
+        self.kind = kind
+        self.say = say
+        self.target = target
+        self.typing = typing
+        self.files = files
+        self.risky = risky
+        self.awaiting = awaiting
+        self.automatic = automatic
+        self.image = image
+        self.app = app
+        self.log = log
+    }
+
+    /// Ends the run: nothing more will come.
+    public var isFinal: Bool { kind == .done || kind == .stopped || kind == .failed }
+}
+
+/// The phone's answer to a Guide step (`Command.guideAnswer`).
+public struct GuideAnswer: Codable, Sendable, Equatable {
+    public enum Decision: String, Codable, Sendable {
+        /// Do this step.
+        case approve
+        /// Do this step, and the safe ones after it without asking.
+        case approveSafe
+        /// Don't do this one; work out another way.
+        case skip
+        /// You did it yourself (or finished a hand-off): look again and carry on.
+        case didIt
+        /// An answer to its question, or a correction ("no, the other account"): in `text`.
+        case reply
+        case stop
+    }
+
+    /// The run's request ID.
+    public var run: UUID
+    /// The step being answered, so a late answer can't approve a different step.
+    public var step: Int
+    public var decision: Decision
+    public var text: String?
+
+    public init(run: UUID, step: Int, decision: Decision, text: String? = nil) {
+        self.run = run
+        self.step = step
+        self.decision = decision
+        self.text = text
+    }
+
+    public var json: String { (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+    public static func from(_ json: String) -> GuideAnswer? { try? JSONDecoder().decode(GuideAnswer.self, from: Data(json.utf8)) }
+}
+
+/// A text or link from a Mac's clipboard history. Images and files stay on the Mac; anything a
+/// password manager marks private never gets into the history at all.
+public struct SyncClip: Syncable, Identifiable {
+    public static let kind = SyncKind.clip
+
+    public var id: UUID
+    public var isLink: Bool
+    /// Up to 20,000 characters (`truncated` says when there was more).
+    public var text: String
+    public var truncated: Bool
+    public var date: Date
+    public var pinned: Bool
+    /// Where it was copied from ("Safari").
+    public var app: String?
+    public var macID: String
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID, isLink: Bool, text: String, truncated: Bool = false, date: Date, pinned: Bool, app: String?,
+                macID: String, modified: Date = Date()) {
+        self.id = id
+        self.isLink = isLink
+        self.text = text
+        self.truncated = truncated
+        self.date = date
+        self.pinned = pinned
+        self.app = app
+        self.macID = macID
+        self.modified = modified
+    }
+
+    public func sameContent(as other: SyncClip) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
+    }
+}
+
+/// A conversation from a Mac's chat window, to read on the phone (and carry on from there).
+public struct SyncChat: Syncable, Identifiable {
+    public static let kind = SyncKind.chat
+
+    public struct Line: Codable, Sendable, Equatable, Hashable {
+        public var user: Bool
+        public var text: String
+        public var sources: [SyncReply.Source]
+        public init(user: Bool, text: String, sources: [SyncReply.Source] = []) {
+            self.user = user
+            self.text = text
+            self.sources = sources
+        }
+    }
+
+    public var id: UUID
+    public var title: String
+    public var updated: Date
+    /// The conversation, each line up to 8,000 characters.
+    public var lines: [Line]
+    public var macID: String
+    public var modified: Date
+
+    public var syncID: String { id.uuidString }
+
+    public init(id: UUID, title: String, updated: Date, lines: [Line], macID: String, modified: Date = Date()) {
+        self.id = id
+        self.title = title
+        self.updated = updated
+        self.lines = lines
+        self.macID = macID
+        self.modified = modified
+    }
+
+    public func sameContent(as other: SyncChat) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
+    }
+}
+
+/// What came in from another device, for the app to apply to its own store.
+public enum SyncChange: Sendable {
+    case task(SyncTask)
+    case note(SyncNote)
+    case agent(SyncAgent)
+    case mac(SyncMac)
+    case request(SyncRequest)
+    case reply(SyncReply)
+    case clip(SyncClip)
+    case chat(SyncChat)
+    case deleted(SyncKind, id: String)
+
+    init(_ value: any Syncable) {
+        switch value {
+        case let task as SyncTask: self = .task(task)
+        case let note as SyncNote: self = .note(note)
+        case let agent as SyncAgent: self = .agent(agent)
+        case let mac as SyncMac: self = .mac(mac)
+        case let request as SyncRequest: self = .request(request)
+        case let reply as SyncReply: self = .reply(reply)
+        case let clip as SyncClip: self = .clip(clip)
+        case let chat as SyncChat: self = .chat(chat)
+        default: preconditionFailure("SyncChange doesn't know \(type(of: value))")
+        }
+    }
+}
+
+extension SyncKind {
+    /// The Swift type each kind decodes to.
+    var type: any Syncable.Type {
+        switch self {
+        case .task: SyncTask.self
+        case .note: SyncNote.self
+        case .agent: SyncAgent.self
+        case .mac: SyncMac.self
+        case .request: SyncRequest.self
+        case .reply: SyncReply.self
+        case .clip: SyncClip.self
+        case .chat: SyncChat.self
+        }
+    }
+}

@@ -223,6 +223,8 @@ final class AgentMonitor: ObservableObject {
     }
 
     /// Claude Code registers each running session in ~/.claude/sessions/<pid>.json with its status.
+    nonisolated private static let ownCLIFolder = home.appendingPathComponent("Library/Application Support/NotchApp/CLI").path
+
     nonisolated private static func claudeSessions() -> [Session] {
         let folder = home.appendingPathComponent(".claude/sessions")
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -237,6 +239,9 @@ final class AgentMonitor: ObservableObject {
                 : status.isEmpty || status == "idle" ? .idle : .waiting
             let updated = (Double(string(obj["statusUpdatedAt"]) ?? string(obj["updatedAt"]) ?? "") ?? 0) / 1000
             let cwd = string(obj["cwd"])
+            // NotchApp's own one-shot `claude -p` calls (Guide, Search) run in its CLI folder:
+            // not sessions of yours. Each Guide step showed up as one ("cli-23").
+            if let cwd, cwd.hasPrefix(ownCLIFolder) { return nil }
             let sessionID = string(obj["sessionId"])
             var session = Session(id: "claude:\(sessionID ?? "\(pid)")", tool: .claude,
                                   title: string(obj["name"]) ?? cwd.map { ($0 as NSString).lastPathComponent } ?? "Claude Code",

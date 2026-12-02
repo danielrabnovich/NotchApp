@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppIndex.shared.refreshIfNeeded()
         AppIndex.shared.watch()
         ScratchpadStore.shared.load()
+        MacSync.shared.start() // Tasks and Notes with the iPhone, when signed for iCloud.
         DownloadsStore.shared.start()
         TaildropService.shared.start()
         HotKeys.shared.start()

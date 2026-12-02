@@ -1,4 +1,5 @@
 import Foundation
+import NotchDesign
 
 /// Weather from Open-Meteo (free, no API key). Web pages for weather are script-rendered and scrape badly.
 struct WeatherReport: Equatable, Sendable, Codable {
@@ -86,65 +87,17 @@ struct WeatherReport: Equatable, Sendable, Codable {
     }
 
     /// "3 PM", or "15:00" where the clock's 24-hour (a bare "15" reads as a number).
-    static func hour(_ date: Date) -> String {
-        let hour = date.formatted(.dateTime.hour(.defaultDigits(amPM: .abbreviated)))
-        return hour.allSatisfy(\.isNumber) ? date.formatted(date: .omitted, time: .shortened) : hour
-    }
+    static func hour(_ date: Date) -> String { WeatherLook.hour(date) }
 
-    static func isWet(_ code: Int) -> Bool {
-        (51...67).contains(code) || (71...86).contains(code) || code >= 95
-    }
+    static func isWet(_ code: Int) -> Bool { WeatherLook.isWet(code) }
 
     /// Short enough for a tile: "Storms" rather than "Thunderstorms".
-    private static func short(_ code: Int) -> String {
-        switch code {
-        case 51...57: "Drizzle"
-        case 71...77, 85, 86: "Snow"
-        case 80...82: "Showers"
-        case 95...: "Storms"
-        default: "Rain"
-        }
-    }
+    private static func short(_ code: Int) -> String { WeatherLook.short(code) }
 
-    static func describe(_ code: Int) -> String {
-        switch code {
-        case 0: "Clear"
-        case 1: "Mostly clear"
-        case 2: "Partly cloudy"
-        case 3: "Overcast"
-        case 45, 48: "Foggy"
-        case 51, 53, 55, 56, 57: "Drizzle"
-        case 61, 63, 65, 66, 67: "Rain"
-        case 71, 73, 75, 77: "Snow"
-        case 80, 81, 82: "Showers"
-        case 85, 86: "Snow showers"
-        case 95, 96, 99: "Thunderstorms"
-        default: "Mixed"
-        }
-    }
+    static func describe(_ code: Int) -> String { WeatherLook.describe(code) }
 
     /// The symbol, with a moon for clear or partly cloudy skies at night.
-    static func symbol(_ code: Int, isDay: Bool = true) -> String {
-        if !isDay {
-            switch code {
-            case 0, 1: return "moon.stars.fill"
-            case 2: return "cloud.moon.fill"
-            default: break
-            }
-        }
-        return switch code {
-        case 0: "sun.max.fill"
-        case 1: "sun.min.fill"
-        case 2: "cloud.sun.fill"
-        case 3: "cloud.fill"
-        case 45, 48: "cloud.fog.fill"
-        case 51, 53, 55, 56, 57: "cloud.drizzle.fill"
-        case 61, 63, 65, 66, 67, 80, 81, 82: "cloud.rain.fill"
-        case 71, 73, 75, 77, 85, 86: "cloud.snow.fill"
-        case 95, 96, 99: "cloud.bolt.rain.fill"
-        default: "cloud.sun.fill"
-        }
-    }
+    static func symbol(_ code: Int, isDay: Bool = true) -> String { WeatherLook.symbol(code, isDay: isDay) }
 }
 
 enum WeatherService {

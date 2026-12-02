@@ -83,6 +83,10 @@ struct GuideScene: @unchecked Sendable {
     let jpeg: Data?
     let imageSize: CGSize
 
+    /// Nothing to see: the Mac is locked (Guide can still do file steps).
+    static let locked = GuideScene(appName: nil, windowTitle: nil, location: nil, selection: nil, text: "", elements: [],
+                                   display: .zero, jpeg: nil, imageSize: .zero)
+
     /// A spot in the picture, back on the screen (global, top-left origin).
     func screenPoint(x: Double, y: Double) -> CGPoint? {
         guard imageSize.width > 0, imageSize.height > 0,
@@ -343,6 +347,16 @@ enum ScreenElements {
             }
             guard !leaves.contains(role), let children: [AXUIElement] = AXReader.value(element, kAXChildrenAttribute) else { return }
             for child in children { walk(child, clip: clip, scroller: scroller, depth: depth + 1, web: web) }
+        }
+
+        // The field with the cursor first: on a long page (Gmail's inbox) the list fills up with
+        // what's above it before the walk gets to a compose window's fields.
+        if let focused: AXUIElement = AXReader.value(app, kAXFocusedUIElementAttribute) {
+            let role: String = AXReader.value(focused, kAXRoleAttribute) ?? ""
+            if let kind = kind(of: focused, role: role), let f = frame(of: focused), f.width >= 4, f.height >= 4,
+               display.contains(CGPoint(x: f.midX, y: f.midY)) {
+                add(kind, (label(of: focused, role: role) ?? kind) + " (has the cursor)", f)
+            }
         }
 
         // The menu bar's titles (File, Edit, View…): many answers start there.

@@ -584,34 +584,7 @@ final class GuideStore: ObservableObject {
         let frame = target.rect ?? e.frame
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         clickedForThemAt = Date()
-        var pressed = false
-        if let pid = scene.pid {
-            let app = AXUIElementCreateApplication(pid)
-            var hit: AXUIElement?
-            if AXUIElementCopyElementAtPosition(app, Float(middle.x), Float(middle.y), &hit) == .success, var node = hit {
-                // The pressable thing at its middle: it, or what it's inside.
-                for _ in 0..<6 {
-                    var actions: CFArray?
-                    AXUIElementCopyActionNames(node, &actions)
-                    if let names = actions as? [String], names.contains(kAXPressAction as String) {
-                        pressed = AXUIElementPerformAction(node, kAXPressAction as CFString) == .success
-                        break
-                    }
-                    guard let parent: AXUIElement = AXReader.value(node, kAXParentAttribute) else { break }
-                    node = parent
-                }
-            }
-        }
-        if !pressed {
-            // A click where it is, and the pointer back where they had it.
-            let back = NSEvent.mouseLocation
-            let home = CGPoint(x: back.x, y: (NSScreen.screens.first?.frame.height ?? 0) - back.y)
-            for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-                CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: middle, mouseButton: .left)?.post(tap: .cghidEventTap)
-                usleep(30_000)
-            }
-            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: home, mouseButton: .left)?.post(tap: .cghidEventTap)
-        }
+        let pressed = GuideHands.press(at: middle, pid: scene.pid)
         DebugHooks.log("Guide: pressed \(e.label) for them\(pressed ? "" : " (with a click)")")
         GuideOverlay.shared.hide(after: 0.4)
         // In a walkthrough, that was the step: on to the next once the screen has caught up.
