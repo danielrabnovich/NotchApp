@@ -343,8 +343,8 @@ while it waits for an answer, and the phone polls every 2 s while a run is live.
   (`IORegisterForSystemPower`); on wake the mark clears.
 - iPhone: an Asleep card on the Mac tab (night sky, Wake Mac; a sunrise while waking), a Wake Mac
   card in the controls (for a Mac that slept without saying so), Waking Your Mac (a checklist from
-  what the Mac reported, and the route home), and a Wake Mac App Intent ("Wake my Mac with
-  NotchApp", Shortcuts, Action button).
+  what the Mac reported, and the route home), and a Wake My Computer App Intent ("Wake my
+  computer with NotchApp", Shortcuts, Action button). Siri's metadata can't say "Mac" (ITMS-90626).
 - How (`MacWaker`): connects to the Mac's services by Bonjour and by address, again and again for
   45 s, plus a magic packet. A sleep proxy (Apple TV, HomePod) wakes the Mac on such a connection
   and never completes it, so a completed connection means the Mac itself answered. Away from home

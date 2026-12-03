@@ -7,18 +7,20 @@ struct NotchShortcuts: AppShortcutsProvider {
                     phrases: ["Add a task in \(.applicationName)", "Add to \(.applicationName)",
                               "New \(.applicationName) task"],
                     shortTitle: "Add Task", systemImageName: "plus.circle")
+        // Siri's metadata may not name Apple's products (ITMS-90626: "cannot contain 'mac'"),
+        // so the intent says "computer"; what it answers can say the Mac's own name.
         AppShortcut(intent: WakeMacIntent(),
-                    phrases: ["Wake my Mac with \(.applicationName)", "Wake my Mac in \(.applicationName)",
-                              "\(.applicationName) wake my Mac"],
-                    shortTitle: "Wake Mac", systemImageName: "sun.max.fill")
+                    phrases: ["Wake my computer with \(.applicationName)", "Wake my computer in \(.applicationName)",
+                              "\(.applicationName) wake my computer"],
+                    shortTitle: "Wake Computer", systemImageName: "sun.max.fill")
     }
 }
 
 /// Wakes the Mac from sleep without opening the app: from Siri, Shortcuts, the Action button, or a
 /// shortcut in Control Center. See `MacWaker` for how.
 struct WakeMacIntent: AppIntent {
-    static let title: LocalizedStringResource = "Wake Mac"
-    static let description = IntentDescription("Wakes your Mac from sleep through its home network, so you can reach it again.")
+    static let title: LocalizedStringResource = "Wake My Computer"
+    static let description = IntentDescription("Wakes your computer from sleep through its home network, so you can reach it again.")
     static let openAppWhenRun = false
 
     @MainActor

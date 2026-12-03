@@ -79,7 +79,7 @@ struct SettingsSheet: View {
                     } header: {
                         Text("Your Mac")
                     } footer: {
-                        Text("Wake it from sleep with Wake Mac on the Mac tab, or say “Wake my Mac with NotchApp”.")
+                        Text("Wake it from sleep with Wake Mac on the Mac tab, or say “Wake my computer with NotchApp”.")
                     }
                 }
                 Section {

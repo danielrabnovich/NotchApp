@@ -249,8 +249,8 @@ struct WakeHelp: View {
                 }
 
                 Section {
-                    Label("“Wake my Mac with NotchApp”", systemImage: "mic.fill")
-                    Label("Shortcuts, the Action button, or a Control Center control: the Wake Mac action", systemImage: "square.on.square")
+                    Label("“Wake my computer with NotchApp”", systemImage: "mic.fill")
+                    Label("Shortcuts, the Action button, or a Control Center control: the Wake My Computer action", systemImage: "square.on.square")
                 } header: {
                     Text("Without opening the app")
                 }
