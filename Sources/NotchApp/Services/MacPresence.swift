@@ -74,12 +74,32 @@ final class MacPresence {
         )
         .sink { [weak self] in self?.schedule() }
         schedule()
+        WakeInfo.shared.start()
     }
 
     func stop() {
         watching = nil
         publishWork?.cancel()
         publishWork = nil
+        WakeInfo.shared.stop()
+    }
+
+    /// What waking this Mac takes changed (its address, the proxies), or it woke.
+    func wakeChanged() { schedule() }
+
+    /// Sends this Mac as it is now, without the usual two-second wait, and waits until iCloud has it
+    /// or `within` has passed: for "asleep", in the moment before the Mac sleeps.
+    func publishNow(within limit: Duration) async {
+        guard watching != nil else { return }
+        publishWork?.cancel()
+        publishWork = nil
+        publish()
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await MacSync.shared.syncNow() }
+            group.addTask { try? await Task.sleep(for: limit) }
+            await group.next()
+            group.cancelAll()
+        }
     }
 
     /// At most every two seconds, with whatever is current then: a track skip or a burst of agent
@@ -152,7 +172,8 @@ final class MacPresence {
                        battery: battery.hasBattery ? Int((Double(battery.level) / 5).rounded()) * 5 : nil,
                        charging: battery.isCharging, pluggedIn: battery.isPluggedIn, playing: playing,
                        agentsOn: AppSettings.shared.agentsEnabled, usage: usageToday(), duo: DuoGlyph.current.forSync,
-                       usageHours: usageHours(), controls: controls(), agentIDs: agents.keys.sorted())
+                       usageHours: usageHours(), controls: controls(), agentIDs: agents.keys.sorted(),
+                       wake: WakeInfo.shared.current)
     }
 
     /// The switches as they are now, read straight from the system (the services' own copies are

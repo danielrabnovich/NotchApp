@@ -69,6 +69,19 @@ struct SettingsSheet: View {
                 } footer: {
                     Text("Permission prompts are answered on your Mac only: the phone shows them, it never approves them.")
                 }
+                if let mac = macs.mac {
+                    Section {
+                        NavigationLink {
+                            WakeHelp(mac: mac).toolbar(.hidden, for: .automatic)
+                        } label: {
+                            Label("Waking \(mac.name)", systemImage: "sun.max")
+                        }
+                    } header: {
+                        Text("Your Mac")
+                    } footer: {
+                        Text("Wake it from sleep with Wake Mac on the Mac tab, or say “Wake my Mac with NotchApp”.")
+                    }
+                }
                 Section {
                     LabeledContent("Version", value: "\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                 }

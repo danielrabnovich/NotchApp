@@ -332,6 +332,27 @@ while it waits for an answer, and the phone polls every 2 s while a run is live.
   itself (`PhoneRequests.handToPhone`); the phone shows it as a Guide thread.
 - Debug hooks: `remoteanswer here 0.5 0.4`, `tophone <goal>`.
 
+**Built 2026-12-03: Wake Mac**
+- The Mac publishes how to wake it (`SyncMac.wake`, `WakeInfo`): its home address and prefix (from
+  the first active `en*` port with a private IPv4, not the default route a VPN takes), the hardware
+  address in use (only when macOS shows it: a Wi‑Fi address reads 02:00:00:00:00:00 without
+  Location Services, and then no magic packet is sent), the ports a sleep proxy keeps (NotchApp's
+  nudge listener, SSH, Screen Sharing), Wake for network access on power and battery (`pmset -g
+  custom`), and the Bonjour Sleep Proxies seen (`_sleep-proxy._udp`).
+- Going to sleep, it marks itself asleep and holds sleep up to 8 s so that reaches iCloud
+  (`IORegisterForSystemPower`); on wake the mark clears.
+- iPhone: an Asleep card on the Mac tab (night sky, Wake Mac; a sunrise while waking), a Wake Mac
+  card in the controls (for a Mac that slept without saying so), Waking Your Mac (a checklist from
+  what the Mac reported, and the route home), and a Wake Mac App Intent ("Wake my Mac with
+  NotchApp", Shortcuts, Action button).
+- How (`MacWaker`): connects to the Mac's services by Bonjour and by address, again and again for
+  45 s, plus a magic packet. A sleep proxy (Apple TV, HomePod) wakes the Mac on such a connection
+  and never completes it, so a completed connection means the Mac itself answered. Away from home
+  this works only with a route to the home network: Tailscale on the Apple TV as a subnet router.
+  A MacBook wakes from the network only on power.
+- Tested: the card, waking a Mac that answers (the simulator knocks on this Mac's SSH), the help
+  sheet. Waking a Mac that's really asleep needs a real phone.
+
 ## Roadmap
 
 Each phase ends in something usable on TestFlight.

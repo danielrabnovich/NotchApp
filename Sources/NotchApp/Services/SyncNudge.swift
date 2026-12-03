@@ -13,6 +13,10 @@ final class SyncNudge {
     private var listener: NWListener?
     private var last = Date.distantPast
 
+    /// The port it listens on, once it does. The phone connects to it to wake this Mac (through the
+    /// network's sleep proxy) and to know NotchApp is the one answering.
+    var port: Int? { listener?.port.map { Int($0.rawValue) } }
+
     func start() {
         guard listener == nil else { return }
         do {
@@ -29,6 +33,7 @@ final class SyncNudge {
             }
             listener.stateUpdateHandler = { state in
                 if case .failed(let error) = state { DebugHooks.log("Sync nudge listener failed: \(error)") }
+                if case .ready = state { Task { @MainActor in WakeInfo.shared.refresh() } }
             }
             listener.start(queue: .main)
             self.listener = listener

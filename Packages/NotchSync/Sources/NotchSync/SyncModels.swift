@@ -209,7 +209,49 @@ public struct SyncMac: Syncable, Identifiable {
     /// The agents this Mac is showing now: the phone drops any others of this Mac it still has
     /// (a deletion it missed). Nil from Macs before 2.0.1.
     public var agentIDs: [String]?
+    /// How the phone can wake this Mac from sleep, and whether it's asleep now. Nil from Macs
+    /// before 2.1.
+    public var wake: Wake?
     public var modified: Date
+
+    /// What waking this Mac from the phone takes. A sleeping Mac can't answer anything itself; on a
+    /// network with a Bonjour Sleep Proxy (an Apple TV or HomePod) the proxy answers for it and
+    /// wakes it when something connects to one of its services. A magic packet is sent too.
+    public struct Wake: Codable, Sendable, Equatable {
+        /// Its address on its home network ("10.0.0.23").
+        public var address: String
+        /// The network's prefix length (24 for a 255.255.255.0 mask): whether the phone is on it.
+        public var prefix: Int
+        /// The hardware address it uses on that network, often a private Wi‑Fi address rather than
+        /// the card's own: what a magic packet has to name. Empty when macOS doesn't show it (a
+        /// Wi‑Fi address without Location Services); the phone then skips the magic packet.
+        public var hardware: String
+        /// "Wi‑Fi" or "Ethernet".
+        public var interface: String
+        /// Ports of its services that the sleep proxy keeps for it (NotchApp's own, SSH, Screen
+        /// Sharing): a connection to any of them wakes it.
+        public var ports: [Int]
+        /// Wake for network access is on: on power, and on battery (MacBooks don't offer it on battery).
+        public var onPower: Bool
+        public var onBattery: Bool
+        /// The sleep proxies on its network, by name ("Living Room").
+        public var proxies: [String]
+        /// Set as it goes to sleep, cleared when it wakes.
+        public var asleepSince: Date?
+
+        public init(address: String, prefix: Int, hardware: String, interface: String, ports: [Int],
+                    onPower: Bool, onBattery: Bool, proxies: [String], asleepSince: Date? = nil) {
+            self.address = address
+            self.prefix = prefix
+            self.hardware = hardware
+            self.interface = interface
+            self.ports = ports
+            self.onPower = onPower
+            self.onBattery = onBattery
+            self.proxies = proxies
+            self.asleepSince = asleepSince
+        }
+    }
 
     public struct Usage: Codable, Sendable, Equatable, Identifiable {
         public var tool: String
@@ -267,7 +309,7 @@ public struct SyncMac: Syncable, Identifiable {
 
     public init(id: String, name: String, battery: Int?, charging: Bool, pluggedIn: Bool, playing: Playing?,
                 agentsOn: Bool, usage: [Usage]? = nil, duo: DuoState? = nil, usageHours: [Double]? = nil,
-                controls: Controls? = nil, agentIDs: [String]? = nil, modified: Date = Date()) {
+                controls: Controls? = nil, agentIDs: [String]? = nil, wake: Wake? = nil, modified: Date = Date()) {
         self.id = id
         self.name = name
         self.battery = battery
@@ -280,6 +322,7 @@ public struct SyncMac: Syncable, Identifiable {
         self.usageHours = usageHours
         self.controls = controls
         self.agentIDs = agentIDs
+        self.wake = wake
         self.modified = modified
     }
 

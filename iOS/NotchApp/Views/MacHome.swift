@@ -8,6 +8,7 @@ struct MacHome: View {
     @Environment(MacStore.self) private var store
     @Environment(SyncCenter.self) private var sync
     @State private var showSettings = false
+    @State private var waker = MacWaker.shared
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -16,6 +17,10 @@ struct MacHome: View {
                 let agents = store.snapshot.agents.filter { $0.macID == mac.id }.sorted(by: MacSnapshot.order)
                 VStack(alignment: .leading, spacing: NP.sectionGap) {
                     MacHeader(mac: mac) { showSettings = true }
+                    if mac.wake?.asleepSince != nil || waker.phase != .idle {
+                        AsleepCard(mac: mac)
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                     if let playing = mac.playing {
                         TitledSection(header: Header("Playing")) { NowPlaying(playing: playing) }
                     }
@@ -54,6 +59,14 @@ struct MacHome: View {
         .refreshable { await sync.syncNow() }
         .sheet(isPresented: $showSettings) { SettingsSheet().presentationDetents([.medium, .large]) }
         .animation(.snappy, value: store.snapshot)
+        .animation(.snappy, value: waker.phase)
+        // Once it's up and has reported in, the card goes; a failure stays until it's tried again.
+        .onChange(of: store.mac?.wake?.asleepSince) { _, asleep in
+            if asleep == nil, case .awake = waker.phase {
+                Task { try? await Task.sleep(for: .seconds(2.5)); waker.reset() }
+            }
+            if asleep != nil, case .awake = waker.phase { waker.reset() }
+        }
     }
 }
 
@@ -132,6 +145,10 @@ private struct MacHeader: View {
     private var line: String {
         let power = mac.battery == nil ? "On power" : mac.charging ? "Charging" : mac.pluggedIn ? "Plugged in" : "On battery"
         let percent = mac.battery.map { "\($0)% · " } ?? ""
+        // Its battery is in the ring beside this; the line has room for one thing, and this is it.
+        if let asleep = mac.wake?.asleepSince {
+            return "Asleep since \(asleep.formatted(date: .omitted, time: .shortened))"
+        }
         let age = Date().timeIntervalSince(mac.modified)
         let seen = age < 120 ? "Now" : mac.modified.formatted(.relative(presentation: .named))
         return "\(percent)\(power) · \(seen)"
@@ -373,6 +390,7 @@ private struct AgentMenu: View {
 /// showing what the Mac reports. What can't be taken back (sleep, the Trash, agents) is a hold.
 private struct MacControls: View {
     @Environment(AskStore.self) private var asks
+    @State private var waker = MacWaker.shared
     let mac: SyncMac
     let agentsWorking: Bool
     @State private var sent: [SyncRequest.Command: UUID] = [:]
@@ -423,6 +441,9 @@ private struct MacControls: View {
                                  status: status(.setClipboard) ?? "What you copied") { sendClipboard() }
                     SmallControl(title: "Ring Mac", symbol: "speaker.wave.3.fill", color: .pink,
                                  status: status(.ring) ?? "Plays a sound") { send(.ring, "Ring") }
+                    SmallControl(title: "Wake Mac", symbol: "sun.max.fill", color: NP.awake,
+                                 on: wakingSince != nil,
+                                 status: wakeStatus) { Task { await waker.wake(mac) } }
                     HoldControl(title: "Empty Trash", symbol: "trash.fill", color: Color(white: 0.5),
                                 status: status(.emptyTrash) ?? "Hold to empty") { send(.emptyTrash, "Empty Trash") }
                     if agentsWorking {
@@ -455,6 +476,18 @@ private struct MacControls: View {
             focusUntil = controls.timerEnds?.timeIntervalSince1970 ?? 0
         }
     }
+
+    /// What Wake Mac says: it works when the Mac is asleep, and confirms it's up when it isn't.
+    private var wakeStatus: String {
+        switch waker.phase {
+        case .waking: "Waking…"
+        case .awake: "It's awake"
+        case .failed: "Didn't wake"
+        case .idle: "From sleep"
+        }
+    }
+
+    private var wakingSince: Date? { if case .waking(let since) = waker.phase { since } else { nil } }
 
     private func toggle(_ command: SyncRequest.Command, title: String, symbol: String, color: Color, isOn: Bool?,
                         onText: String, offText: String) -> some View {

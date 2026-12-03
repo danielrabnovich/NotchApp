@@ -33,6 +33,13 @@ enum Demo {
                            usageHours: [0, 0, 0, 0, 0, 0, 0, 0, 0.4, 1.8, 2.6, 3.1, 1.2, 0.6, 2.2, 3.4, 2.9, 1.6, 2.1, 0.9],
                            controls: .init(darkMode: false, micMuted: false, nightShift: true, desktopIconsHidden: false,
                                            awake: true, awakeUntil: now.addingTimeInterval(52 * 60), timerEnds: nil),
+                           // `-NPOpen asleep`: asleep for 23 minutes. The address is a real one on purpose
+                           // (`-NPDemoWakeAddress`, else 10.0.0.23): a simulator shares the Mac's network, so
+                           // Wake Mac really knocks, and SSH on the Mac answering stands in for waking.
+                           wake: .init(address: UserDefaults.standard.string(forKey: "NPDemoWakeAddress") ?? "10.0.0.23",
+                                       prefix: 24, hardware: "9a:f2:93:4a:a1:40", interface: "Wi‑Fi", ports: [52144, 22],
+                                       onPower: true, onBattery: false, proxies: ["Living Room", "Bedroom"],
+                                       asleepSince: open == "asleep" ? now.addingTimeInterval(-23 * 60) : nil),
                            modified: now.addingTimeInterval(-40))],
             agents: [
                 SyncAgent(id: "a1", tool: "claude", toolName: "Claude Code", title: "Refactor the settings panes",
