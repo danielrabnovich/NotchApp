@@ -1,3 +1,4 @@
+import NotchDesign
 import SwiftUI
 
 /// Answer text with citation markers like [2] drawn as small accent badges.

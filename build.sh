@@ -10,6 +10,12 @@
 #   RELEASES_REPO        the GitHub repo (owner/name) the updater reads releases from
 #   TRUSTED_TEAMS        other signing team IDs this build accepts updates from (space separated):
 #                        how users move to a new team. See RELEASING.md.
+#   ICLOUD_PROFILE       a Mac provisioning profile for this bundle ID with iCloud (CloudKit): it's
+#                        embedded and the app is signed with the iCloud entitlements, which turns on
+#                        sync with the iPhone app. Without it, sync stays off (the build is otherwise
+#                        the same). Restricted entitlements without a profile stop the app at launch.
+#   ICLOUD_ENV           Development (default) or Production (default for PUBLIC=1). TestFlight
+#                        iPhone builds use Production: a Mac build that syncs with one needs it too.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -173,7 +179,29 @@ if [ -n "$IDENTITY" ]; then SIGN=(--sign "$IDENTITY" --timestamp); else SIGN=(--
 codesign --force --options runtime "${SIGN[@]}" "$APP/Contents/Resources/MediaAdapter.dylib"
 codesign --force --options runtime "${SIGN[@]}" --identifier "$BUNDLE_ID.notch" "$APP/Contents/MacOS/notch"
 find "$APP/Contents/Resources" -name "*.dylib" ! -name MediaAdapter.dylib -exec codesign --force --options runtime "${SIGN[@]}" {} \;
-codesign --force --options runtime "${SIGN[@]}" --entitlements Resources/NotchApp.entitlements "$APP"
+ENTITLEMENTS=Resources/NotchApp.entitlements
+if [ -n "${ICLOUD_PROFILE:-}" ]; then
+  # The profile names the team and the app ID; the entitlements must match it exactly.
+  security cms -D -i "$ICLOUD_PROFILE" > build/profile.plist
+  TEAM=$(/usr/libexec/PlistBuddy -c "Print :TeamIdentifier:0" build/profile.plist)
+  ENV="${ICLOUD_ENV:-Development}"; [ "$PUBLIC" = "1" ] && ENV="${ICLOUD_ENV:-Production}"
+  cp "$ICLOUD_PROFILE" "$APP/Contents/embedded.provisionprofile"
+  ENTITLEMENTS=build/NotchApp-icloud.entitlements
+  cp Resources/NotchApp.entitlements "$ENTITLEMENTS"
+  pb() { /usr/libexec/PlistBuddy -c "$1" "$ENTITLEMENTS" >/dev/null; }
+  pb "Add :com.apple.application-identifier string $TEAM.$BUNDLE_ID"
+  pb "Add :com.apple.developer.team-identifier string $TEAM"
+  pb "Add :com.apple.developer.icloud-services array"
+  pb "Add :com.apple.developer.icloud-services:0 string CloudKit"
+  pb "Add :com.apple.developer.icloud-container-identifiers array"
+  pb "Add :com.apple.developer.icloud-container-identifiers:0 string ${ICLOUD_CONTAINER:-iCloud.com.notchapp.NotchApp}"
+  pb "Add :com.apple.developer.icloud-container-environment string $ENV"
+  # Push follows the profile's kind, not the CloudKit environment: a development profile only
+  # allows development push.
+  pb "Add :com.apple.developer.aps-environment string $( [ "$PUBLIC" = "1" ] && echo production || echo development )"
+  echo "  iCloud: $ENV, team $TEAM"
+fi
+codesign --force --options runtime "${SIGN[@]}" --entitlements "$ENTITLEMENTS" "$APP"
 if ! codesign --verify --strict --deep "$APP" 2>build/codesign-verify.log; then
   cat build/codesign-verify.log; echo "✗ The signature doesn't verify"; exit 1
 fi

@@ -1,0 +1,1020 @@
+import AppKit
+import ImageIO
+import NotchSync
+import UniformTypeIdentifiers
+
+/// Guide working on this Mac for NotchApp on iPhone: you ask there for something to be done here
+/// ("download an App Store Connect API key"), and Guide does it on the screen one step at a time.
+/// Each step goes to the phone as a picture of the screen with its target outlined and a sentence,
+/// and runs only once you OK it there. What only you should do (signing in, passwords and codes,
+/// payment, permission prompts) comes back to you as a hand-off.
+///
+/// Off unless Settings › Tasks & Notes › Let iPhone use Guide on this Mac is on. Pictures go
+/// through your own iCloud, end-to-end encrypted, like everything else NotchApp syncs. Pressing
+/// Escape on the Mac stops a run.
+@MainActor
+final class GuideRemote {
+    static let shared = GuideRemote()
+
+    static let maxSteps = 40
+    /// How long a step waits for an answer before the run gives up.
+    static let answerTimeout: TimeInterval = 15 * 60
+
+    private final class Run {
+        let request: SyncRequest
+        var number = 0
+        var log: [String] = []
+        /// What they said along the way (answers, corrections), for the model.
+        var notes: [String] = []
+        /// "Do the Safe Steps": safe steps run without asking.
+        var safeOnes = false
+        var answer: GuideAnswer?
+        var task: Task<Void, Never>?
+        /// Tries that went nowhere in a row (a control that isn't there, an unknown key).
+        var misses = 0
+        /// What the last FIND listed, for the model.
+        var found: [String] = []
+        /// The step the phone shows now.
+        var shown: GuideStep?
+        init(request: SyncRequest) { self.request = request }
+    }
+
+    private var runs: [UUID: Run] = [:]
+    /// What earlier runs in a conversation set out to do and how they ended: a follow-up ("now
+    /// move it to the Desktop") goes on from there.
+    private var earlier: [UUID: [String]] = [:]
+
+    private func remember(_ run: Run, ended: String) {
+        let steps = run.log.suffix(6).joined(separator: "; ")
+        earlier[run.request.conversation, default: []].append("They asked: “\(run.request.text)”. \(ended)\(steps.isEmpty ? "" : " Steps: \(steps).")")
+        if earlier.count > 20, let oldest = earlier.keys.first { earlier[oldest] = nil }
+    }
+    private var escapeMonitor: Any?
+    /// When Guide last pressed a key itself, so its own Escape doesn't stop the run.
+    private var typedAt = Date.distantPast
+
+    var isRunning: Bool { !runs.isEmpty }
+
+    // MARK: From the phone
+
+    /// `done`: steps already taken (a walkthrough on the Mac carried on from the phone).
+    func start(_ request: SyncRequest, done: [String] = []) {
+        guard AppSettings.shared.iPhoneGuide else {
+            finish(request, kind: .failed, say: "Guide from iPhone is off on this Mac. Turn on Let iPhone use Guide on this Mac in NotchApp's Settings › Tasks & Notes.")
+            return
+        }
+        guard AXIsProcessTrusted() else {
+            finish(request, kind: .failed, say: "NotchApp needs Accessibility on this Mac to work its controls (System Settings › Privacy & Security › Accessibility).")
+            return
+        }
+        guard runs.isEmpty else {
+            finish(request, kind: .failed, say: "Guide is already working on something on this Mac. Stop that first.")
+            return
+        }
+        let run = Run(request: request)
+        run.log = done
+        runs[request.id] = run
+        watchEscape()
+        DebugHooks.log("Guide remote: start “\(request.text.prefix(120))”")
+        run.task = Task { [weak self] in await self?.go(run) }
+    }
+
+    func answer(_ request: SyncRequest) {
+        guard let answer = GuideAnswer.from(request.text), let run = runs[answer.run] else { return }
+        DebugHooks.log("Guide remote: answer \(answer.decision.rawValue) for step \(answer.step)")
+        if answer.decision == .stop {
+            // At once, even mid-step (waiting on the model, typing): cancelling stops the CLI too.
+            run.task?.cancel()
+            stopped(run)
+            return
+        }
+        run.answer = answer
+    }
+
+    // MARK: The run
+
+    private func go(_ run: Run) async {
+        defer { end(run) }
+        let goal = run.request.text
+        var correction: String?
+        while run.number < Self.maxSteps, !Task.isCancelled {
+            // Stop can come while it works, or between safe steps it takes on its own.
+            if run.answer?.decision == .stop { return stopped(run) }
+            // Locked, the screen can't be seen or used (nothing types into the lock screen), but files
+            // can still be handled: the model works with those, and a screen step becomes theirs.
+            let locked = Self.screenLocked
+            // Look, and ask the model for the next action.
+            let scene: GuideScene
+            let action: GuideAction
+            do {
+                scene = locked ? .locked : try await GuideScene.capture(picture: CGPreflightScreenCaptureAccess())
+                guard !Task.isCancelled else { return }
+                showAfter(run, scene: scene, locked: locked)
+                action = try await decide(goal: goal, run: run, scene: scene, correction: correction, locked: locked)
+                correction = nil
+                if locked, action.needsScreen {
+                    await handOff(run, scene: nil, say: "Your Mac is locked, and the next step needs its screen. Unlock it, then tap I've Done It.")
+                    if Self.screenLocked, !Task.isCancelled { try? await Task.sleep(for: .seconds(2)) }
+                    continue
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                finish(run, kind: .failed, say: error.localizedDescription)
+                return
+            }
+            guard !Task.isCancelled else { return }
+            run.number += 1
+            let n = run.number
+
+            // Where it'll act, checked against what's on screen.
+            var plan = Plan(action: action, scene: scene)
+            if let problem = plan.problem {
+                run.misses += 1
+                run.number -= 1
+                if run.misses >= 3 {
+                    await handOff(run, scene: scene, say: "I'm stuck here. Could you do the next bit yourself, then tap I've Done It?")
+                    continue
+                }
+                correction = problem
+                continue
+            }
+            if plan.secure {
+                // A password field: always theirs.
+                plan = Plan(handoff: "Type your password into “\(plan.label ?? "the field")” yourself, then tap I've Done It.", scene: scene)
+            }
+
+            switch plan.action.kind {
+            case .done(let summary):
+                finish(run, kind: .done, say: summary.isEmpty ? plan.action.say : summary, scene: scene)
+                return
+            case .ask(let question):
+                let reply = await propose(run, step: GuideStep(number: n, kind: .ask, say: question, awaiting: true,
+                                                                image: picture(scene, plan), app: scene.appName, log: run.log))
+                guard let reply else { return timeout(run) }
+                switch reply.decision {
+                case .stop: return stopped(run)
+                default:
+                    if let text = reply.text, !text.isEmpty { run.notes.append("You asked “\(question)” and they said: \(text)") }
+                    run.log.append("Asked: \(question)")
+                }
+                continue
+            case .handoff(let what):
+                run.number -= 1 // handOff counts it.
+                await handOff(run, scene: scene, say: what, plan: plan)
+                continue
+            default: break
+            }
+
+            // An action: shown on the Mac with the pointer and sent to the phone; done once OK'd.
+            if plan.target.point != .zero { GuideOverlay.shared.point(at: plan.target) }
+            let fileStep = plan.stepKind == .files
+            let step = GuideStep(number: n, kind: plan.stepKind, say: plan.action.say, target: plan.fileTarget ?? plan.label,
+                                 typing: plan.typing, files: plan.fileNames, risky: plan.risky, awaiting: true,
+                                 image: fileStep ? nil : picture(scene, plan), app: scene.appName, log: run.log)
+            if plan.quiet || (run.safeOnes && plan.safe) {
+                var auto = step
+                auto.awaiting = false
+                auto.automatic = true
+                progress(run, auto)
+            } else {
+                guard let reply = await propose(run, step: step) else { return timeout(run) }
+                switch reply.decision {
+                case .approve: break
+                case .approveSafe: run.safeOnes = true
+                case .skip:
+                    run.log.append("Skipped: \(plan.action.say)")
+                    correction = "They didn't want that step (\(plan.action.say)). Find another way."
+                    GuideOverlay.shared.hide()
+                    continue
+                case .reply:
+                    run.notes.append("Instead of “\(plan.action.say)”, they said: \(reply.text ?? "")")
+                    GuideOverlay.shared.hide()
+                    continue
+                case .didIt:
+                    run.log.append("They did it themselves: \(plan.action.say)")
+                    GuideOverlay.shared.hide()
+                    continue
+                case .here:
+                    // They pointed at the spot on the picture: the same action, there.
+                    guard let p = reply.point, p.count == 2,
+                          let moved = plan.moved(to: p[0] * scene.imageSize.width, p[1] * scene.imageSize.height) else {
+                        run.log.append("Skipped: \(plan.action.say)")
+                        correction = "They pointed somewhere else, but the spot couldn't be used. Look again."
+                        GuideOverlay.shared.hide()
+                        continue
+                    }
+                    plan = moved
+                    run.notes.append("For “\(plan.action.say)” they pointed at the right spot themselves.")
+                case .stop: return stopped(run)
+                }
+            }
+            guard !Task.isCancelled else { return }
+            var working = step
+            working.awaiting = false
+            working.automatic = plan.quiet || (run.safeOnes && plan.safe)
+            progress(run, working)
+            await perform(plan, run: run)
+            run.misses = 0
+        }
+        if run.number >= Self.maxSteps {
+            finish(run, kind: .failed, say: "That took more than \(Self.maxSteps) steps, so I stopped. Ask again to carry on from here.")
+        }
+    }
+
+    /// Their turn: says what to do, and waits for I've Done It (or Stop).
+    private func handOff(_ run: Run, scene: GuideScene?, say: String, plan: Plan? = nil) async {
+        run.number += 1
+        GuideOverlay.shared.hide()
+        let image = scene.flatMap { scene in plan.map { picture(scene, $0) } ?? Self.annotate(scene, outline: nil) }
+        let step = GuideStep(number: run.number, kind: .handoff, say: say, target: plan?.label, awaiting: true,
+                             image: image, app: scene?.appName, log: run.log)
+        guard let reply = await propose(run, step: step) else { timeout(run); run.task?.cancel(); return }
+        switch reply.decision {
+        case .stop:
+            stopped(run)
+            run.task?.cancel()
+        default:
+            run.log.append("They did: \(say)")
+            if let text = reply.text, !text.isEmpty { run.notes.append("After “\(say)”, they said: \(text)") }
+            run.misses = 0
+        }
+    }
+
+    /// Sends the step and waits for its answer, checking iCloud every few seconds (the Mac gets
+    /// no pushes when it's signed for development). Nil after the timeout.
+    private func propose(_ run: Run, step: GuideStep) async -> GuideAnswer? {
+        if run.answer?.decision != .stop { run.answer = nil }
+        progress(run, step)
+        let until = Date().addingTimeInterval(Self.answerTimeout)
+        var checked = Date()
+        while Date() < until, !Task.isCancelled {
+            if let answer = run.answer, answer.step == step.number || answer.decision == .stop {
+                run.answer = nil
+                return answer
+            }
+            if Date().timeIntervalSince(checked) > 3 {
+                checked = Date()
+                await MacSync.shared.syncNow()
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+        }
+        return nil
+    }
+
+    private func perform(_ plan: Plan, run: Run) async {
+        let pid = plan.scene.pid
+        var settle: Duration = .milliseconds(1500)
+        switch plan.action.kind {
+        case .click:
+            guard let point = await plan.resolvedPoint() else { return run.log.append("Couldn't find “\(plan.label ?? "it")”") }
+            let ax = GuideHands.press(at: point, pid: pid)
+            run.log.append("Clicked “\(plan.label ?? "it")”\(ax ? "" : " (with a click)")")
+        case .clickHolding(_, let keys):
+            GuideHands.click(at: plan.target.point, holding: GuideHands.modifiers(keys) ?? [])
+            run.log.append("\(keys.capitalized)-clicked “\(plan.label ?? "it")”")
+        case .doubleClick:
+            GuideHands.doubleClick(at: plan.target.point)
+            run.log.append("Double-clicked \(plan.label.map { "“\($0)”" } ?? "there")")
+            settle = .milliseconds(2000)
+        case .rightClick:
+            GuideHands.rightClick(at: plan.target.point)
+            run.log.append("Right-clicked \(plan.label.map { "“\($0)”" } ?? "there") for its menu")
+            settle = .milliseconds(700)
+        case .drag:
+            guard let to = plan.dropPoint else { return }
+            GuideHands.drag(from: plan.target.point, to: to)
+            run.log.append("Dragged \(plan.label.map { "“\($0)”" } ?? "it") to \(plan.dropLabel.map { "“\($0)”" } ?? "there")")
+        case let .find(folder, pattern, age):
+            do {
+                run.found = try GuideFiles.find(in: folder, pattern: pattern, age: age)
+                run.log.append("Listed \(run.found.count) in \(folder)\(pattern.map { " matching \($0)" } ?? "")\(age.map { ", \($0)" } ?? "")")
+            } catch {
+                run.found = []
+                run.log.append("Couldn't list \(folder): \(error.localizedDescription)")
+            }
+            settle = .milliseconds(100)
+        case .makeFolder(let path):
+            run.log.append((try? GuideFiles.makeFolder(path)) ?? "Couldn't make \(path)")
+            settle = .milliseconds(400)
+        case let .move(files, folder, copy):
+            do { run.log.append(try GuideFiles.move(files, into: folder, copy: copy)) } catch { run.log.append("Couldn't \(copy ? "copy" : "move"): \(error.localizedDescription)") }
+            settle = .milliseconds(400)
+        case let .rename(path, name):
+            do { run.log.append(try GuideFiles.rename(path, to: name)) } catch { run.log.append("Couldn't rename: \(error.localizedDescription)") }
+            settle = .milliseconds(400)
+        case .trash(let files):
+            do { run.log.append(try GuideFiles.trash(files)) } catch { run.log.append("Couldn't move to the Trash: \(error.localizedDescription)") }
+            settle = .milliseconds(400)
+        case .clickSpot(_, _, let label):
+            GuideHands.click(at: plan.target.point)
+            run.log.append("Clicked \(label.isEmpty ? "a spot" : "“\(label)”")")
+        case .type(_, let text):
+            guard let point = await plan.resolvedPoint() else { return run.log.append("Couldn't find “\(plan.label ?? "the field")”") }
+            typedAt = Date()
+            if GuideHands.type(text, at: point, pid: pid) {
+                run.log.append("Typed “\(text.prefix(60))” into “\(plan.label ?? "the field")”")
+            } else {
+                run.log.append("Couldn't get the cursor into “\(plan.label ?? "the field")”, so typed nothing")
+            }
+        case .typeSpot(_, _, let text):
+            typedAt = Date()
+            if GuideHands.type(text, at: plan.target.point, pid: pid) {
+                run.log.append("Typed “\(text.prefix(60))” into the field there")
+            } else {
+                run.log.append("Couldn't get the cursor into the field there, so typed nothing")
+            }
+        case .typeHere(let text):
+            typedAt = Date()
+            if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
+            try? await Task.sleep(for: .milliseconds(120))
+            if let pid, !GuideHands.focusTextInput(pid: pid) {
+                run.log.append("No field had the cursor, so typed nothing")
+            } else {
+                GuideHands.type(text)
+                run.log.append("Typed “\(text.prefix(60))” where the cursor was")
+            }
+        case .key(let combo):
+            typedAt = Date()
+            // To the app Guide is working in, not whatever came to the front meanwhile.
+            if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
+            try? await Task.sleep(for: .milliseconds(120))
+            if GuideHands.key(combo) { run.log.append("Pressed \(combo)") } else { run.log.append("Didn't know the key “\(combo)”") }
+        case .scroll(_, let down):
+            guard let point = await plan.resolvedPoint() else { return }
+            GuideHands.scroll(at: point, down: down)
+            run.log.append("Scrolled \(down ? "down" : "up")")
+            settle = .milliseconds(700)
+        case .open(let target):
+            run.log.append(GuideHands.open(target) ? "Opened \(target)" : "Couldn't open \(target)")
+            settle = .milliseconds(3000)
+        case .wait:
+            run.log.append("Waited")
+            settle = .milliseconds(2500)
+        case .ask, .handoff, .done: break
+        }
+        if let last = run.log.last { DebugHooks.log("Guide remote: did: \(last)") }
+        GuideOverlay.shared.hide(after: 0.3)
+        try? await Task.sleep(for: settle)
+    }
+
+    // MARK: The model
+
+    private func decide(goal: String, run: Run, scene: GuideScene, correction: String?, locked: Bool = false) async throws -> GuideAction {
+        let cloud = AppSettings.shared.hasOwnModel(.guide) || AppSettings.shared.cloudScreenQuestions
+        let canSee = await AITool.$current.withValue(.guide) { await OllamaClient.supportsVision(allowCloud: cloud) }
+        let vision = canSee && scene.jpeg != nil
+        var user = locked
+            ? "The Mac's screen is locked: nothing on it can be seen or used. Use only the file actions, ASK, HANDOFF or DONE; if the goal needs the screen, hand off.\n\nTheir goal: \"\(goal)\"\n"
+            : "The Mac is unlocked: you can see and use its screen.\n" + scene.describe(vision: vision) + "\n\nTheir goal: \"\(goal)\"\n"
+        if !run.log.isEmpty {
+            user += "\nSteps so far:\n" + run.log.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n") + "\n"
+        }
+        if let past = earlier[run.request.conversation], !past.isEmpty {
+            user += "\nEarlier in this conversation (this is a follow-up; \"it\" may mean what was done there):\n"
+                + past.suffix(4).map { "- \($0)" }.joined(separator: "\n") + "\n"
+        }
+        if !run.notes.isEmpty { user += "\nWhat they've told you:\n" + run.notes.map { "- \($0)" }.joined(separator: "\n") + "\n" }
+        if !run.found.isEmpty {
+            user += "\nYour last FIND listed (newest first):\n" + run.found.prefix(60).joined(separator: "\n") + "\n"
+        }
+        if let correction { user += "\nYour last answer couldn't be used: \(correction)\n" }
+        user += "\nThis is the screen now. Give the one next action."
+        let reply = try await AITool.$current.withValue(.guide) {
+            try await OllamaClient.chatStream(system: Self.instructions(vision: vision), user: user,
+                                              images: vision ? [scene.jpeg!] : [], temperature: 0.2, allowCloud: cloud) { _ in }
+        }
+        DebugHooks.log("Guide remote → \(reply.prefix(300))")
+        guard let action = GuideAction.parse(reply) else {
+            run.misses += 1
+            if run.misses >= 3 { return GuideAction(say: "", kind: .handoff("I couldn't work out the next step here. Could you do it, then tap I've Done It?")) }
+            return try await decide(goal: goal, run: run, scene: scene,
+                                    correction: "It had no action tag. End with exactly one tag, like [CLICK:#12].", locked: locked)
+        }
+        return action
+    }
+
+    static func instructions(vision: Bool) -> String {
+        """
+        You are Guide, working the user's Mac for them while they watch from their iPhone. Each turn you get their \
+        goal, the steps taken so far, and the screen now: \(vision ? "a picture of it, " : "")a numbered list of the \
+        controls on it with their centres, and the front window's text. Choose exactly one next action. They see a \
+        picture of the screen with your target outlined, and approve every action on their phone before it runs.
+
+        Reply with one short sentence for them saying what you'll do (and why, if it isn't obvious), then exactly one \
+        tag on its own line:
+        [CLICK:#12] press control 12 in the list
+        \(vision ? "[CLICK:x,y:label] click a spot in the picture, in its pixels, only when the control isn't in the list\n" : "")\
+        [CLICK:#12:command] click while holding keys (command, shift), to pick several things
+        [DOUBLECLICK:#12] open a file, folder or item\(vision ? " (or [DOUBLECLICK:x,y])" : "")
+        [RIGHTCLICK:#12] open something's menu\(vision ? " (or [RIGHTCLICK:x,y])" : ""); the menu's items are listed next time
+        [DRAG:#3:#9] drag control 3 onto control 9\(vision ? " (either end can be a spot: [DRAG:#3:420,610])" : "")
+        [TYPE:#12:text] click into field 12 and type text, replacing what's there
+        \(vision ? "[TYPE:x,y:text] click a field at a spot in the picture and type there, when the field isn't in the list\n" : "")\
+        [TYPE:text] type where the cursor already is (after clicking a field). Write \\n for a new line
+        [KEY:command+l] press a key or shortcut: return, tab, escape, down, command+shift+n
+        [SCROLL:#12:down] scroll the area that control 12 is in, up or down
+        [OPEN:https://example.com/page] open a web address in their browser, [OPEN:App Name] an app, or \
+        [OPEN:~/Desktop/Receipts] a folder in Finder (or a file in its app)
+        [WAIT] wait for something to finish loading
+        Files: anything that finds, makes, moves, copies, renames or trashes files or folders is done with these, \
+        never by opening Finder or clicking through windows (they're exact, and one step instead of many). Only open \
+        Finder when they ask to see something there:
+        [FIND:~/Downloads:*.pdf:7d] list a folder: a name pattern and an age (7d, 24h, today, this week) are optional; \
+        the list, with each file's dates, comes back to you next turn
+        [MKDIR:~/Desktop/Receipts] make a folder
+        [MOVE:~/Desktop/Receipts:~/Downloads/a.pdf|~/Downloads/b.pdf] move files into a folder ([COPY:…] the same, copying)
+        [RENAME:~/Desktop/a.pdf:new name.pdf] rename a file or folder
+        [TRASH:~/Downloads/a.pdf|~/Downloads/b.pdf] move files to the Trash (nothing is ever deleted outright)
+        Paths start with ~/ and stay in their home folder (not ~/Library). FIND before moving files you haven't listed, \
+        and judge "this week" by the dates FIND gives, not by the order Finder shows.
+        [ASK:question] ask them something only they know (which account, which option they want)
+        [HANDOFF:what they need to do] when it needs them
+        [DONE:what was done, and where the result is] when the goal is reached
+
+        Rules:
+        - Hand off signing in, passwords, verification codes, CAPTCHAs, payment details, system permission prompts, \
+        and anything you're unsure is safe. Never type a password, code or card number.
+        - Use the numbered controls whenever you can. A control listed as scrolled out of view can be clicked directly.
+        - TYPE clicks into the field itself: never click a field first just to type in it. To submit after typing, \
+        use [KEY:return] as the next step. Fill a form a field at a time with TYPE.
+        - Prefer the quickest sure way: open a known web address with OPEN instead of hunting through menus.
+        - If the last step didn't work (the screen didn't change as expected), try another way. Don't repeat a failing step.
+        - Say plainly what a step that deletes, pays, sends, publishes or can't be undone will do; they'll be asked to \
+        confirm it.
+        - When it's unclear whether something counts as what they asked for (is an invoice a receipt?), ASK rather \
+        than leave it out or put it in on a guess.
+        - Downloads go to their Downloads folder; say so when you're done.
+
+        Example:
+        Click Integrations in the tabs at the top.
+        [CLICK:#14]
+        """
+    }
+
+    // MARK: Telling the phone
+
+    /// A live view: the screen after the last step, on the phone while the model works out the
+    /// next one (which can take a while), instead of the picture from before it.
+    private func showAfter(_ run: Run, scene: GuideScene, locked: Bool) {
+        guard !locked, var shown = run.shown, !shown.awaiting, !shown.isFinal,
+              let image = Self.annotate(scene, outline: nil) else { return }
+        shown.image = image
+        shown.app = scene.appName
+        shown.log = run.log
+        progress(run, shown)
+    }
+
+    private func progress(_ run: Run, _ step: GuideStep) {
+        run.shown = step
+        PhoneRequests.shared.guideUpdate(run.request, state: .working, step: step)
+        #if NOTCH_DEBUG
+        // Each step's picture beside the debug log, to check what the phone is shown.
+        if UserDefaults.standard.bool(forKey: "debugHooks"), let image = step.image {
+            try? image.write(to: DebugHooks.logFile.deletingLastPathComponent().appendingPathComponent("guide-step-\(step.number).jpg"))
+        }
+        DebugHooks.log("Guide remote: step \(step.number) \(step.kind.rawValue)\(step.awaiting ? " (waiting)" : "")\(step.risky ? " RISKY" : ""): \(step.say) [\(step.target ?? "")] \(step.image.map { "\($0.count / 1024) KB" } ?? "no picture")")
+        #endif
+    }
+
+    #if NOTCH_DEBUG
+    /// Answers the step waiting, as the phone would (debug hook `remoteanswer`).
+    func debugAnswer(_ decision: GuideAnswer.Decision, text: String?, point: [Double]? = nil) {
+        guard let run = runs.values.first else { return }
+        let reply = GuideAnswer(run: run.request.id, step: run.number, decision: decision, text: text, point: point)
+        answer(SyncRequest(conversation: run.request.conversation, mode: .command, text: reply.json, command: .guideAnswer))
+    }
+    #endif
+
+    private func finish(_ run: Run, kind: GuideStep.Kind, say: String, scene: GuideScene? = nil) {
+        GuideOverlay.shared.hide()
+        remember(run, ended: kind == .done ? "Done: \(say)" : "It stopped: \(say)")
+        let step = GuideStep(number: run.number, kind: kind, say: say, image: scene.flatMap { Self.annotate($0, outline: nil) },
+                             app: scene?.appName, log: run.log)
+        PhoneRequests.shared.guideUpdate(run.request, state: kind == .done ? .done : .failed, step: step, text: say)
+        DebugHooks.log("Guide remote: \(kind.rawValue): \(say)")
+    }
+
+    private func finish(_ request: SyncRequest, kind: GuideStep.Kind, say: String) {
+        PhoneRequests.shared.guideUpdate(request, state: .failed, step: GuideStep(number: 0, kind: kind, say: say), text: say)
+    }
+
+    private func stopped(_ run: Run, onMac: Bool = false) {
+        GuideOverlay.shared.hide()
+        let say = onMac ? "Stopped on the Mac." : "Stopped."
+        remember(run, ended: "They stopped it.")
+        DebugHooks.log("Guide remote: \(say)")
+        PhoneRequests.shared.guideUpdate(run.request, state: .done,
+                                         step: GuideStep(number: run.number, kind: .stopped, say: say, log: run.log), text: say)
+    }
+
+    private func timeout(_ run: Run) {
+        guard !Task.isCancelled else { return }
+        finish(run, kind: .failed, say: "No answer for 15 minutes, so I stopped. Ask again to carry on.")
+    }
+
+    private func end(_ run: Run) {
+        runs[run.request.id] = nil
+        if runs.isEmpty, let escapeMonitor {
+            NSEvent.removeMonitor(escapeMonitor)
+            self.escapeMonitor = nil
+        }
+    }
+
+    /// Escape on the Mac stops a run (not the Escape Guide presses itself).
+    private func watchEscape() {
+        guard escapeMonitor == nil else { return }
+        escapeMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+            guard event.keyCode == 53 else { return }
+            Task { @MainActor in
+                let remote = GuideRemote.shared
+                guard Date().timeIntervalSince(remote.typedAt) > 1 else { return }
+                for run in remote.runs.values {
+                    run.task?.cancel()
+                    remote.stopped(run, onMac: true)
+                }
+            }
+        }
+    }
+
+    static var screenLocked: Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (session["CGSSessionScreenIsLocked"] as? Bool) == true || (session["CGSSessionScreenIsLocked"] as? Int) == 1
+    }
+
+    // MARK: Pictures
+
+    private func picture(_ scene: GuideScene, _ plan: Plan) -> Data? {
+        Self.annotate(scene, outline: plan.target)
+    }
+
+    /// The screen for the phone: no wider than 1100 px, the target outlined, a JPEG small enough
+    /// for a sync record (under ~200 KB).
+    static func annotate(_ scene: GuideScene, outline target: GuideTarget?) -> Data? {
+        guard let jpeg = scene.jpeg, let source = CGImageSourceCreateWithData(jpeg as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let scale = min(1, 1100 / CGFloat(image.width))
+        let size = CGSize(width: (CGFloat(image.width) * scale).rounded(), height: (CGFloat(image.height) * scale).rounded())
+        guard let context = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.draw(image, in: CGRect(origin: .zero, size: size))
+        if let target {
+            // Screen points → the picture's pixels → this smaller copy, flipped for Core Graphics.
+            let k = size.width / scene.imageSize.width
+            func spot(_ p: CGPoint) -> CGPoint {
+                let q = scene.imagePoint(p)
+                return CGPoint(x: q.x * k, y: size.height - q.y * k)
+            }
+            let pink = CGColor(red: 1, green: 0.22, blue: 0.55, alpha: 1)
+            context.setStrokeColor(pink)
+            context.setShadow(offset: .zero, blur: 10, color: pink)
+            if let rect = target.rect {
+                let a = spot(CGPoint(x: rect.minX, y: rect.minY)), b = spot(CGPoint(x: rect.maxX, y: rect.maxY))
+                let box = CGRect(x: min(a.x, b.x), y: min(a.y, b.y), width: abs(b.x - a.x), height: abs(b.y - a.y)).insetBy(dx: -5, dy: -5)
+                context.setLineWidth(4)
+                context.addPath(CGPath(roundedRect: box, cornerWidth: 8, cornerHeight: 8, transform: nil))
+                context.strokePath()
+            } else {
+                let c = spot(target.point)
+                context.setLineWidth(4)
+                context.strokeEllipse(in: CGRect(x: c.x - 18, y: c.y - 18, width: 36, height: 36))
+                context.setFillColor(pink)
+                context.fillEllipse(in: CGRect(x: c.x - 5, y: c.y - 5, width: 10, height: 10))
+            }
+        }
+        guard let drawn = context.makeImage() else { return nil }
+        for quality in [0.6, 0.45, 0.3] {
+            let data = NSMutableData()
+            guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+            CGImageDestinationAddImage(destination, drawn, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+            guard CGImageDestinationFinalize(destination) else { return nil }
+            if data.length < 200_000 || quality == 0.3 { return data as Data }
+        }
+        return nil
+    }
+}
+
+// MARK: - A step, checked against the screen
+
+/// The model's action with what it acts on, as found on screen.
+@MainActor
+private struct Plan {
+    var action: GuideAction
+    let scene: GuideScene
+    var element: ScreenElement?
+    var target = GuideTarget(rect: nil, point: .zero, label: "")
+    /// Why it can't be used, for the model to try again.
+    var problem: String?
+    /// The field is a password field.
+    var secure = false
+    /// A file step's files (by name) and where they go.
+    var fileNames: [String]?
+    var fileTarget: String?
+    /// Where a drag lets go, and what's there.
+    var dropPoint: CGPoint?
+    var dropLabel: String?
+
+    init(action: GuideAction, scene: GuideScene) {
+        self.action = action
+        self.scene = scene
+        let id: Int? = switch action.kind {
+        case .click(let id), .type(let id, _), .scroll(let id, _): id
+        default: nil
+        }
+        if let id {
+            guard let e = scene.elements.first(where: { $0.id == id }) else {
+                problem = "There's no control #\(id) in the list. Use a number from the list."
+                return
+            }
+            element = e
+            target = GuideTarget(rect: e.frame, point: CGPoint(x: e.frame.midX, y: e.frame.midY), label: e.label)
+            if case .type = action.kind, e.hidden == nil {
+                secure = GuideHands.isSecureField(at: target.point, pid: scene.pid)
+            }
+        }
+        if case let .clickSpot(x, y, label) = action.kind {
+            guard let p = scene.screenPoint(x: x, y: y) else {
+                problem = "The spot \(Int(x)),\(Int(y)) isn't in the picture."
+                return
+            }
+            target = GuideTarget(rect: nil, point: p, label: label)
+        }
+        if case let .typeSpot(x, y, _) = action.kind {
+            guard let p = scene.screenPoint(x: x, y: y) else {
+                problem = "The spot \(Int(x)),\(Int(y)) isn't in the picture."
+                return
+            }
+            // A field the list missed: outline the control there if Accessibility knows one.
+            target = GuideTarget(rect: nil, point: p, label: "the field")
+            secure = GuideHands.isSecureField(at: p, pid: scene.pid)
+        }
+        if case .typeHere = action.kind, let pid = scene.pid {
+            secure = GuideHands.focusIsSecure(pid: pid)
+        }
+        func resolve(_ spot: GuideAction.Spot) -> (point: CGPoint, element: ScreenElement?)? {
+            switch spot {
+            case .element(let id):
+                guard let e = scene.elements.first(where: { $0.id == id }) else {
+                    problem = "There's no control #\(id) in the list. Use a number from the list."
+                    return nil
+                }
+                return (CGPoint(x: e.frame.midX, y: e.frame.midY), e)
+            case let .point(x, y):
+                guard let p = scene.screenPoint(x: x, y: y) else {
+                    problem = "The spot \(Int(x)),\(Int(y)) isn't in the picture."
+                    return nil
+                }
+                return (p, nil)
+            }
+        }
+        switch action.kind {
+        case .clickHolding(let id, _):
+            if let found = resolve(.element(id)), let e = found.element {
+                element = e
+                target = GuideTarget(rect: e.frame, point: found.point, label: e.label)
+            }
+        case .doubleClick(let spot), .rightClick(let spot):
+            if let found = resolve(spot) {
+                element = found.element
+                target = GuideTarget(rect: found.element?.frame, point: found.point, label: found.element?.label ?? "")
+            }
+        case let .drag(from, to):
+            if let a = resolve(from), let b = resolve(to) {
+                element = a.element
+                target = GuideTarget(rect: a.element?.frame, point: a.point, label: a.element?.label ?? "")
+                dropPoint = b.point
+                dropLabel = b.element?.label
+            }
+        default: break
+        }
+        // Files: every path inside the home folder, and there when it has to be.
+        do {
+            switch action.kind {
+            case .find(let folder, _, _): _ = try GuideFiles.url(folder)
+            case .makeFolder(let path): fileTarget = GuideFiles.short(try GuideFiles.url(path)); fileNames = [(path as NSString).lastPathComponent]
+            case let .move(files, folder, _):
+                fileTarget = GuideFiles.short(try GuideFiles.url(folder))
+                let urls = try files.map(GuideFiles.url)
+                let missing = urls.filter { !FileManager.default.fileExists(atPath: $0.path) }.map(\.lastPathComponent)
+                if !missing.isEmpty { problem = "These aren't there: \(missing.joined(separator: ", ")). FIND first to get the exact paths." }
+                fileNames = urls.map(\.lastPathComponent)
+            case let .rename(path, name):
+                let url = try GuideFiles.url(path)
+                if !FileManager.default.fileExists(atPath: url.path) { problem = "There's nothing at \(path). FIND first." }
+                fileNames = [url.lastPathComponent]
+                fileTarget = name
+            case .trash(let files):
+                let urls = try files.map(GuideFiles.url)
+                fileNames = urls.map(\.lastPathComponent)
+            default: break
+            }
+        } catch {
+            problem = error.localizedDescription
+        }
+        if case .key(let combo) = action.kind, GuideHands.parse(combo) == nil {
+            problem = "“\(combo)” isn't a key Guide knows. Write keys like return, tab, escape, down, command+l."
+        }
+    }
+
+    /// The same action at a spot they picked on the picture (in its pixels): a field gets typed
+    /// into there, a double or right click stays one, anything else becomes a click there.
+    func moved(to x: Double, _ y: Double) -> Plan? {
+        guard scene.screenPoint(x: x, y: y) != nil else { return nil }
+        let kind: GuideAction.Kind = switch action.kind {
+        case .type(_, let text), .typeSpot(_, _, let text), .typeHere(let text): .typeSpot(x: x, y: y, text: text)
+        case .doubleClick: .doubleClick(.point(x, y))
+        case .rightClick: .rightClick(.point(x, y))
+        case .drag(_, let to): .drag(.point(x, y), to: to)
+        default: .clickSpot(x: x, y: y, label: label ?? "")
+        }
+        let plan = Plan(action: GuideAction(say: action.say, kind: kind), scene: scene)
+        return plan.problem == nil && !plan.secure ? plan : nil
+    }
+
+    init(handoff: String, scene: GuideScene) {
+        self.action = GuideAction(say: handoff, kind: .handoff(handoff))
+        self.scene = scene
+    }
+
+    var label: String? { element?.label ?? (target.label.isEmpty ? nil : target.label) }
+    var typing: String? {
+        switch action.kind {
+        case .type(_, let text), .typeSpot(_, _, let text), .typeHere(let text): text
+        default: nil
+        }
+    }
+
+    var stepKind: GuideStep.Kind {
+        switch action.kind {
+        case .click, .clickSpot, .clickHolding, .doubleClick, .rightClick, .drag: .click
+        case .find, .makeFolder, .move, .rename, .trash: .files
+        case .type, .typeSpot, .typeHere: .type
+        case .key: .key
+        case .scroll: .scroll
+        case .open: .open
+        case .wait: .wait
+        case .ask: .ask
+        case .handoff: .handoff
+        case .done: .done
+        }
+    }
+
+    /// Deletes, buys, sends, signs out, quits…: always asked, in red.
+    var risky: Bool {
+        if let label, !GuideStore.mayPress(label) { return true }
+        // Dropped on the Trash, say.
+        if let dropLabel, !GuideStore.mayPress(dropLabel) { return true }
+        if case .trash = action.kind { return true }
+        if case let .move(files, _, _) = action.kind, files.count > 10 { return true }
+        if case .key(let combo) = action.kind {
+            let c = combo.lowercased().replacingOccurrences(of: "cmd", with: "command")
+            return ["command+q", "command+delete", "command+backspace", "command+option+escape", "command+shift+delete"].contains(c)
+        }
+        // Judged by the control's own name, not the sentence ("reset the display" isn't a reset).
+        return false
+    }
+
+    /// Runs without asking at all: waiting, scrolling, clicking into a text field. Nothing
+    /// changes by them, and asking for each made a run twice as long.
+    var quiet: Bool {
+        switch action.kind {
+        case .wait, .scroll, .rightClick, .find: return true // A menu opening, or a folder read, changes nothing.
+        case .makeFolder(let path):
+            // Already there: nothing to change, so nothing to ask.
+            var isDir: ObjCBool = false
+            return (try? GuideFiles.url(path)).map { FileManager.default.fileExists(atPath: $0.path, isDirectory: &isDir) && isDir.boolValue } ?? false
+        case .click:
+            return ["text field", "search field", "text area", "combo box"].contains(element?.kind ?? "") && !risky
+        default: return false
+        }
+    }
+
+    /// May run without asking under "Do the Safe Steps": never typing, never risky.
+    var safe: Bool {
+        guard !risky else { return false }
+        switch action.kind {
+        case .click, .clickSpot, .clickHolding, .doubleClick, .rightClick, .key, .scroll, .open, .wait,
+             .makeFolder, .move, .rename: return true
+        default: return false
+        }
+    }
+
+    /// Where to act, scrolling a control into view first when it's out of sight.
+    @MainActor func resolvedPoint() async -> CGPoint? {
+        guard let element else { return target.point == .zero ? nil : target.point }
+        if let hidden = element.hidden {
+            guard let frame = await hidden.reveal() else { return nil }
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        return target.point
+    }
+}
+
+// MARK: - The model's action
+
+/// One action from the model's reply: a sentence for the user, then a tag.
+struct GuideAction: Equatable {
+    /// A control in the list, or a spot in the picture.
+    enum Spot: Equatable {
+        case element(Int)
+        case point(Double, Double)
+    }
+
+    enum Kind: Equatable {
+        case click(Int)
+        case clickSpot(x: Double, y: Double, label: String)
+        /// A click with keys held ("command", "shift"): picking several things.
+        case clickHolding(Int, keys: String)
+        case doubleClick(Spot)
+        case rightClick(Spot)
+        case drag(Spot, to: Spot)
+        /// Files: listing a folder, making one, moving or copying into one, renaming, trashing.
+        case find(folder: String, pattern: String?, age: String?)
+        case makeFolder(String)
+        case move([String], into: String, copy: Bool)
+        case rename(String, to: String)
+        case trash([String])
+        case type(Int, String)
+        /// A spot in the picture, for a field that isn't in the list.
+        case typeSpot(x: Double, y: Double, text: String)
+        /// Where the cursor already is.
+        case typeHere(String)
+        case key(String)
+        case scroll(Int, down: Bool)
+        case open(String)
+        case wait
+        case ask(String)
+        case handoff(String)
+        case done(String)
+    }
+
+    let say: String
+    let kind: Kind
+
+    /// Works on the screen (can't be done while the Mac is locked).
+    var needsScreen: Bool {
+        switch kind {
+        case .find, .makeFolder, .move, .rename, .trash, .ask, .handoff, .done: false
+        default: true
+        }
+    }
+
+    private static let tags = ["CLICK", "DOUBLECLICK", "RIGHTCLICK", "DRAG", "TYPE", "KEY", "SCROLL", "OPEN", "WAIT", "ASK", "HANDOFF", "DONE",
+                               "FIND", "MKDIR", "MOVE", "COPY", "RENAME", "TRASH"]
+
+    /// The first tag in the reply, and the words around it as what to tell them. Nil without one.
+    static func parse(_ reply: String) -> GuideAction? {
+        guard let open = firstTag(in: reply) else { return nil }
+        let afterName = reply[open.name.upperBound...]
+        // Typed text and what's said may hold brackets: those tags run to their line's last "]".
+        // The rest end at the first.
+        let name = reply[open.name].uppercased()
+        let lineEnd = afterName.firstIndex(of: "\n") ?? reply.endIndex
+        let line = reply[afterName.startIndex..<lineEnd]
+        let wordy = ["TYPE", "ASK", "HANDOFF", "DONE", "FIND", "MKDIR", "MOVE", "COPY", "RENAME", "TRASH"].contains(name)
+        guard let close = wordy ? line.lastIndex(of: "]") : line.firstIndex(of: "]") else { return nil }
+        var body = String(reply[afterName.startIndex..<close])
+        if body.hasPrefix(":") { body.removeFirst() }
+        // What's said around it, without any further tags.
+        let say = (reply[..<open.start] + reply[reply.index(after: close)...])
+            .replacingOccurrences(of: #"\[(CLICK|DOUBLECLICK|RIGHTCLICK|DRAG|TYPE|KEY|SCROLL|OPEN|WAIT|ASK|HANDOFF|DONE|FIND|MKDIR|MOVE|COPY|RENAME|TRASH)[^\]]*\]"#, with: "",
+                                  options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let kind: Kind
+        switch name {
+        case "CLICK":
+            let pieces = body.split(separator: ":", maxSplits: 1).map(String.init)
+            if let id = number(body) {
+                kind = .click(id)
+            } else if pieces.count == 2, let id = number(pieces[0]), GuideHands.modifiers(pieces[1]) != nil {
+                kind = .clickHolding(id, keys: pieces[1].trimmingCharacters(in: .whitespaces))
+            } else {
+                let parts = body.split(separator: ":", maxSplits: 1).map(String.init)
+                let xy = (parts.first ?? "").split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+                guard xy.count == 2 else { return nil }
+                kind = .clickSpot(x: xy[0], y: xy[1], label: parts.count > 1 ? parts[1].trimmingCharacters(in: .whitespaces) : "")
+            }
+        case "FIND":
+            let parts = body.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let folder = parts.first, !folder.isEmpty else { return nil }
+            kind = .find(folder: folder, pattern: parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil,
+                         age: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
+        case "MKDIR":
+            let path = body.trimmingCharacters(in: .whitespaces)
+            guard !path.isEmpty else { return nil }
+            kind = .makeFolder(path)
+        case "MOVE", "COPY":
+            let parts = body.split(separator: ":", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return nil }
+            let files = parts[1].split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !files.isEmpty else { return nil }
+            kind = .move(files, into: parts[0].trimmingCharacters(in: .whitespaces), copy: name == "COPY")
+        case "RENAME":
+            let parts = body.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2, !parts[1].isEmpty else { return nil }
+            kind = .rename(parts[0], to: parts[1])
+        case "TRASH":
+            let files = body.split(separator: "|").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            guard !files.isEmpty else { return nil }
+            kind = .trash(files)
+        case "DOUBLECLICK":
+            guard let spot = spot(body) else { return nil }
+            kind = .doubleClick(spot)
+        case "RIGHTCLICK":
+            guard let spot = spot(body) else { return nil }
+            kind = .rightClick(spot)
+        case "DRAG":
+            // "#3:#9", "#3:420,610", "120,300:#9", "120,300:420,610".
+            let ends = body.split(separator: ":").map(String.init)
+            guard ends.count == 2, let from = spot(ends[0]), let to = spot(ends[1]) else { return nil }
+            kind = .drag(from, to: to)
+        case "TYPE":
+            // "#12:text", "x,y:text", or just "text" (where the cursor is). "\\n" is a new line.
+            let parts = body.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+            let lines = { (t: String) in t.replacingOccurrences(of: "\\n", with: "\n") }
+            if parts.count == 2, let id = number(parts[0]) {
+                kind = .type(id, lines(parts[1]))
+            } else if parts.count == 2, case let xy = parts[0].split(separator: ",").compactMap({ Double($0.trimmingCharacters(in: .whitespaces)) }),
+                      xy.count == 2 {
+                kind = .typeSpot(x: xy[0], y: xy[1], text: lines(parts[1]))
+            } else if parts.first.map({ $0.hasPrefix("#") }) == true {
+                return nil
+            } else {
+                guard !body.isEmpty else { return nil }
+                kind = .typeHere(lines(body))
+            }
+        case "KEY":
+            let combo = body.trimmingCharacters(in: .whitespaces)
+            guard !combo.isEmpty else { return nil }
+            kind = .key(combo)
+        case "SCROLL":
+            let parts = body.split(separator: ":").map { $0.trimmingCharacters(in: .whitespaces) }
+            guard let first = parts.first, let id = number(first) else { return nil }
+            kind = .scroll(id, down: parts.count < 2 || parts[1].lowercased() != "up")
+        case "OPEN":
+            let target = body.trimmingCharacters(in: .whitespaces)
+            guard !target.isEmpty else { return nil }
+            kind = .open(target)
+        case "WAIT": kind = .wait
+        case "ASK": kind = .ask(body.trimmingCharacters(in: .whitespaces).isEmpty ? say : body.trimmingCharacters(in: .whitespaces))
+        case "HANDOFF": kind = .handoff(body.trimmingCharacters(in: .whitespaces).isEmpty ? say : body.trimmingCharacters(in: .whitespaces))
+        case "DONE": kind = .done(body.trimmingCharacters(in: .whitespaces))
+        default: return nil
+        }
+        return GuideAction(say: say.isEmpty ? fallbackSay(kind) : say, kind: kind)
+    }
+
+    private static func firstTag(in reply: String) -> (start: String.Index, name: Range<String.Index>)? {
+        var best: (String.Index, Range<String.Index>)?
+        for tag in tags {
+            var from = reply.startIndex
+            while let r = reply.range(of: "[" + tag, options: .caseInsensitive, range: from..<reply.endIndex) {
+                let nameRange = reply.index(after: r.lowerBound)..<r.upperBound
+                let next = r.upperBound < reply.endIndex ? reply[r.upperBound] : "]"
+                if next == ":" || next == "]" {
+                    if best == nil || r.lowerBound < best!.0 { best = (r.lowerBound, nameRange) }
+                    break
+                }
+                from = r.upperBound
+            }
+        }
+        return best
+    }
+
+    /// "#12" or "x,y" (a label after a colon is dropped).
+    private static func spot(_ text: String) -> Spot? {
+        let t = text.split(separator: ":").first.map(String.init) ?? text
+        if let id = number(t) { return .element(id) }
+        let xy = t.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        return xy.count == 2 ? .point(xy[0], xy[1]) : nil
+    }
+
+    private static func number(_ text: String) -> Int? {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard t.hasPrefix("#") else { return nil }
+        return Int(t.dropFirst())
+    }
+
+    private static func fallbackSay(_ kind: Kind) -> String {
+        switch kind {
+        case .click, .clickSpot, .clickHolding: "Click here."
+        case .doubleClick: "Double-click here."
+        case .rightClick: "Right-click here."
+        case .drag: "Drag this there."
+        case .find(let folder, _, _): "Look in \(folder)."
+        case .makeFolder(let path): "Make the folder \(path)."
+        case .move(let files, let folder, let copy): "\(copy ? "Copy" : "Move") \(files.count) to \(folder)."
+        case .rename(_, let name): "Rename it \(name)."
+        case .trash(let files): "Move \(files.count) to the Trash."
+        case .type(_, let text), .typeSpot(_, _, let text), .typeHere(let text): "Type “\(text)”."
+        case .key(let combo): "Press \(combo)."
+        case .scroll(_, let down): "Scroll \(down ? "down" : "up")."
+        case .open(let target): "Open \(target)."
+        case .wait: "Wait for it to load."
+        case .ask(let q): q
+        case .handoff(let what): what
+        case .done(let what): what.isEmpty ? "Done." : what
+        }
+    }
+}

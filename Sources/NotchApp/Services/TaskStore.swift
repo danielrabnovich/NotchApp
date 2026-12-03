@@ -1,4 +1,5 @@
 import AppKit
+import NotchSync
 import SwiftUI
 
 struct TaskItem: Identifiable, Codable, Equatable {
@@ -12,8 +13,11 @@ struct TaskItem: Identifiable, Codable, Equatable {
     var createdAt = Date()
     var completedAt: Date?
     var due: Date?
-    /// When a "due soon" nudge was last shown, so we don't repeat it.
+    /// When a "due soon" nudge was last shown, so we don't repeat it. (Not synced: each device nudges.)
     var nudgedAt: Date?
+    /// When it last changed here or on another device (sync keeps the newer side). Nil in tasks
+    /// saved before sync: their creation time stands in.
+    var modified: Date?
 
     var isDone: Bool { completedAt != nil }
     var isOverdue: Bool { !isDone && (due.map { $0 < Date() } ?? false) }
@@ -25,6 +29,28 @@ struct TaskItem: Identifiable, Codable, Equatable {
         case .email: "envelope.fill"
         case nil: nil
         }
+    }
+}
+
+extension TaskItem {
+    var synced: SyncTask {
+        SyncTask(id: id, title: title, note: note, link: link, linkKind: linkKind?.rawValue, createdAt: createdAt,
+                 completedAt: completedAt, due: due, modified: modified ?? createdAt)
+    }
+
+    init(_ task: SyncTask, nudgedAt: Date?) {
+        self.init(id: task.id, title: task.title, note: task.note, link: task.link,
+                  linkKind: task.linkKind.flatMap(LinkKind.init(rawValue:)), createdAt: task.createdAt,
+                  completedAt: task.completedAt, due: task.due, nudgedAt: nudgedAt, modified: task.modified)
+    }
+}
+
+extension SyncTask {
+    /// The same task, whenever each copy last changed.
+    func sameContent(as other: SyncTask) -> Bool {
+        var other = other
+        other.modified = modified
+        return self == other
     }
 }
 
@@ -71,6 +97,7 @@ final class TaskStore: ObservableObject {
            let decoded = try? JSONDecoder().decode([TaskItem].self, from: data) {
             tasks = decoded
         }
+        synced = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.synced) })
         pruneOldCompleted()
         // Clear yesterday's finished tasks shortly after midnight.
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in
@@ -155,8 +182,69 @@ final class TaskStore: ObservableObject {
     }
 
     private func save() {
+        syncChanges() // First: it dates what changed.
+        write()
+    }
+
+    private func write() {
         guard let data = try? JSONEncoder().encode(tasks) else { return }
         try? data.write(to: fileURL, options: .atomic)
+    }
+
+    // MARK: - Sync (iPhone)
+
+    /// Each task as sync last saw it: a save sends only what differs from this.
+    private var synced: [UUID: SyncTask] = [:]
+
+    /// What changed since the last save goes to the iPhone: edits are found by comparing, so no
+    /// mutation can forget to report one. A nudge alone isn't a change (it doesn't sync).
+    private func syncChanges() {
+        var now: [UUID: SyncTask] = [:]
+        var changed: [SyncItemID] = []
+        for i in tasks.indices {
+            var task = tasks[i].synced
+            if let before = synced[task.id], before.sameContent(as: task) {
+                now[task.id] = before
+                continue
+            }
+            if synced[task.id] != nil || tasks[i].modified == nil {
+                tasks[i].modified = Date()
+                task.modified = tasks[i].modified!
+            }
+            now[task.id] = task
+            changed.append(SyncItemID(.task, task.syncID))
+        }
+        let removed = synced.keys.filter { now[$0] == nil }.map { SyncItemID(.task, $0.uuidString) }
+        synced = now
+        MacSync.shared.changed(changed)
+        MacSync.shared.deleted(removed)
+    }
+
+    /// The task as sync sees it, for sending to the iPhone.
+    func syncedTask(_ id: String) -> SyncTask? {
+        tasks.first { $0.id.uuidString == id }?.synced
+    }
+
+    var syncIDs: [SyncItemID] { tasks.map { SyncItemID(.task, $0.id.uuidString) } }
+
+    /// Changes from the iPhone: stored without being sent back.
+    func applyFromSync(_ incoming: [SyncTask], deleted: [String]) {
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+            for task in incoming {
+                if let i = tasks.firstIndex(where: { $0.id == task.id }) {
+                    tasks[i] = TaskItem(task, nudgedAt: tasks[i].nudgedAt)
+                } else {
+                    tasks.insert(TaskItem(task, nudgedAt: nil), at: tasks.firstIndex(where: \.isDone) ?? tasks.endIndex)
+                }
+                synced[task.id] = task
+            }
+            for id in deleted {
+                guard let uuid = UUID(uuidString: id) else { continue }
+                tasks.removeAll { $0.id == uuid }
+                synced[uuid] = nil
+            }
+        }
+        write()
     }
 
     // MARK: - Turning drags into tasks

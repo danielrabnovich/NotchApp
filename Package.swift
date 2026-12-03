@@ -10,12 +10,16 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.17.7", traits: []),
         // The drop-down terminal's emulator: a shell in a real pseudo-terminal, drawn natively. MIT.
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.11.2"),
+        // What the Mac and iPhone apps share: the synced things and the iCloud sync engine.
+        .package(path: "Packages/NotchSync"),
     ],
     targets: [
         .executableTarget(
             name: "NotchApp",
             dependencies: ["NotchKit", .product(name: "FluidAudio", package: "FluidAudio"),
-                           .product(name: "SwiftTerm", package: "SwiftTerm")],
+                           .product(name: "SwiftTerm", package: "SwiftTerm"),
+                           .product(name: "NotchSync", package: "NotchSync"),
+                           .product(name: "NotchDesign", package: "NotchSync")],
             path: "Sources/NotchApp",
             swiftSettings: [
                 .unsafeFlags(["-Onone"], .when(configuration: .debug)),
