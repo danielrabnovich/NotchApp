@@ -293,6 +293,10 @@ private struct FileList: View {
 
 /// The Mac's screen, full size, to pinch and pan. With `pick`, a tap marks a spot on it and a
 /// button sends that spot (as fractions of the picture's size) for Guide to act on instead.
+///
+/// The zooming is UIKit's own (`ZoomingImage`), as in Photos: pinch around your fingers, pan
+/// while zoomed, double-tap to zoom in or out. A SwiftUI pinch laid over a ScrollView lost every
+/// two-finger touch to the scroll view, so "Pinch to zoom in" didn't.
 private struct ScreenViewer: View {
     struct Pick {
         var verb: String
@@ -302,42 +306,13 @@ private struct ScreenViewer: View {
     let image: UIImage
     var pick: Pick?
     @Environment(\.dismiss) private var dismiss
-    @State private var scale: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
     @State private var spot: CGPoint?
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width * scale * pinch
-            let height = width * image.size.height / max(1, image.size.width)
-            ScrollView([.horizontal, .vertical]) {
-                Image(uiImage: image)
-                    .resizable()
-                    .frame(width: width, height: height)
-                    .overlay(alignment: .topLeading) {
-                        if let spot {
-                            Circle().strokeBorder(.white, lineWidth: 3)
-                                .background(Circle().fill(NP.guide.opacity(0.85)))
-                                .frame(width: 30, height: 30)
-                                .shadow(radius: 4)
-                                .offset(x: spot.x * width - 15, y: spot.y * height - 15)
-                                .allowsHitTesting(false)
-                        }
-                    }
-                    .onTapGesture { location in
-                        guard pick != nil else { return }
-                        Haptics.tap()
-                        spot = CGPoint(x: min(max(location.x / width, 0), 1), y: min(max(location.y / height, 0), 1))
-                    }
-                    .frame(minWidth: geo.size.width, minHeight: geo.size.height)
-            }
-            .scrollIndicators(.hidden)
-        }
-        .defaultScrollAnchor(.center)
-        .background(.black)
-        .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }
-            .onEnded { value in scale = min(max(scale * value.magnification, 1), 5) })
-        .onTapGesture(count: 2) { if pick == nil { withAnimation(.snappy) { scale = scale > 1 ? 1 : 2.5 } } }
+        ZoomingImage(image: image, spot: pick == nil ? .constant(nil) : $spot, picking: pick != nil)
+            .ignoresSafeArea()
+            .background(.black)
+            .sensoryFeedback(.selection, trigger: spot)
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.body.weight(.bold)).frame(width: 44, height: 44)
