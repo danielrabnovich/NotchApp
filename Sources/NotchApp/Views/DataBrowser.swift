@@ -34,10 +34,30 @@ final class DataBrowserWindow {
             w.center()
             w.setFrameAutosaveName("NotchAppYourData")
             window = w
+            // Closed, it lets go of everything it showed (the views' pictures and lists, the grid's
+            // cache): it was kept whole between opens, pictures and all, for the rest of the session.
+            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated { DataBrowserWindow.shared.released() }
+            }
         }
         model.refresh()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private var closeObserver: NSObjectProtocol?
+
+    private func released() {
+        // After this turn of the run loop: the window is still closing. Unless it was opened again meanwhile.
+        let closing = window
+        DispatchQueue.main.async {
+            guard let closing, self.window === closing, !closing.isVisible else { return }
+            if let observer = self.closeObserver { NotificationCenter.default.removeObserver(observer) }
+            self.closeObserver = nil
+            closing.contentViewController = nil
+            self.window = nil
+            PictureCache.shared.removeAll()
+        }
     }
 
     /// Debug: in front of everything (it's behind the active app otherwise), or closed.
@@ -661,13 +681,16 @@ private struct ConfirmButton: View {
 
 // MARK: - Recall
 
-/// Pictures opened for the grid, kept while the window's open.
+/// Pictures opened for the grid, kept while the window's open (emptied when it closes). Bounded by
+/// their decoded size: 600 of them by count was over half a GB of screenshots.
 private final class PictureCache: @unchecked Sendable {
     static let shared = PictureCache()
     private let cache = NSCache<NSString, NSImage>()
-    init() { cache.countLimit = 600 }
+    /// About seventy 600 px captures: several screens of the grid either way of where you are.
+    init() { cache.totalCostLimit = 64 << 20 }
     func get(_ key: String) -> NSImage? { cache.object(forKey: key as NSString) }
-    func set(_ key: String, _ image: NSImage) { cache.setObject(image, forKey: key as NSString) }
+    func set(_ key: String, _ image: NSImage, pixels: Int) { cache.setObject(image, forKey: key as NSString, cost: pixels * 4) }
+    func removeAll() { cache.removeAllObjects() }
 }
 
 private struct RecallBrowser: View {
@@ -1127,7 +1150,7 @@ private struct RecallTile: View {
                 let loaded = await Task.detached(priority: .userInitiated) { RecallStore.picture(thumb, maxPixels: 600) }.value
                 if let loaded {
                     let ns = NSImage(cgImage: loaded, size: NSSize(width: loaded.width, height: loaded.height))
-                    PictureCache.shared.set(thumb, ns)
+                    PictureCache.shared.set(thumb, ns, pixels: loaded.width * loaded.height)
                     image = ns
                 }
             }

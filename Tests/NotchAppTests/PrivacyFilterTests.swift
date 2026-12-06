@@ -14,6 +14,19 @@ struct PrivacyFilterTests {
         #expect(!ClipboardHistory.isPrivate(types: []))
     }
 
+    @Test func authenticatorsAndPasswordManagersAreNeverSeen() {
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "me.proton.authenticator", name: "Proton Authenticator"))
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "me.proton.pass.electron", name: "Proton Pass"))
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "com.example.unknown", name: "Step Two Authenticator"))
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "com.example.otpauth", name: "OTP Auth"))
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "com.example.codes", name: "2FA Codes"))
+        #expect(ClipboardHistory.keepsSecrets(bundleID: "com.apple.Passwords", name: "Passwords"))
+        #expect(!ClipboardHistory.keepsSecrets(bundleID: "com.apple.Safari", name: "Safari"))
+        #expect(!ClipboardHistory.keepsSecrets(bundleID: "ch.protonmail.desktop", name: "Proton Mail"))
+        #expect(!ClipboardHistory.keepsSecrets(bundleID: "com.todoist.mac.Todoist", name: "Todoist"))
+        #expect(!ClipboardHistory.keepsSecrets(bundleID: "dev.zed.Zed", name: "Zed"))
+    }
+
     @Test func recallSnippetCentresOnTheWordSearched() {
         let text = (1...60).map { "word\($0)" }.joined(separator: " ") + " the Kubernetes error was here " + (1...60).map { "tail\($0)" }.joined(separator: " ")
         let snippet = RecallStore.snippet(text, terms: ["kubernetes"])

@@ -31,14 +31,42 @@ enum DebugHooks {
     /// The quick-drop stack stays fanned out as if hovered (`stackhover`).
     static var holdStack = false
 
-    nonisolated static func log(_ line: String) {
+    /// The line is only built when the log is on (it's an autoclosure): 130-odd call sites built
+    /// theirs on every call before, some doing real work for it. Each line starts with the time and
+    /// the app's memory (physical footprint, as Activity Monitor shows it), so a jump in memory
+    /// lines up with what was happening.
+    nonisolated static func log(_ line: @autoclosure () -> String) {
         guard UserDefaults.standard.bool(forKey: "debugHooks") else { return }
-        let data = Data((line + "\n").utf8)
-        if let h = try? FileHandle(forWritingTo: logFile) { h.seekToEndOfFile(); h.write(data); try? h.close(); return }
-        let fm = FileManager.default
-        try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                attributes: [.posixPermissions: 0o700])
-        fm.createFile(atPath: logFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+        let text = line()
+        let stamp = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
+            .secondFraction(.fractional(3)).locale(Locale(identifier: "en_GB")))
+        let data = Data("\(stamp) [\(footprintMB())M] \(text)\n".utf8)
+        logLock.withLock {
+            let fm = FileManager.default
+            // Kept to a few MB: the previous one is kept beside it as debug.1.log.
+            if let size = (try? fm.attributesOfItem(atPath: logFile.path)[.size] as? Int), size > 8 << 20 {
+                let old = logFile.deletingPathExtension().appendingPathExtension("1.log")
+                try? fm.removeItem(at: old)
+                try? fm.moveItem(at: logFile, to: old)
+            }
+            if let h = try? FileHandle(forWritingTo: logFile) { h.seekToEndOfFile(); h.write(data); try? h.close(); return }
+            try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+            fm.createFile(atPath: logFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+        }
+    }
+
+    /// Lines from several threads at once used to interleave.
+    private nonisolated static let logLock = NSLock()
+
+    /// The app's physical footprint in MB (what Activity Monitor's Memory column shows).
+    nonisolated static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint >> 20) : -1
     }
 
     private static var token = ""
@@ -439,9 +467,9 @@ enum DebugHooks {
             guard let provider = AIProvider(rawValue: parts[safe: 1] ?? ""), let url = URL(string: provider.defaultBaseURL) else { break }
             let config = CloudLLM.Config(provider: provider, key: parts[safe: 2], model: parts[safe: 3] ?? provider.suggestedModel, baseURL: url)
             Task {
-                do { log("CLOUD ok: " + (try await CloudLLM.chat(config, system: "", user: "Say hi", images: [], json: false, quick: true))) }
+                do { let reply = try await CloudLLM.chat(config, system: "", user: "Say hi", images: [], json: false, quick: true); log("CLOUD ok: " + reply) }
                 catch { log("CLOUD error: \(error.localizedDescription)") }
-                do { log("CLOUD models: \(try await CloudLLM.models(config).prefix(5))") }
+                do { let models = try await CloudLLM.models(config); log("CLOUD models: \(models.prefix(5))") }
                 catch { log("CLOUD models error: \(error.localizedDescription)") }
             }
         case "agentwords": // what each running Claude Code session last said (read-only)
@@ -616,7 +644,10 @@ enum DebugHooks {
             Task {
                 log("RECALLQ \(text) | routes=\(RecallSearch.looksLikeRecall(text)) sentence=\(RecallSearch.wantsSentence(text))")
                 log("RECALLQ heuristic: \(RecallSearch.parseWithoutModel(text))")
-                if AppleModel.isAvailable { log("RECALLQ model: \(await RecallSearch.parseWithModel(text).map(String.init(describing:)) ?? "failed")") }
+                if AppleModel.isAvailable {
+                    let parsed = await RecallSearch.parseWithModel(text)
+                    log("RECALLQ model: \(parsed.map(String.init(describing:)) ?? "failed")")
+                }
                 let filter = await RecallSearch.parse(text)
                 let hits = await Task.detached { RecallSearch.search(filter, query: text) }.value
                 for (i, hit) in hits.prefix(5).enumerated() {

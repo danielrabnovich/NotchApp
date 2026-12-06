@@ -9,46 +9,105 @@ import Vision
 final class CLIPModel: @unchecked Sendable {
     static let files = ["mobileclip_s0_image.mlmodelc", "mobileclip_s0_text.mlmodelc", "clip-vocab.json", "clip-merges.txt"]
 
-    private let imageEncoder: MLModel
-    private let textEncoder: MLModel
-    private let tokenizer: CLIPTokenizer
+    private let directory: URL
+    /// Each half is loaded the first time it's needed, and only that half: indexing pictures needs
+    /// just the image encoder (~23 MB), a search just the text encoder and tokenizer (~85 MB plus
+    /// its tables). Loading all three for every batch of Recall pictures was a ~180 MB spike every
+    /// ten minutes.
+    private var imageEncoder: MLModel?
+    private var textEncoder: MLModel?
+    private var tokenizer: CLIPTokenizer?
     /// Core ML models aren't guaranteed to be safe to call from several threads at once.
     private let lock = NSLock()
 
-    init(directory: URL) throws {
+    /// Loads nothing yet (the files are only checked for). `eager` loads both encoders and the
+    /// tokenizer at once, to prove a fresh download works.
+    init(directory: URL, eager: Bool = false) throws {
+        self.directory = directory
+        for file in Self.files where !FileManager.default.fileExists(atPath: directory.appendingPathComponent(file).path) {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: file])
+        }
+        if eager {
+            try lock.withLock {
+                _ = try loadedImageEncoder()
+                _ = try loadedTextEncoder()
+            }
+        }
+    }
+
+    /// The Neural Engine and CPU, not the GPU: on the GPU, Core ML compiles Metal programs for the
+    /// model too (several MB more, kept while it's loaded) for no gain at this size.
+    private static var configuration: MLModelConfiguration {
         let config = MLModelConfiguration()
-        config.computeUnits = .all
-        imageEncoder = try MLModel(contentsOf: directory.appendingPathComponent(Self.files[0]), configuration: config)
-        textEncoder = try MLModel(contentsOf: directory.appendingPathComponent(Self.files[1]), configuration: config)
-        tokenizer = try CLIPTokenizer(vocab: directory.appendingPathComponent(Self.files[2]),
-                                      merges: directory.appendingPathComponent(Self.files[3]))
+        config.computeUnits = .cpuAndNeuralEngine
+        return config
+    }
+
+    /// Lock held.
+    private func loadedImageEncoder() throws -> MLModel {
+        if let imageEncoder { return imageEncoder }
+        do {
+            let model = try MLModel(contentsOf: directory.appendingPathComponent(Self.files[0]), configuration: Self.configuration)
+            imageEncoder = model
+            return model
+        } catch {
+            VisualSearch.loadFailed(error)
+            throw error
+        }
+    }
+
+    /// Lock held.
+    private func loadedTextEncoder() throws -> (MLModel, CLIPTokenizer) {
+        if let textEncoder, let tokenizer { return (textEncoder, tokenizer) }
+        do {
+            let model = try MLModel(contentsOf: directory.appendingPathComponent(Self.files[1]), configuration: Self.configuration)
+            let words = try CLIPTokenizer(vocab: directory.appendingPathComponent(Self.files[2]),
+                                          merges: directory.appendingPathComponent(Self.files[3]))
+            textEncoder = model
+            tokenizer = words
+            return (model, words)
+        } catch {
+            VisualSearch.loadFailed(error)
+            throw error
+        }
+    }
+
+    /// Whether a search can embed words without loading anything first.
+    var isTextReady: Bool { lock.withLock { textEncoder != nil && tokenizer != nil } }
+
+    /// Loads the text half ahead of a search (off the main thread).
+    func prepareText() {
+        lock.withLock { _ = try? loadedTextEncoder() }
     }
 
     /// A unit-length vector for a picture (center-cropped to the model's 256×256).
     func embed(image: CGImage) throws -> [Float] {
-        let input = try MLFeatureValue(cgImage: image, constraint: imageConstraint,
-                                       options: [.cropAndScale: VNImageCropAndScaleOption.centerCrop.rawValue])
-        let provider = try MLDictionaryFeatureProvider(dictionary: ["image": input])
-        return try lock.withLock { try Self.vector(imageEncoder.prediction(from: provider)) }
+        try lock.withLock {
+            let encoder = try loadedImageEncoder()
+            let constraint = encoder.modelDescription.inputDescriptionsByName["image"]!.imageConstraint!
+            let input = try MLFeatureValue(cgImage: image, constraint: constraint,
+                                           options: [.cropAndScale: VNImageCropAndScaleOption.centerCrop.rawValue])
+            let provider = try MLDictionaryFeatureProvider(dictionary: ["image": input])
+            return try Self.vector(encoder.prediction(from: provider))
+        }
     }
 
     /// A unit-length vector for a sentence.
     func embed(text: String) throws -> [Float] {
-        let ids = tokenizer.encode(text)
-        let array = try MLMultiArray(shape: [1, NSNumber(value: CLIPTokenizer.contextLength)], dataType: .int32)
-        for (i, id) in ids.enumerated() { array[i] = NSNumber(value: id) }
-        let provider = try MLDictionaryFeatureProvider(dictionary: ["text": array])
-        return try lock.withLock { try Self.vector(textEncoder.prediction(from: provider)) }
+        try lock.withLock {
+            let (encoder, tokenizer) = try loadedTextEncoder()
+            let ids = tokenizer.encode(text)
+            let array = try MLMultiArray(shape: [1, NSNumber(value: CLIPTokenizer.contextLength)], dataType: .int32)
+            for (i, id) in ids.enumerated() { array[i] = NSNumber(value: id) }
+            let provider = try MLDictionaryFeatureProvider(dictionary: ["text": array])
+            return try Self.vector(encoder.prediction(from: provider))
+        }
     }
 
     /// Cosine similarity of two unit-length vectors.
     static func similarity(_ a: [Float], _ b: [Float]) -> Float {
         guard a.count == b.count else { return 0 }
         return vDSP.dot(a, b)
-    }
-
-    private var imageConstraint: MLImageConstraint {
-        imageEncoder.modelDescription.inputDescriptionsByName["image"]!.imageConstraint!
     }
 
     private static func vector(_ output: MLFeatureProvider) throws -> [Float] {

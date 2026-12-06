@@ -19,10 +19,11 @@ final class VisualSearch: ObservableObject {
 
     @Published private(set) var state: State = .notInstalled
 
-    /// The model, for the indexer and search on any thread. It's loaded on first use and let go
-    /// after a couple of idle minutes: both encoders plus the tokenizer's tables are well over
-    /// 100 MB, and kept for good they were the biggest part of the app's memory. Nil when it isn't
-    /// installed. The first call after a while blocks while it loads (well under a second).
+    /// The model, for the indexer and search on any thread. Each half loads on its first use
+    /// (`CLIPModel`) and the whole is let go after a couple of idle minutes: both encoders plus the
+    /// tokenizer's tables are well over 100 MB, and kept for good they were the biggest part of the
+    /// app's memory. Nil when it isn't installed. The first embed after a while blocks while its
+    /// half loads (well under a second).
     nonisolated static var model: CLIPModel? {
         lock.withLock {
             guard usable else { return nil }
@@ -42,6 +43,16 @@ final class VisualSearch: ObservableObject {
         }
     }
 
+    /// A half of the model wouldn't load (damaged, or from an incompatible macOS): say so in
+    /// Settings, and stop trying. Any thread.
+    nonisolated static func loadFailed(_ error: Error) {
+        lock.withLock {
+            usable = false
+            loaded = nil
+        }
+        Task { @MainActor in VisualSearch.shared.finishLoading(.failure(error)) }
+    }
+
     /// Whether the model is installed and loads (no loading involved). Set on the main actor.
     nonisolated static var isUsable: Bool { lock.withLock { usable } }
 
@@ -51,10 +62,11 @@ final class VisualSearch: ObservableObject {
     /// means the model is being loaded or used already.
     nonisolated static func prewarm() {
         guard lock.try() else { return }
-        let needed = usable && loaded == nil
+        let needed = usable && !(loaded?.isTextReady ?? false)
         lock.unlock()
         guard needed else { return }
-        DispatchQueue.global(qos: .userInitiated).async { _ = model }
+        // A search embeds words: the text half, not the picture half.
+        DispatchQueue.global(qos: .userInitiated).async { model?.prepareText() }
     }
 
     nonisolated(unsafe) private static var loaded: CLIPModel?
@@ -142,7 +154,7 @@ final class VisualSearch: ObservableObject {
                 try await download()
                 state = .preparing
                 try await compile()
-                _ = try await Task.detached(priority: .utility) { try CLIPModel(directory: Self.directory) }.value
+                _ = try await Task.detached(priority: .utility) { try CLIPModel(directory: Self.directory, eager: true) }.value
                 finishLoading(.success(()))
             } catch {
                 state = Task.isCancelled ? .notInstalled : .failed(error.localizedDescription)
