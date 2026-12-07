@@ -210,7 +210,7 @@ final class ImageIndex: ObservableObject {
     }
 
     private nonisolated static let scanKeys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey,
-                                                                  .ubiquitousItemDownloadingStatusKey]
+                                                                  .isDirectoryKey, .ubiquitousItemDownloadingStatusKey]
 
     /// The pictures found, plus the folders that came back empty. A folder can read as empty while
     /// the Mac is locked (Spotlight doesn't answer for cloud folders) or a drive isn't mounted yet;
@@ -238,7 +238,17 @@ final class ImageIndex: ObservableObject {
             // Pictures seen, not new ones: a folder walked twice (Desktop as the screenshot folder too) isn't empty.
             var saw = false
             while let url = autoreleasepool(invoking: { walker.nextObject() as? URL }) {
-                if autoreleasepool(invoking: { consider(url) }) { saw = true }
+                let picture = autoreleasepool { () -> Bool in
+                    // A folder whose files would all be passed over (node_modules, build output,
+                    // caches…) isn't walked at all: in a Documents folder of code checkouts that
+                    // was 1.5 million files a pass, for 25 thousand worth looking at.
+                    if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                        if !FileFinder.isInteresting(url.path + "/x") { walker.skipDescendants() }
+                        return false
+                    }
+                    return consider(url)
+                }
+                if picture { saw = true }
             }
             if !saw { unreachable.append(folder) }
         }
