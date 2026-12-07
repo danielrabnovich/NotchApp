@@ -72,7 +72,7 @@ struct ShelfSection: View {
         .quickLookPreview($preview, in: drops.received.map(\.url))
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
-            sent(drops.send(urls, to: macs.mac?.id), of: urls.count)
+            Task { sent(await drops.send(urls, to: macs.mac?.id), of: urls.count) }
         }
         .onChange(of: photos) { _, items in
             guard !items.isEmpty else { return }
@@ -101,7 +101,7 @@ struct ShelfSection: View {
             let type = item.supportedContentTypes.first
             let ext = type?.preferredFilenameExtension ?? "jpg"
             let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false)).replacingOccurrences(of: ":", with: ".")
-            count += drops.send(data, named: "\(type?.conforms(to: .movie) == true ? "Video" : "Photo") \(stamp)\(items.count > 1 ? " \(i + 1)" : "").\(ext)",
+            count += await drops.send(data, named: "\(type?.conforms(to: .movie) == true ? "Video" : "Photo") \(stamp)\(items.count > 1 ? " \(i + 1)" : "").\(ext)",
                                 to: macs.mac?.id)
         }
         sent(count, of: items.count)

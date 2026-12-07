@@ -142,6 +142,15 @@ final class MacSync: ObservableObject, SyncDataSource {
         deleted(mine.map { SyncItemID(.agent, $0.id) })
     }
 
+    /// Writes sync's state before NotchApp quits (it waits a couple of seconds for quiet). Waits at
+    /// most half a second: the write itself is a few milliseconds.
+    func flushBeforeQuit() {
+        guard let cloud else { return }
+        let done = DispatchSemaphore(value: 0)
+        Task.detached { await cloud.flush(); done.signal() }
+        _ = done.wait(timeout: .now() + 0.5)
+    }
+
     private static var persistence: SyncPersistence {
         let file = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NotchApp/sync-\(SyncAvailability.cloudKitEnvironment).json")

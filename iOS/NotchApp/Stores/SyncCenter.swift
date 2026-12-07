@@ -114,9 +114,13 @@ final class SyncCenter: SyncDataSource {
         // Launched just now for the notification: sync starts a moment after launch.
         for _ in 0..<40 where await !cloud.isRunning { try? await Task.sleep(for: .milliseconds(250)) }
         await cloud.syncNow()
+        await cloud.flush()
         MacNudge.shared.nudge()
         watchForAnswers()
     }
+
+    /// Writes sync's state now, before iOS suspends the app.
+    func flush() async { await cloud.flush() }
 
     // MARK: SyncDataSource
 

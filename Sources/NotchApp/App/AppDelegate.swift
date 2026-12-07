@@ -183,6 +183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LidSleep.restoreNow()
         CommandBridge.shared.stop()
         HyperKey.shared.stop()
+        MacSync.shared.flushBeforeQuit()
         DataVault.removeOpenedCopies()
     }
 

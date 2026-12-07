@@ -31,18 +31,28 @@ final class LibraryStore {
 
     func apply(clips incoming: [SyncClip], chats newChats: [SyncChat], meetings newMeetings: [SyncMeeting] = [],
                deleted: [(SyncKind, String)]) {
-        for clip in incoming { clips.removeAll { $0.id == clip.id }; clips.append(clip) }
-        for chat in newChats { chats.removeAll { $0.id == chat.id }; chats.append(chat) }
-        for meeting in newMeetings { meetings.removeAll { $0.id == meeting.id }; meetings.append(meeting) }
-        for (kind, id) in deleted {
-            if kind == .clip { clips.removeAll { $0.syncID == id } }
-            if kind == .chat { chats.removeAll { $0.syncID == id } }
-            if kind == .meeting { meetings.removeAll { $0.syncID == id } }
+        // Merged into copies and set once each: one pass, and one change for the views to redraw on
+        // (a full sync brings hundreds of clips at a time).
+        let gone = { (kind: SyncKind) in Set(deleted.filter { $0.0 == kind }.map(\.1)) }
+        let goneClips = gone(.clip), goneChats = gone(.chat), goneMeetings = gone(.meeting)
+        if !incoming.isEmpty || !goneClips.isEmpty {
+            clips = Self.merge(clips, incoming, gone: goneClips).sorted { $0.date > $1.date }
         }
-        clips.sort { $0.date > $1.date }
-        chats.sort { $0.updated > $1.updated }
-        meetings.sort { $0.started > $1.started }
-        LocalFile.save(Saved(clips: clips, chats: chats, meetings: meetings), to: Self.file)
+        if !newChats.isEmpty || !goneChats.isEmpty {
+            chats = Self.merge(chats, newChats, gone: goneChats).sorted { $0.updated > $1.updated }
+        }
+        if !newMeetings.isEmpty || !goneMeetings.isEmpty {
+            meetings = Self.merge(meetings, newMeetings, gone: goneMeetings).sorted { $0.started > $1.started }
+        }
+        LocalFile.saveInBackground(Saved(clips: clips, chats: chats, meetings: meetings), to: Self.file)
+    }
+
+    /// `old` with `new` in place of any of the same id, less those deleted.
+    private static func merge<T: Syncable & Identifiable>(_ old: [T], _ new: [T], gone: Set<String>) -> [T] {
+        // The last of any sent twice in one batch.
+        var latest: [T.ID: T] = [:]
+        for item in new { latest[item.id] = item }
+        return old.filter { latest[$0.id] == nil && !gone.contains($0.syncID) } + latest.values.filter { !gone.contains($0.syncID) }
     }
 
     #if DEBUG

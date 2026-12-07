@@ -109,6 +109,7 @@ public actor CloudSync: CKSyncEngineDelegate {
     /// Stops syncing until `start` is called again. Nothing is lost: the saved state lets the next
     /// start fetch everything that changed meanwhile.
     public func stop() async {
+        flush()
         guard let engine else { return }
         await engine.cancelOperations()
         self.engine = nil
@@ -258,7 +259,31 @@ public actor CloudSync: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: items.map { .saveRecord(RecordCodec.recordID($0.kind, id: $0.id)) })
     }
 
-    private func save() { ledger.save(to: persistence) }
+    /// Writes the ledger once things go quiet for a couple of seconds. The engine reports its state
+    /// several times for each send or fetch, and the ledger (system fields for every record) runs to
+    /// hundreds of KB, sealed and written whole each time. Losing the last moments to a crash only
+    /// means the engine asks again for what it already had.
+    private func save() {
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            saveNow()
+        }
+    }
+    private var saveTask: Task<Void, Never>?
+
+    private func saveNow() {
+        saveTask?.cancel()
+        saveTask = nil
+        ledger.save(to: persistence)
+    }
+
+    /// Writes what's waiting now: before the app may be suspended (a notification's button,
+    /// going to the background) or sync stops.
+    public func flush() {
+        if saveTask != nil { saveNow() }
+    }
 
     // MARK: - CKSyncEngineDelegate
 
@@ -456,7 +481,7 @@ public actor CloudSync: CKSyncEngineDelegate {
         do { try deleted[RecordCodec.zoneID]?.get() } catch let error as CKError where error.code == .zoneNotFound {}
         early = []
         ledger = SyncLedger()
-        save()
+        saveNow()
         status = .off("NotchApp's iCloud data was deleted, and sync is off on every device.")
         log.notice("Erased NotchApp's iCloud data")
     }
@@ -497,7 +522,7 @@ public actor CloudSync: CKSyncEngineDelegate {
         @unknown default:
             break
         }
-        save()
+        saveNow()
     }
 
     private func zoneDeleted(_ reason: CKDatabase.DatabaseChange.Deletion.Reason, engine: CKSyncEngine) async {
@@ -525,7 +550,7 @@ public actor CloudSync: CKSyncEngineDelegate {
         @unknown default:
             break
         }
-        save()
+        saveNow()
     }
 }
 

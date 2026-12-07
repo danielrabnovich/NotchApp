@@ -30,7 +30,7 @@ final class DropStore {
     /// What's arrived, kept in the app's own folder (protected by the passcode).
     static let inbox = LocalFile.folder.appending(path: "From Mac", directoryHint: .isDirectory)
     private static let pieces = LocalFile.folder.appending(path: "Drop Pieces", directoryHint: .isDirectory)
-    private static let outbox = LocalFile.folder.appending(path: "To Mac", directoryHint: .isDirectory)
+    nonisolated private static let outbox = LocalFile.folder.appending(path: "To Mac", directoryHint: .isDirectory)
     /// Where the share extension leaves files for the app to send (App Group, so both can reach it).
     static var shareOutbox: URL { AppGroup.sendToMac }
     private let assembler = DropAssembler(folder: DropStore.pieces)
@@ -98,45 +98,65 @@ final class DropStore {
     // MARK: Sending
 
     /// Sends files to the Mac's Shelf (`macID`: one Mac, or nil for whichever picks it up).
-    /// Returns how many went; folders and files over 40 MB don't.
+    /// Returns how many went; folders and files over 40 MB don't. Copied into the outbox off the
+    /// main thread (up to 40 MB each).
     @discardableResult
-    func send(_ urls: [URL], to macID: String?) -> Int {
-        var items: [SyncItemID] = []
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= SyncDrop.maxSize else { continue }
-            let drop = SyncDrop(name: url.lastPathComponent, size: size, toMac: true, macID: macID)
-            let dir = Self.outbox.appending(path: drop.id.uuidString, directoryHint: .isDirectory)
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let copy = dir.appending(path: url.lastPathComponent)
-            guard (try? FileManager.default.copyItem(at: url, to: copy)) != nil else { continue }
-            outgoing[drop.id] = (drop, copy)
-            sending.append(drop)
-            items += [SyncItemID(.drop, drop.syncID)] + drop.partIDs
-        }
-        if !items.isEmpty { onSend(items) }
-        return items.isEmpty ? 0 : urls.count
+    func send(_ urls: [URL], to macID: String?) async -> Int {
+        let ready = await Task.detached(priority: .userInitiated) {
+            urls.compactMap { url in
+                Self.ready(name: url.lastPathComponent, macID: macID) { copy in
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= SyncDrop.maxSize else { return nil }
+                    return (try? FileManager.default.copyItem(at: url, to: copy)) != nil ? size : nil
+                }
+            }
+        }.value
+        queue(ready)
+        return ready.count
     }
 
     /// Sends data (a photo, say) under a name.
     @discardableResult
-    func send(_ data: Data, named name: String, to macID: String?) -> Int {
-        let tmp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let url = tmp.appending(path: name)
-        guard (try? data.write(to: url)) != nil else { return 0 }
-        defer { try? FileManager.default.removeItem(at: tmp) }
-        return send([url], to: macID)
+    func send(_ data: Data, named name: String, to macID: String?) async -> Int {
+        guard data.count <= SyncDrop.maxSize else { return 0 }
+        let ready = await Task.detached(priority: .userInitiated) {
+            Self.ready(name: name, macID: macID) { file in (try? data.write(to: file)) != nil ? data.count : nil }
+        }.value
+        queue(ready.map { [$0] } ?? [])
+        return ready == nil ? 0 : 1
+    }
+
+    /// A drop with its file in a folder of its own in the outbox, put there by `place` (which says
+    /// how big it is, or nil if it couldn't).
+    nonisolated private static func ready(name: String, macID: String?, place: (URL) -> Int?) -> (drop: SyncDrop, file: URL)? {
+        let id = UUID()
+        let dir = outbox.appending(path: id.uuidString, directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let file = dir.appending(path: name)
+        guard let size = place(file) else {
+            try? FileManager.default.removeItem(at: dir)
+            return nil
+        }
+        return (SyncDrop(id: id, name: name, size: size, toMac: true, macID: macID), file)
+    }
+
+    private func queue(_ ready: [(drop: SyncDrop, file: URL)]) {
+        guard !ready.isEmpty else { return }
+        for (drop, file) in ready {
+            outgoing[drop.id] = (drop, file)
+            sending.append(drop)
+        }
+        onSend(ready.flatMap { [SyncItemID(.drop, $0.drop.syncID)] + $0.drop.partIDs })
     }
 
     /// What the share sheet left to send.
     /// Each in a folder of its own (so two "image.jpg"s don't collide).
-    func sendShared(to macID: String?) {
+    func sendShared(to macID: String?) async {
         let folders = (try? FileManager.default.contentsOfDirectory(at: Self.shareOutbox, includingPropertiesForKeys: nil)) ?? []
         let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
         guard !files.isEmpty else { return }
-        send(files, to: macID)
+        await send(files, to: macID)
         folders.forEach { try? FileManager.default.removeItem(at: $0) }
     }
 

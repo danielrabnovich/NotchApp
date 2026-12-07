@@ -26,7 +26,7 @@ struct NotchAppApp: App {
             case .active:
                 sync.reconcile()
                 sync.resumeIfStopped()
-                sync.drops.sendShared(to: sync.macs.mac?.id) // From the share sheet.
+                Task { await sync.drops.sendShared(to: sync.macs.mac?.id) } // From the share sheet.
                 sync.tasks.pruneOldCompleted()
                 sync.calendar.reload()
                 sync.weather.refreshIfStale()
@@ -38,6 +38,7 @@ struct NotchAppApp: App {
                 if sync.asks.isWaiting { sync.watchForAnswers() }
             case .background:
                 sync.note.saveNow()
+                Task { await sync.flush() }
                 AppDelegate.scheduleRefresh()
             default:
                 break
@@ -83,8 +84,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         nonisolated(unsafe) let task = task
         let work = Task { @MainActor in
             SyncCenter.shared.reconcile()
-            SyncCenter.shared.drops.sendShared(to: SyncCenter.shared.macs.mac?.id)
+            await SyncCenter.shared.drops.sendShared(to: SyncCenter.shared.macs.mac?.id)
             await SyncCenter.shared.syncNow()
+            await SyncCenter.shared.flush()
             task.setTaskCompleted(success: !Task.isCancelled)
         }
         // iOS calls this from any queue: @Sendable keeps it off the main actor.
