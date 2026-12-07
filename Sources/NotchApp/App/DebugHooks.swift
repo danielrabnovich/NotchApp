@@ -298,6 +298,13 @@ enum DebugHooks {
             }
         case "newchat": ChatWindow.shared.toggleNewChat()
         case "chatsend": ChatStore.shared.send(parts.dropFirst().joined(separator: " "))
+        case "route": // route <query>: where Search would send it (the model's choice, else the fallback's), without searching
+            let query = parts.dropFirst().joined(separator: " ")
+            Task {
+                let fallback = Router.understandWithoutAI(query).route.rawValue
+                let routed = await AITool.$current.withValue(.search) { try? await Router.understand(query) }
+                log("ROUTE \(query) → \(routed?.route.rawValue ?? "model failed") (fallback: \(fallback))")
+            }
         case "chatstop": ChatStore.shared.stop()
         case "chatretry": ChatStore.shared.retry()
         case "chatopen": // chatopen <n>: the nth earlier chat, newest first
