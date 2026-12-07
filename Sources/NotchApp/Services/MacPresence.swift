@@ -43,36 +43,41 @@ final class MacPresence {
         DispatchQueue.main.asyncAfter(deadline: .now() + 20) { Task { await MacSync.shared.sweepAgents() } }
         let agentsMonitor = AgentMonitor.shared, battery = BatteryMonitor.shared, media = MediaController.shared
         let settings = AppSettings.shared
-        watching = Publishers.MergeMany(
-            agentsMonitor.$sessions.map { _ in () }.eraseToAnyPublisher(),
-            battery.$level.map { _ in () }.eraseToAnyPublisher(),
-            battery.$isCharging.map { _ in () }.eraseToAnyPublisher(),
-            battery.$isPluggedIn.map { _ in () }.eraseToAnyPublisher(),
-            media.$title.map { _ in () }.eraseToAnyPublisher(),
-            media.$isPlaying.map { _ in () }.eraseToAnyPublisher(),
-            media.$artwork.map { _ in () }.eraseToAnyPublisher(),
-            settings.$agentsEnabled.map { _ in () }.eraseToAnyPublisher(),
-            settings.$iPhoneShowMac.map { _ in () }.eraseToAnyPublisher(),
-            AgentUsageStore.shared.$archive.map { _ in () }.eraseToAnyPublisher(),
+        // A typed list, not one MergeMany(…) of two dozen chains: CI's compiler gave up type-checking that.
+        func ping<P: Publisher>(_ publisher: P) -> AnyPublisher<Void, Never> where P.Failure == Never {
+            publisher.map { _ in () }.eraseToAnyPublisher()
+        }
+        let changes: [AnyPublisher<Void, Never>] = [
+            ping(agentsMonitor.$sessions),
+            ping(battery.$level),
+            ping(battery.$isCharging),
+            ping(battery.$isPluggedIn),
+            ping(media.$title),
+            ping(media.$isPlaying),
+            ping(media.$artwork),
+            ping(settings.$agentsEnabled),
+            ping(settings.$iPhoneShowMac),
+            ping(AgentUsageStore.shared.$archive),
             // The Duo: low power, the network, the volume (the charge is above).
-            battery.$lowPowerMode.map { _ in () }.eraseToAnyPublisher(),
-            NetworkMonitor.shared.$info.map { _ in () }.eraseToAnyPublisher(),
-            AudioOutputManager.shared.$level.map { _ in () }.eraseToAnyPublisher(),
-            AudioOutputManager.shared.$muted.map { _ in () }.eraseToAnyPublisher(),
+            ping(battery.$lowPowerMode),
+            ping(NetworkMonitor.shared.$info),
+            ping(AudioOutputManager.shared.$level),
+            ping(AudioOutputManager.shared.$muted),
             // A Mac without a battery: the processor's load, which its Duo shows instead.
-            SystemMonitor.shared.$snapshot.filter { _ in !battery.hasBattery }.map { _ in () }.eraseToAnyPublisher(),
+            ping(SystemMonitor.shared.$snapshot.filter { _ in !battery.hasBattery }),
             // The switches the phone's control cards show.
-            KeepAwake.shared.$isActive.map { _ in () }.eraseToAnyPublisher(),
-            KeepAwake.shared.$endsAt.map { _ in () }.eraseToAnyPublisher(),
-            TimerStore.shared.$state.map { _ in () }.eraseToAnyPublisher(),
-            ControlsService.shared.$darkMode.map { _ in () }.eraseToAnyPublisher(),
-            ControlsService.shared.$micMuted.map { _ in () }.eraseToAnyPublisher(),
-            SystemTweaks.shared.$nightShiftOn.map { _ in () }.eraseToAnyPublisher(),
-            SystemTweaks.shared.$desktopIconsHidden.map { _ in () }.eraseToAnyPublisher(),
-            DistributedNotificationCenter.default().publisher(for: Notification.Name("AppleInterfaceThemeChangedNotification"))
-                .receive(on: DispatchQueue.main).map { _ in () }.eraseToAnyPublisher()
-        )
-        .sink { [weak self] in self?.schedule() }
+            ping(KeepAwake.shared.$isActive),
+            ping(KeepAwake.shared.$endsAt),
+            ping(TimerStore.shared.$state),
+            ping(ControlsService.shared.$darkMode),
+            ping(ControlsService.shared.$micMuted),
+            ping(SystemTweaks.shared.$nightShiftOn),
+            ping(SystemTweaks.shared.$desktopIconsHidden),
+            ping(DistributedNotificationCenter.default().publisher(for: Notification.Name("AppleInterfaceThemeChangedNotification"))
+                .receive(on: DispatchQueue.main))
+        ]
+        watching = Publishers.MergeMany(changes)
+            .sink { [weak self] in self?.schedule() }
         schedule()
         WakeInfo.shared.start()
     }
