@@ -73,9 +73,14 @@ final class AppIndex: @unchecked Sendable {
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil,
                                                           queue: nil) { [weak self] note in
+            // Only apps someone would search for: helpers and updaters starting from ~/Library are
+            // never listed, and a rescan each time one starts kept the index busy.
+            let home = FileManager.default.homeDirectoryForCurrentUser.path
             guard let self, let url = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleURL,
-                  url.path.hasPrefix("/Applications") || url.path.hasPrefix(FileManager.default.homeDirectoryForCurrentUser.path) else { return }
-            lock.lock(); let known = apps.contains { $0.url.standardizedFileURL == url.standardizedFileURL }; lock.unlock()
+                  url.path.hasPrefix("/Applications/") || url.path.hasPrefix(home + "/Applications/"),
+                  !url.deletingLastPathComponent().path.contains(".app/") else { return }
+            // Before the first scan lands nothing is known yet; that scan will find it.
+            lock.lock(); let known = apps.isEmpty || apps.contains { $0.url.standardizedFileURL == url.standardizedFileURL }; lock.unlock()
             if !known { rescanSoon() }
         }
     }

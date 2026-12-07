@@ -79,12 +79,21 @@ final class ImageIndex: ObservableObject {
     }
 
     private let launched = Date()
+    /// A refresh asked for in the first minute is waiting to run. Several are asked for at launch
+    /// (the setting, folder access, wake): one waits, or the second would find the first pass
+    /// running and set `again`, walking every folder twice.
+    private var held = false
 
     func refresh() {
         guard AppSettings.shared.imageIndexing else { return }
         let wait = 60 - Date().timeIntervalSince(launched)
         if wait > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.refresh() }
+            guard !held else { return }
+            held = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.held = false
+                self?.refresh()
+            }
             return
         }
         guard task == nil else { again = true; return }
@@ -173,6 +182,8 @@ final class ImageIndex: ObservableObject {
         DebugHooks.log("ImageIndex: \(files.count) images, \(todo.count) to index (clip: \(canEmbed))")
         await progress(store.count, todo.count)
 
+        // Saved once a minute, not every so many pictures: each save writes the whole index (MBs).
+        var saved = Date()
         for (i, (path, modified)) in todo.enumerated() {
             if Task.isCancelled || ProcessInfo.processInfo.isLowPowerModeEnabled { break }
             // A hot Mac, or a big backlog on battery (the first pass over a photo library), waits for
@@ -192,7 +203,7 @@ final class ImageIndex: ObservableObject {
             }
             store.set(path, entry)
             if i % 5 == 4 { await progress(store.count, todo.count - i - 1) }
-            if i % 50 == 49 { store.save() }
+            if Date().timeIntervalSince(saved) > 60 { store.save(); saved = Date() }
         }
         store.save()
         await progress(store.count, 0)
