@@ -360,22 +360,28 @@ final class Recall: ObservableObject {
         var text = axText
         var labels: [String] = []
         var ocr = false
-        if let image {
-            let classify = VNClassifyImageRequest()
+        // Only windows without much text are looked at by Vision, and only one model at a time
+        // (each is 150–200 MB while it works, freed again after): the words come off the picture
+        // first, and only a picture that's still mostly wordless (a photo, a video) gets labels.
+        // Labels on a window of text came out as "document", "screenshot".
+        if let image, needsOCR {
             let read = VNRecognizeTextRequest()
             read.recognitionLevel = .accurate
             read.usesLanguageCorrection = true
             // With a time limit: text recognition has been seen to sit in the framework for two
             // minutes on one window (Setup Assistant), holding the picture and every later capture.
-            let done = autoreleasepool { ImageIndex.perform(needsOCR ? [classify, read] : [classify], on: image, timeout: 20) }
-            if done == nil { DebugHooks.log("Recall: Vision timed out on \(target.appName ?? "?"), keeping its text without the picture's") }
             // Results only once Vision is done with them: a timed-out request is still running.
-            if done != nil {
-                labels = (classify.results ?? []).filter { $0.confidence >= 0.3 }.prefix(10).map(\.identifier)
-            }
-            if needsOCR, done != nil {
+            if autoreleasepool(invoking: { ImageIndex.perform([read], on: image, timeout: 20) }) != nil {
                 let lines = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
                 if lines.count > text.count { text = lines; ocr = true }
+                if text.count < 200 {
+                    let classify = VNClassifyImageRequest()
+                    if autoreleasepool(invoking: { ImageIndex.perform([classify], on: image, timeout: 20) }) != nil {
+                        labels = (classify.results ?? []).filter { $0.confidence >= 0.3 }.prefix(10).map(\.identifier)
+                    }
+                }
+            } else {
+                DebugHooks.log("Recall: Vision timed out on \(target.appName ?? "?"), keeping its text without the picture's")
             }
         }
         let afterText = Date()
