@@ -604,9 +604,11 @@ private struct Sparkline: View {
     @ViewBuilder private func series(_ values: [Double], color: Color, line: Bool) -> some View {
         let length = SystemMonitor.historyLength
         if values.count > 1 {
-            Graph { r in Self.area(Self.points(values, in: r, length: length), bottom: r.height) }
-                .fill(LinearGradient(colors: [color.opacity(line ? 0.45 : 0.7), color.opacity(line ? 0.02 : 0.25)],
-                                     startPoint: .top, endPoint: .bottom))
+            // A gradient clipped to the area, not a shape filled with one: SwiftUI draws a shape's
+            // gradient fill with its GPU renderer (the ~190 MB start-up `Graph` avoids).
+            LinearGradient(colors: [color.opacity(line ? 0.45 : 0.7), color.opacity(line ? 0.02 : 0.25)],
+                           startPoint: .top, endPoint: .bottom)
+                .clipShape(Graph { r in Self.area(Self.points(values, in: r, length: length), bottom: r.height) })
             if line {
                 Graph { r in Path { $0.addLines(Self.points(values, in: r, length: length)) } }
                     .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))

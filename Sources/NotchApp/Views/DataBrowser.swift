@@ -992,14 +992,19 @@ private struct DayRibbon: View {
                         let base = rect(run).width > 8 ? rect(run).insetBy(dx: 0.75, dy: 0) : rect(run)
                         let r = on ? base.insetBy(dx: -1, dy: -3) : base
                         let tint = tints[run.key] ?? .gray
-                        let shape = Graph { _ in Path(roundedRect: r, cornerRadius: min(7, r.width / 2), style: .continuous) }
-                        // Lit from above, as the sidebar's icon squares are: the gradient over the stretch's own height.
-                        shape.fill(LinearGradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)],
-                                                  startPoint: UnitPoint(x: 0.5, y: r.minY / Self.track),
-                                                  endPoint: UnitPoint(x: 0.5, y: r.maxY / Self.track)))
-                        if !dim {
-                            shape.stroke(.white.opacity(on ? 0.85 : 0.2), lineWidth: on ? 1.5 : 0.5)
+                        // A real RoundedRectangle, placed: a gradient in a custom path is drawn by
+                        // SwiftUI's GPU renderer (see `Graph`), one in its own shapes isn't.
+                        let shape = RoundedRectangle(cornerRadius: min(7, r.width / 2), style: .continuous)
+                        ZStack {
+                            // Lit from above, as the sidebar's icon squares are.
+                            shape.fill(LinearGradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)],
+                                                      startPoint: .top, endPoint: .bottom))
+                            if !dim {
+                                shape.stroke(.white.opacity(on ? 0.85 : 0.2), lineWidth: on ? 1.5 : 0.5)
+                            }
                         }
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
                     }
                 }
                 .frame(height: Self.track)

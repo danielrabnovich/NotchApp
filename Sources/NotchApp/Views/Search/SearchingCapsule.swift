@@ -19,12 +19,9 @@ struct SearchingCapsule: View {
     var body: some View {
         let colored = AppSettings.shared.searchBarEffect == .glow
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: Motion.reduced)) { context in
-            let t = context.date.timeIntervalSinceReferenceDate
-            Canvas { gc, size in
-                draw(in: &gc, size: size, t: t, colored: colored)
-            }
+            light(t: context.date.timeIntervalSinceReferenceDate, colored: colored)
         }
-        // Room round the capsule for the light's bloom, which the canvas would otherwise cut off.
+        // Room round the capsule for the light's bloom.
         .padding(-margin)
         .frame(width: width, height: height)
         .overlay {
@@ -39,10 +36,21 @@ struct SearchingCapsule: View {
         .allowsHitTesting(false)
     }
 
-    private func draw(in gc: inout GraphicsContext, size: CGSize, t: Double, colored: Bool) {
+    /// Each piece of the light: where it runs, its colour and how strong it is.
+    private struct Piece {
+        let path: Path
+        let color: Color
+        let fade: Double
+        let head: Bool
+    }
+
+    // Shapes, not a Canvas: the first Canvas in the notch starts SwiftUI's GPU renderer for it
+    // (~190 MB for a few seconds, the first search after launch). See `Graph`.
+    @ViewBuilder private func light(t: Double, colored: Bool) -> some View {
+        let size = CGSize(width: width + margin * 2, height: height + margin * 2)
         let line = max(1.2, height * 0.055)
         let track = CapsuleTrack(rect: CGRect(origin: .zero, size: size).insetBy(dx: margin + line / 2, dy: margin + line / 2))
-        let outline = Path(roundedRect: track.rect, cornerRadius: track.rect.height / 2, style: .continuous)
+        let outline = RoundedRectangle(cornerRadius: track.rect.height / 2, style: .continuous)
 
         // The lap eases a little on the long sides and hurries round the ends, like something
         // carried along the edge rather than a dot on a clock.
@@ -52,27 +60,11 @@ struct SearchingCapsule: View {
         let tail = 0.38 + 0.08 * sin(t * 2 * .pi * 0.35)
         let color: (Double) -> Color = { p in colored ? SearchGlow.color(at: p + t * 0.08) : .white }
 
-        if filled {
-            gc.fill(outline, with: .linearGradient(Gradient(colors: [.white.opacity(0.09), .white.opacity(0.03)]),
-                                                   startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-            // The light colours the inside where it is, as the bar's wash does.
-            gc.drawLayer { wash in
-                wash.clip(to: outline)
-                wash.addFilter(.blur(radius: height * 0.3))
-                let at = track.point(at: head)
-                let r = height * 0.55
-                wash.fill(Path(ellipseIn: CGRect(x: at.x - r, y: at.y - r, width: r * 2, height: r * 2)),
-                          with: .color(color(head).opacity(colored ? 0.32 : 0.12)))
-            }
-        }
-        gc.stroke(outline, with: .color(.white.opacity(filled ? 0.12 : 0.18)), lineWidth: line)
-
         // The light: a run of short strokes behind the head, fading out. A second, fainter one
         // opposite keeps the bigger capsule from looking lopsided.
         let comets: [(offset: Double, strength: Double)] = filled ? [(0, 1), (0.5, 0.35)] : [(0, 1)]
         let steps = 28
-        // Each piece of the light: where it runs, its colour and how strong it is.
-        let pieces: [(path: Path, color: Color, fade: Double, head: Bool)] = comets.flatMap { comet in
+        let pieces: [Piece] = comets.flatMap { comet in
             (0..<steps).map { k in
                 let a = head + comet.offset - tail * Double(k) / Double(steps)
                 let b = head + comet.offset - tail * Double(k + 1) / Double(steps)
@@ -80,22 +72,52 @@ struct SearchingCapsule: View {
                 path.move(to: track.point(at: a))
                 path.addLine(to: track.point(at: (a + b) / 2))
                 path.addLine(to: track.point(at: b))
-                return (path, color(a), pow(1 - Double(k) / Double(steps), 1.8) * comet.strength, k == 0)
+                return Piece(path: path, color: color(a), fade: pow(1 - Double(k) / Double(steps), 1.8) * comet.strength, head: k == 0)
             }
         }
-        // Its bloom, blurred as one layer. (Blurring each piece on its own left a dark box round
-        // the canvas on screen.)
-        gc.drawLayer { glow in
-            glow.addFilter(.blur(radius: line * 2.2))
-            for p in pieces {
-                glow.stroke(p.path, with: .color(p.color.opacity(0.7 * p.fade)), style: StrokeStyle(lineWidth: line * 3, lineCap: .round))
+
+        ZStack(alignment: .topLeading) {
+            if filled {
+                outline
+                    .fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
+                    .frame(width: track.rect.width, height: track.rect.height)
+                    .offset(x: track.rect.minX, y: track.rect.minY)
+                // The light colours the inside where it is, as the bar's wash does.
+                let at = track.point(at: head)
+                let r = height * 0.55
+                Circle()
+                    .fill(color(head).opacity(colored ? 0.32 : 0.12))
+                    .frame(width: r * 2, height: r * 2)
+                    .offset(x: at.x - r, y: at.y - r)
+                    .blur(radius: height * 0.3)
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .mask(alignment: .topLeading) {
+                        outline.frame(width: track.rect.width, height: track.rect.height)
+                            .offset(x: track.rect.minX, y: track.rect.minY)
+                    }
+            }
+            outline
+                .stroke(.white.opacity(filled ? 0.12 : 0.18), lineWidth: line)
+                .frame(width: track.rect.width, height: track.rect.height)
+                .offset(x: track.rect.minX, y: track.rect.minY)
+            // Its bloom, blurred as one layer.
+            ZStack {
+                ForEach(pieces.indices, id: \.self) { i in
+                    let p = pieces[i]
+                    Graph { _ in p.path }
+                        .stroke(p.color.opacity(0.7 * p.fade), style: StrokeStyle(lineWidth: line * 3, lineCap: .round))
+                }
+            }
+            .blur(radius: line * 2.2)
+            ForEach(pieces.indices, id: \.self) { i in
+                let p = pieces[i]
+                // Butt ends: round ones overlap where the pieces meet and the tail reads as dots.
+                Graph { _ in p.path }
+                    .stroke(p.color.opacity(0.95 * p.fade),
+                            style: StrokeStyle(lineWidth: line * (0.7 + 0.5 * p.fade), lineCap: p.head ? .round : .butt))
             }
         }
-        for p in pieces {
-            // Butt ends: round ones overlap where the pieces meet and the tail reads as dots.
-            gc.stroke(p.path, with: .color(p.color.opacity(0.95 * p.fade)),
-                      style: StrokeStyle(lineWidth: line * (0.7 + 0.5 * p.fade), lineCap: p.head ? .round : .butt))
-        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 }
 
