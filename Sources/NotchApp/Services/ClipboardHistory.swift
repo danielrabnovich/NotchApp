@@ -99,8 +99,27 @@ final class ClipboardHistory: ObservableObject {
     nonisolated static let skippedApps: Set<String> = [
         "com.agilebits.onepassword7", "com.1password.1password", "com.bitwarden.desktop", "com.apple.Passwords",
         "com.apple.keychainaccess", "in.sinew.Enpass-Desktop", "com.lastpass.LastPass", "com.dashlane.Dashlane",
-        "org.keepassxc.keepassxc", "com.callpod.keeper.mac",
+        "org.keepassxc.keepassxc", "com.callpod.keeper.mac", "com.8bit.bitwarden",
+        // Authenticators (one-time codes) and the Proton apps that hold passwords.
+        "me.proton.authenticator", "me.proton.pass.electron", "me.proton.pass", "com.authy.authy-mac",
+        "io.ente.auth.mac", "com.yubico.yubioath", "com.yubico.authenticator",
     ]
+
+    /// Words in an app's name or bundle ID that say it holds passwords or one-time codes, for the
+    /// ones not listed above (there are many small authenticators).
+    nonisolated static let secretWords = ["authenticator", "password", "passwords", "2fa", "otp", "keychain", "1password", "bitwarden", "keepass"]
+
+    /// A password manager or authenticator: never kept in clipboard history, never seen by Recall.
+    nonisolated static func keepsSecrets(bundleID: String?, name: String?) -> Bool {
+        if let bundleID, skippedApps.contains(bundleID) { return true }
+        func parts(_ s: String?) -> [String] {
+            (s ?? "").lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        }
+        let words = parts(name) + parts(bundleID)
+        return words.contains { word in
+            secretWords.contains(word) || word.hasSuffix("authenticator") || word.hasPrefix("otp") || word.hasSuffix("otp")
+        }
+    }
 
     private init() {}
 
@@ -155,7 +174,8 @@ final class ClipboardHistory: ObservableObject {
         let types = Set((pb.types ?? []).map(\.rawValue))
         guard !Self.isPrivate(types: types) else { return }
         let source = types.contains(Self.ownType.rawValue) ? Bundle.main.bundleIdentifier : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        if let source, Self.skippedApps.contains(source) { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        if let source, Self.keepsSecrets(bundleID: source, name: source == front?.bundleIdentifier ? front?.localizedName : nil) { return }
         if AppSettings.shared.cleanLinks { cleanLink(pb) }
         guard AppSettings.shared.clipboardHistory, let clip = capture(pb, source: source) else { return }
         add(clip)
@@ -186,14 +206,31 @@ final class ClipboardHistory: ObservableObject {
             // Very long copies are kept in full but capped, so the history file stays small.
             return Clip(id: UUID(), kind: isLink ? .link : .text, text: String(string.prefix(20_000)), date: Date(), sourceBundleID: source)
         }
-        if let image = NSImage(pasteboard: pb), let png = Self.png(image, maxSide: 1600) {
-            let id = UUID()
+        if let data = Self.imageData(pb) {
+            // Made smaller, encoded and sealed off the main thread, and added once it's written: a
+            // big screenshot decoded whole here held up the notch and cost tens of MB for a moment.
+            let id = UUID(), date = Date()
             let name = "\(id.uuidString).png"
-            // Sealed like the rest of the history (DataVault): pictures copied can be as private as text.
-            guard DataVault.write(png, to: folder.appendingPathComponent(name)) else { return nil }
-            return Clip(id: id, kind: .image, imageFile: name, date: Date(), sourceBundleID: source)
+            let file = folder.appendingPathComponent(name)
+            DispatchQueue.global(qos: .userInitiated).async {
+                // Sealed like the rest of the history (DataVault): pictures copied can be as private as text.
+                guard let png = autoreleasepool(invoking: { Self.png(data, maxSide: 1600) }),
+                      DataVault.write(png, to: file) else { return }
+                DispatchQueue.main.async {
+                    ClipboardHistory.shared.add(Clip(id: id, kind: .image, imageFile: name, date: date, sourceBundleID: source))
+                }
+            }
         }
         return nil
+    }
+
+    /// The copied picture's own bytes (encoded, so cheap to hold), or a TIFF of whatever else
+    /// AppKit can read as an image (a PDF, say).
+    private static func imageData(_ pb: NSPasteboard) -> Data? {
+        let types: [NSPasteboard.PasteboardType] = [.png, .tiff, NSPasteboard.PasteboardType(UTType.jpeg.identifier),
+                                                    NSPasteboard.PasteboardType(UTType.heic.identifier)]
+        for type in types { if let data = pb.data(forType: type) { return data } }
+        return NSImage(pasteboard: pb)?.tiffRepresentation
     }
 
     private func add(_ clip: Clip) {
@@ -501,15 +538,17 @@ final class ClipboardHistory: ObservableObject {
         }
     }
 
-    private static func png(_ image: NSImage, maxSide: CGFloat) -> Data? {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
-        let scale = min(1, maxSide / CGFloat(max(cg.width, cg.height)))
-        let w = Int(CGFloat(cg.width) * scale), h = Int(CGFloat(cg.height) * scale)
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.interpolationQuality = .high
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        guard let scaled = ctx.makeImage() else { return nil }
-        return NSBitmapImageRep(cgImage: scaled).representation(using: .png, properties: [:])
+    /// At most `maxSide` pixels on the long side, decoded at that size (ImageIO), as PNG.
+    nonisolated private static func png(_ data: Data, maxSide: CGFloat) -> Data? {
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                        kCGImageSourceCreateThumbnailWithTransform: true,
+                                        kCGImageSourceShouldCacheImmediately: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: maxSide]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let out = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(out, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? out as Data : nil
     }
 }

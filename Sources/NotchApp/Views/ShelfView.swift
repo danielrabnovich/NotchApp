@@ -569,6 +569,9 @@ private struct ShelfFileMenu: View {
         Divider()
         ShareLink(items: urls) { Label("Share…", systemImage: "square.and.arrow.up") }
         MenuItem("AirDrop…", "dot.radiowaves.left.and.right") { ShelfStore.airDrop(urls) }
+        if ShelfSync.shared.canSend {
+            MenuItem("Send to iPhone", "iphone.gen3") { ShelfSync.shared.send(urls) }
+        }
         if AppSettings.shared.taildropZone, TaildropService.cli != nil {
             MenuItem("Taildrop…", "paperplane") { TaildropService.shared.offer(urls) }
         }

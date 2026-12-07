@@ -588,48 +588,53 @@ private struct Sparkline: View {
     let color: Color
     var underColor: Color = .clear
 
+    // Shapes, not a Canvas: the first Canvas in the notch starts SwiftUI's GPU renderer for its
+    // window (~190 MB for a few seconds, ~10 MB for good). See `Graph`.
     var body: some View {
-        Canvas { ctx, size in
-            for f in [0.5] {
-                let y = size.height * (1 - f)
-                var grid = Path()
-                grid.move(to: CGPoint(x: 0, y: y))
-                grid.addLine(to: CGPoint(x: size.width, y: y))
-                ctx.stroke(grid, with: .color(.white.opacity(0.07)), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-            }
-            var base = Path()
-            base.move(to: CGPoint(x: 0, y: size.height - 0.5))
-            base.addLine(to: CGPoint(x: size.width, y: size.height - 0.5))
-            ctx.stroke(base, with: .color(.white.opacity(0.1)), lineWidth: 1)
-
-            draw(values, color: color, in: &ctx, size: size, line: true)
-            if let under { draw(under, color: underColor, in: &ctx, size: size, line: false) }
+        ZStack {
+            Graph { r in Path { $0.move(to: CGPoint(x: 0, y: r.height * 0.5)); $0.addLine(to: CGPoint(x: r.width, y: r.height * 0.5)) } }
+                .stroke(.white.opacity(0.07), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+            Graph { r in Path { $0.move(to: CGPoint(x: 0, y: r.height - 0.5)); $0.addLine(to: CGPoint(x: r.width, y: r.height - 0.5)) } }
+                .stroke(.white.opacity(0.1), lineWidth: 1)
+            series(values, color: color, line: true)
+            if let under { series(under, color: underColor, line: false) }
         }
     }
 
-    private func draw(_ values: [Double], color: Color, in ctx: inout GraphicsContext, size: CGSize, line: Bool) {
-        guard values.count > 1 else { return }
-        let step = size.width / CGFloat(SystemMonitor.historyLength - 1)
-        let points = values.enumerated().map { i, v in
-            CGPoint(x: size.width - CGFloat(values.count - 1 - i) * step,
-                    y: size.height * (1 - CGFloat(min(1, max(0, v)))))
-        }
-        var stroke = Path()
-        stroke.addLines(points)
-        var area = stroke
-        area.addLine(to: CGPoint(x: points.last!.x, y: size.height))
-        area.addLine(to: CGPoint(x: points.first!.x, y: size.height))
-        area.closeSubpath()
-
-        ctx.fill(area, with: .linearGradient(
-            Gradient(colors: [color.opacity(line ? 0.45 : 0.7), color.opacity(line ? 0.02 : 0.25)]),
-            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-        if line {
-            ctx.stroke(stroke, with: .color(color), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            if let last = points.last {
-                ctx.fill(Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5)), with: .color(color))
+    @ViewBuilder private func series(_ values: [Double], color: Color, line: Bool) -> some View {
+        let length = SystemMonitor.historyLength
+        if values.count > 1 {
+            // A gradient clipped to the area, not a shape filled with one: SwiftUI draws a shape's
+            // gradient fill with its GPU renderer (the ~190 MB start-up `Graph` avoids).
+            LinearGradient(colors: [color.opacity(line ? 0.45 : 0.7), color.opacity(line ? 0.02 : 0.25)],
+                           startPoint: .top, endPoint: .bottom)
+                .clipShape(Graph { r in Self.area(Self.points(values, in: r, length: length), bottom: r.height) })
+            if line {
+                Graph { r in Path { $0.addLines(Self.points(values, in: r, length: length)) } }
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                Graph { r in
+                    guard let last = Self.points(values, in: r, length: length).last else { return Path() }
+                    return Path(ellipseIn: CGRect(x: last.x - 2.5, y: last.y - 2.5, width: 5, height: 5))
+                }
+                .fill(color)
             }
         }
+    }
+
+    nonisolated private static func points(_ values: [Double], in r: CGRect, length: Int) -> [CGPoint] {
+        let step = r.width / CGFloat(length - 1)
+        return values.enumerated().map { i, v in
+            CGPoint(x: r.width - CGFloat(values.count - 1 - i) * step, y: r.height * (1 - CGFloat(min(1, max(0, v)))))
+        }
+    }
+
+    nonisolated private static func area(_ points: [CGPoint], bottom: CGFloat) -> Path {
+        var area = Path()
+        area.addLines(points)
+        area.addLine(to: CGPoint(x: points.last!.x, y: bottom))
+        area.addLine(to: CGPoint(x: points.first!.x, y: bottom))
+        area.closeSubpath()
+        return area
     }
 }
 

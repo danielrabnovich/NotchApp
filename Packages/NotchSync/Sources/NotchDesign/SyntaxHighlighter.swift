@@ -3,8 +3,8 @@ import SwiftUI
 /// Colours code in answers: keywords, strings, comments, numbers, types, function calls and
 /// decorators, in Xcode's dark palette. One pass over the text; no grammar, just enough to read
 /// quickly. The language comes from the fence ("```python"), or is guessed.
-enum SyntaxHighlighter {
-    enum Language {
+public enum SyntaxHighlighter {
+    public enum Language: Sendable {
         case swift, python, javascript, go, rust, c, shell, sql, ruby, json, yaml, generic
     }
 
@@ -20,7 +20,7 @@ enum SyntaxHighlighter {
         static let key = Color(red: 0.63, green: 0.6, blue: 1)
     }
 
-    static func language(named name: String?, code: String) -> Language {
+    public static func language(named name: String?, code: String) -> Language {
         switch name?.lowercased().trimmingCharacters(in: .whitespaces) ?? "" {
         case "swift": return .swift
         case "python", "py", "python3": return .python
@@ -70,7 +70,7 @@ enum SyntaxHighlighter {
         }
     }
 
-    static func highlight(_ code: String, language name: String?) -> AttributedString {
+    public static func highlight(_ code: String, language name: String?) -> AttributedString {
         let lang = language(named: name, code: code)
         let words = keywords(lang)
         let lineComments: [String] = switch lang {

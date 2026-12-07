@@ -217,36 +217,43 @@ private struct RateGraph: View {
     let down: [Double]
     let up: [Double]
 
+    // Shapes, not a Canvas (see `Graph`).
     var body: some View {
-        Canvas { ctx, size in
-            let mid = size.height * 0.62
-            let peak = max(64_000, (down + up).max() ?? 0) * 1.15
-            var axis = Path()
-            axis.move(to: CGPoint(x: 0, y: mid))
-            axis.addLine(to: CGPoint(x: size.width, y: mid))
-            ctx.stroke(axis, with: .color(.white.opacity(0.1)), lineWidth: 1)
-            draw(down, above: true, room: mid, peak: peak, color: ToolsPalette.down, ctx: &ctx, size: size, mid: mid)
-            draw(up, above: false, room: size.height - mid, peak: peak, color: ToolsPalette.up, ctx: &ctx, size: size, mid: mid)
+        ZStack {
+            Graph { r in Path { $0.move(to: CGPoint(x: 0, y: r.height * 0.62)); $0.addLine(to: CGPoint(x: r.width, y: r.height * 0.62)) } }
+                .stroke(.white.opacity(0.1), lineWidth: 1)
+            series(down, above: true, color: ToolsPalette.down)
+            series(up, above: false, color: ToolsPalette.up)
         }
     }
 
-    private func draw(_ values: [Double], above: Bool, room: CGFloat, peak: Double, color: Color,
-                      ctx: inout GraphicsContext, size: CGSize, mid: CGFloat) {
-        // A couple of points just draw a tick at the edge; wait for a few seconds of history.
-        guard values.count > 3 else { return }
-        let step = size.width / CGFloat(NetworkMonitor.historyLength - 1)
+    // A couple of points just draw a tick at the edge; wait for a few seconds of history.
+    @ViewBuilder private func series(_ values: [Double], above: Bool, color: Color) -> some View {
+        let length = NetworkMonitor.historyLength
+        if values.count > 3 {
+            Graph { r in path(values, above: above, in: r, length: length, closed: true) }
+                .fill(color.opacity(0.28))
+            Graph { r in path(values, above: above, in: r, length: length, closed: false) }
+                .stroke(color, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+        }
+    }
+
+    nonisolated private func path(_ values: [Double], above: Bool, in r: CGRect, length: Int, closed: Bool) -> Path {
+        let mid = r.height * 0.62
+        let room = above ? mid : r.height - mid
+        let peak = max(64_000, (down + up).max() ?? 0) * 1.15
+        let step = r.width / CGFloat(length - 1)
         let points = values.enumerated().map { i, v in
-            CGPoint(x: size.width - CGFloat(values.count - 1 - i) * step,
+            CGPoint(x: r.width - CGFloat(values.count - 1 - i) * step,
                     y: mid + (above ? -1 : 1) * room * CGFloat(min(1, v / peak)))
         }
         var line = Path()
         line.addLines(points)
-        var area = line
-        area.addLine(to: CGPoint(x: points.last!.x, y: mid))
-        area.addLine(to: CGPoint(x: points.first!.x, y: mid))
-        area.closeSubpath()
-        ctx.fill(area, with: .color(color.opacity(0.28)))
-        ctx.stroke(line, with: .color(color), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+        guard closed else { return line }
+        line.addLine(to: CGPoint(x: points.last!.x, y: mid))
+        line.addLine(to: CGPoint(x: points.first!.x, y: mid))
+        line.closeSubpath()
+        return line
     }
 }
 

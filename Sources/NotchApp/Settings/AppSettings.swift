@@ -230,6 +230,23 @@ final class AppSettings: ObservableObject {
 
     // Notes, downloads, mixer
     @Published var notesEnabled: Bool { didSet { defaults.set(notesEnabled, forKey: "notesEnabled") } }
+    /// Tasks and Notes with NotchApp on iPhone, through iCloud (only in a copy signed for iCloud).
+    @Published var iPhoneSync: Bool { didSet { defaults.set(iPhoneSync, forKey: "iPhoneSync"); MacSync.shared.settingChanged() } }
+    /// This Mac's agents, battery and music on NotchApp for iPhone (with iPhoneSync).
+    @Published var iPhoneShowMac: Bool { didSet { defaults.set(iPhoneShowMac, forKey: "iPhoneShowMac") } }
+    /// NotchApp on iPhone may ask this Mac things: Search, Guide agents, a few commands.
+    @Published var iPhoneRequests: Bool { didSet { defaults.set(iPhoneRequests, forKey: "iPhoneRequests") } }
+    /// Clipboard history (texts and links) on NotchApp for iPhone.
+    @Published var iPhoneClipboard: Bool { didSet { defaults.set(iPhoneClipboard, forKey: "iPhoneClipboard") } }
+    /// The chat window's conversations on NotchApp for iPhone.
+    @Published var iPhoneChats: Bool { didSet { defaults.set(iPhoneChats, forKey: "iPhoneChats") } }
+    /// Kept calls' notes and transcripts on NotchApp for iPhone (off until turned on: calls are private).
+    @Published var iPhoneMeetings: Bool { didSet { defaults.set(iPhoneMeetings, forKey: "iPhoneMeetings") } }
+    /// NotchApp on iPhone may ask this Mac to search Recall (answers go back; the history stays here).
+    @Published var iPhoneRecall: Bool { didSet { defaults.set(iPhoneRecall, forKey: "iPhoneRecall") } }
+    /// The phone may have Guide work on this Mac's screen, a step at a time, each step OK'd there
+    /// (GuideRemote). Off until turned on: it sends pictures of the screen to the phone.
+    @Published var iPhoneGuide: Bool { didSet { defaults.set(iPhoneGuide, forKey: "iPhoneGuide") } }
     @Published var downloadsEnabled: Bool { didSet { defaults.set(downloadsEnabled, forKey: "downloadsEnabled") } }
     @Published var downloadAlerts: Bool { didSet { defaults.set(downloadAlerts, forKey: "downloadAlerts") } }
     @Published var taildropZone: Bool { didSet { defaults.set(taildropZone, forKey: "taildropZone") } }
@@ -451,6 +468,14 @@ final class AppSettings: ObservableObject {
             "selectionPill": false,
             "lockScreenMusic": false,
             "notesEnabled": true,
+            "iPhoneSync": true,
+            "iPhoneShowMac": true,
+            "iPhoneRequests": true,
+            "iPhoneClipboard": true,
+            "iPhoneChats": true,
+            "iPhoneMeetings": false,
+            "iPhoneRecall": false,
+            "iPhoneGuide": false,
             "downloadsEnabled": true,
             "downloadAlerts": true,
             "taildropZone": TaildropService.cli != nil,
@@ -582,6 +607,14 @@ final class AppSettings: ObservableObject {
         selectionBarItems = defaults.stringArray(forKey: "selectionBarItems")
         lockScreenMusic = defaults.bool(forKey: "lockScreenMusic")
         notesEnabled = defaults.bool(forKey: "notesEnabled")
+        iPhoneSync = defaults.bool(forKey: "iPhoneSync")
+        iPhoneShowMac = defaults.bool(forKey: "iPhoneShowMac")
+        iPhoneRequests = defaults.bool(forKey: "iPhoneRequests")
+        iPhoneClipboard = defaults.bool(forKey: "iPhoneClipboard")
+        iPhoneChats = defaults.bool(forKey: "iPhoneChats")
+        iPhoneMeetings = defaults.bool(forKey: "iPhoneMeetings")
+        iPhoneRecall = defaults.bool(forKey: "iPhoneRecall")
+        iPhoneGuide = defaults.bool(forKey: "iPhoneGuide")
         downloadsEnabled = defaults.bool(forKey: "downloadsEnabled")
         downloadAlerts = defaults.bool(forKey: "downloadAlerts")
         taildropZone = defaults.bool(forKey: "taildropZone")

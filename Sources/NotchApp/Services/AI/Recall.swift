@@ -297,8 +297,9 @@ final class Recall: ObservableObject {
         // NotchApp in front (Settings, a search) means nothing to capture; a debug capture takes the app behind it.
         let front = force ? FrontmostTracker.shared.userApp : NSWorkspace.shared.frontmostApplication
         guard !busy, let app = front, FrontmostTracker.isUserApp(app) else { return }
-        if let id = app.bundleIdentifier, Self.excludedApps.contains(id) {
-            DebugHooks.log("Recall: skip (\(reason)): excluded app \(id)")
+        if Self.excludedApps.contains(app.bundleIdentifier ?? "")
+            || ClipboardHistory.keepsSecrets(bundleID: app.bundleIdentifier, name: app.localizedName) {
+            DebugHooks.log("Recall: skip (\(reason)): excluded app \(app.bundleIdentifier ?? "?")")
             return
         }
         busy = true
@@ -346,29 +347,41 @@ final class Recall: ObservableObject {
         let axText = ax?.text ?? ""
         let afterAX = Date()
 
-        let image = canSee ? try? await windowImage(windowID: ax?.windowID, pid: target.pid) : nil
+        // Accessibility text is exact and cheap; only thin text (Electron, canvases, video) is read off the picture.
+        let needsOCR = axText.count < 200
+        // Full size only to read small text off it; otherwise the saved picture's own size will do
+        // (a 2560 px window is 16 MB decoded, and Vision makes copies of it).
+        let image = canSee ? try? await windowImage(windowID: ax?.windowID, pid: target.pid, longest: needsOCR ? 2560 : 1280) : nil
         let hash = image.flatMap(differenceHash)
         let frame = Frame(hash: hash, text: axText.hashValue, rich: axText.count >= 200, title: ax?.title, time: Date())
         if let last = previous[key], last.title == frame.title, isSame(last, frame) { return .same(key) }
         let afterShot = Date()
 
-        // Accessibility text is exact and cheap; only thin text (Electron, canvases, video) is read off the picture.
         var text = axText
         var labels: [String] = []
         var ocr = false
-        if let image {
-            let classify = VNClassifyImageRequest()
+        // Only windows without much text are looked at by Vision, and only one model at a time
+        // (each is 150–200 MB while it works, freed again after): the words come off the picture
+        // first, and only a picture that's still mostly wordless (a photo, a video) gets labels.
+        // Labels on a window of text came out as "document", "screenshot".
+        if let image, needsOCR {
             let read = VNRecognizeTextRequest()
             read.recognitionLevel = .accurate
             read.usesLanguageCorrection = true
-            let needsOCR = axText.count < 200
-            autoreleasepool {
-                try? VNImageRequestHandler(cgImage: image).perform(needsOCR ? [classify, read] : [classify])
-            }
-            labels = (classify.results ?? []).filter { $0.confidence >= 0.3 }.prefix(10).map(\.identifier)
-            if needsOCR {
+            // With a time limit: text recognition has been seen to sit in the framework for two
+            // minutes on one window (Setup Assistant), holding the picture and every later capture.
+            // Results only once Vision is done with them: a timed-out request is still running.
+            if autoreleasepool(invoking: { ImageIndex.perform([read], on: image, timeout: 20) }) != nil {
                 let lines = (read.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
                 if lines.count > text.count { text = lines; ocr = true }
+                if text.count < 200 {
+                    let classify = VNClassifyImageRequest()
+                    if autoreleasepool(invoking: { ImageIndex.perform([classify], on: image, timeout: 20) }) != nil {
+                        labels = (classify.results ?? []).filter { $0.confidence >= 0.3 }.prefix(10).map(\.identifier)
+                    }
+                }
+            } else {
+                DebugHooks.log("Recall: Vision timed out on \(target.appName ?? "?"), keeping its text without the picture's")
             }
         }
         let afterText = Date()
@@ -402,9 +415,9 @@ final class Recall: ObservableObject {
     }
 
     /// The window by its ID (else the app's largest), never the whole display: other windows
-    /// (a password manager beside it) aren't in it. Taken at up to 2560 px on the long side, which
-    /// still reads small text.
-    private nonisolated static func windowImage(windowID: CGWindowID?, pid: pid_t) async throws -> CGImage? {
+    /// (a password manager beside it) aren't in it. Taken at up to `limit` px on the long side:
+    /// 2560 still reads small text.
+    private nonisolated static func windowImage(windowID: CGWindowID?, pid: pid_t, longest limit: CGFloat) async throws -> CGImage? {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         guard let window = content.windows.first(where: { windowID != nil && $0.windowID == windowID })
                 ?? content.windows.filter({ $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width > 120 })
@@ -412,7 +425,7 @@ final class Recall: ObservableObject {
         else { return nil }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let longest = max(window.frame.width, window.frame.height)
-        let scale = min(CGFloat(filter.pointPixelScale), 2560 / max(longest, 1))
+        let scale = min(CGFloat(filter.pointPixelScale), limit / max(longest, 1))
         let config = SCStreamConfiguration()
         config.showsCursor = false
         config.width = Int(window.frame.width * scale)

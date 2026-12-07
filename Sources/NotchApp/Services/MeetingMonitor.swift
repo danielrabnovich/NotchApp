@@ -78,8 +78,10 @@ final class MeetingMonitor: ObservableObject {
 
     private func evaluate() {
         guard AppSettings.shared.meetingMode else { return }
-        DebugHooks.log("MEETING mic now: \(PrivacyMonitor.appsUsingMic().map(\.name))")
-        if let caller {
+        // One look at who's on the mic (it lists every audio process), for the log and the check.
+        let onMic = PrivacyMonitor.appsUsingMic()
+        DebugHooks.log("MEETING mic now: \(onMic.map(\.name))")
+        if let caller = onMic.first(where: { Self.callApps.contains($0.bundleID ?? "") }) {
             quietSince = nil
             endWork?.cancel()
             endWork = nil

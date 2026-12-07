@@ -386,6 +386,8 @@ final class AgentUsageStore: ObservableObject {
         buckets[key, default: [:]][model, default: TokenCounts()] = buckets[key, default: [:]][model, default: TokenCounts()] + counts
     }
 
+    nonisolated private static let chunkSize = 4 << 20
+
     // Claude Code: one line per message in ~/.claude/projects/*/*.jsonl, with its usage.
     nonisolated private static func scanClaude(_ a: inout Archive) {
         let fm = FileManager.default
@@ -406,13 +408,9 @@ final class AgentUsageStore: ObservableObject {
                 guard size != state.offset else { continue }
                 if size < state.offset { state = FileState(offset: 0, recentIDs: []) } // rewritten
                 try? handle.seek(toOffset: state.offset)
-                let data = handle.readDataToEndOfFile()
-                guard let lastNewline = data.lastIndex(of: UInt8(ascii: "\n")) else { continue }
                 var seen = Set(state.recentIDs)
                 var order = state.recentIDs
-                // Each parsed line's objects are autoreleased: drained per line, or a long history
-                // (hundreds of MB of transcripts) piled up over a GB before the scan finished.
-                for line in data[data.startIndex...lastNewline].split(separator: UInt8(ascii: "\n")) { autoreleasepool {
+                func count(_ line: Data.SubSequence) {
                     guard line.firstRange(of: usageMarker) != nil,
                           let obj = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any],
                           let message = obj["message"] as? [String: Any], let u = message["usage"] as? [String: Any],
@@ -428,8 +426,24 @@ final class AgentUsageStore: ObservableObject {
                                              cacheRead: int(u["cache_read_input_tokens"]),
                                              cacheWrite: max(0, allWrites - long), cacheWriteLong: long, requests: 1)
                     add(counts, model: model, at: date, to: &a.claude)
-                } }
-                state.offset += UInt64(lastNewline - data.startIndex + 1)
+                }
+                // Read a few MB at a time, never the whole file: a long session's transcript runs to
+                // hundreds of MB (265 MB seen), and a new or rewritten one was read in one piece.
+                // A line cut by the chunk's end waits for the next chunk.
+                var pending = Data()
+                while true {
+                    let chunk = autoreleasepool { (try? handle.read(upToCount: Self.chunkSize)) ?? Data() }
+                    if chunk.isEmpty { break }
+                    pending.append(chunk)
+                    guard let lastNewline = pending.lastIndex(of: UInt8(ascii: "\n")) else { continue }
+                    for line in pending[pending.startIndex...lastNewline].split(separator: UInt8(ascii: "\n")) {
+                        // Each parsed line's objects are autoreleased: drained per line.
+                        autoreleasepool { count(line) }
+                    }
+                    state.offset += UInt64(lastNewline - pending.startIndex + 1)
+                    pending = Data(pending[(lastNewline + 1)...])
+                }
+
                 state.recentIDs = Array(order.suffix(64))
                 a.claudeFiles[url.path] = state
             }

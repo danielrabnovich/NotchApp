@@ -1,3 +1,6 @@
+import NotchDesign
+import CloudKit
+import NotchSync
 import AVFoundation
 import AppKit
 import SwiftUI
@@ -28,14 +31,42 @@ enum DebugHooks {
     /// The quick-drop stack stays fanned out as if hovered (`stackhover`).
     static var holdStack = false
 
-    nonisolated static func log(_ line: String) {
+    /// The line is only built when the log is on (it's an autoclosure): 130-odd call sites built
+    /// theirs on every call before, some doing real work for it. Each line starts with the time and
+    /// the app's memory (physical footprint, as Activity Monitor shows it), so a jump in memory
+    /// lines up with what was happening.
+    nonisolated static func log(_ line: @autoclosure () -> String) {
         guard UserDefaults.standard.bool(forKey: "debugHooks") else { return }
-        let data = Data((line + "\n").utf8)
-        if let h = try? FileHandle(forWritingTo: logFile) { h.seekToEndOfFile(); h.write(data); try? h.close(); return }
-        let fm = FileManager.default
-        try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true,
-                                attributes: [.posixPermissions: 0o700])
-        fm.createFile(atPath: logFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+        let text = line()
+        let stamp = Date().formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
+            .secondFraction(.fractional(3)).locale(Locale(identifier: "en_GB")))
+        let data = Data("\(stamp) [\(footprintMB())M] \(text)\n".utf8)
+        logLock.withLock {
+            let fm = FileManager.default
+            // Kept to a few MB: the previous one is kept beside it as debug.1.log.
+            if let size = (try? fm.attributesOfItem(atPath: logFile.path)[.size] as? Int), size > 8 << 20 {
+                let old = logFile.deletingPathExtension().appendingPathExtension("1.log")
+                try? fm.removeItem(at: old)
+                try? fm.moveItem(at: logFile, to: old)
+            }
+            if let h = try? FileHandle(forWritingTo: logFile) { h.seekToEndOfFile(); h.write(data); try? h.close(); return }
+            try? fm.createDirectory(at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true,
+                                    attributes: [.posixPermissions: 0o700])
+            fm.createFile(atPath: logFile.path, contents: data, attributes: [.posixPermissions: 0o600])
+        }
+    }
+
+    /// Lines from several threads at once used to interleave.
+    private nonisolated static let logLock = NSLock()
+
+    /// The app's physical footprint in MB (what Activity Monitor's Memory column shows).
+    nonisolated static func footprintMB() -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Int(info.phys_footprint >> 20) : -1
     }
 
     private static var token = ""
@@ -85,6 +116,34 @@ enum DebugHooks {
         case "openkey": c.viewModel.open(tab: parts.count > 1 ? NotchTab(rawValue: parts[1]) : nil, reason: .keyboard)
         case "addtask": TaskStore.shared.add(title: parts.dropFirst().joined(separator: " "))
         case "done": if let t = TaskStore.shared.open.first { TaskStore.shared.setDone(t.id, true) }
+        case "phoneask": // phoneask <text>: as if NotchApp on iPhone asked it (logs the reply when it's done)
+            let request = SyncRequest(conversation: UUID(), mode: .ask, text: parts.dropFirst().joined(separator: " "))
+            PhoneRequests.shared.receive([request])
+            Task { @MainActor in
+                for _ in 0..<60 {
+                    try? await Task.sleep(for: .seconds(1))
+                    if let reply = PhoneRequests.shared.reply(request.syncID), reply.state != .working {
+                        log("PHONE \(reply.state.rawValue): \(reply.text.prefix(300))")
+                        return
+                    }
+                }
+                log("PHONE no answer in a minute")
+            }
+        case "cloudcheck": // cloudcheck: what's in NotchApp's iCloud zone, read directly (not through the sync engine)
+            Task {
+                let db = CKContainer(identifier: MacSync.containerID).privateCloudDatabase
+                do {
+                    let zones = try await db.allRecordZones().map(\.zoneID.zoneName)
+                    let changes = try await db.recordZoneChanges(inZoneWith: RecordCodec.zoneID, since: nil)
+                    let types = changes.modificationResultsByID.values.compactMap { try? $0.get().record.recordType }
+                    log("CLOUD zones=\(zones) records=\(types.count) types=\(Dictionary(grouping: types, by: { $0 }).mapValues(\.count)) deleted=\(changes.deletions.count) status=\(MacSync.shared.status)")
+                } catch {
+                    log("CLOUD error \(error)")
+                }
+            }
+        case "deletetask": // deletetask <exact title>: every task with that title, open or done
+            let title = parts.dropFirst().joined(separator: " ")
+            for task in TaskStore.shared.tasks where task.title == title { TaskStore.shared.delete(task.id) }
         case "page": // page <offset>: holds the pages there, as a finger would; "page release" lets go
             if parts[safe: 1] == "release" { c.viewModel.slide(to: c.viewModel.tab, velocity: 0) } else {
                 c.viewModel.ensureNeighbors()
@@ -149,6 +208,16 @@ enum DebugHooks {
                 GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
             }
         case "guidestop": GuideStore.shared.cancel()
+        case "remote": // remote <goal>: a Guide run as if from the phone (needs iPhoneGuide on)
+            GuideRemote.shared.start(SyncRequest(conversation: UUID(), mode: .guide, text: parts.dropFirst().joined(separator: " ")))
+        case "remoteanswer": // remoteanswer approve|approveSafe|skip|didIt|reply|here|stop [text | x y]: answers the step waiting
+            if let decision = GuideAnswer.Decision(rawValue: parts.count > 1 ? parts[1] : "") {
+                let rest = parts.count > 2 ? parts.dropFirst(2).joined(separator: " ") : nil
+                let point = decision == .here ? parts.dropFirst(2).compactMap { Double($0) } : nil
+                GuideRemote.shared.debugAnswer(decision, text: decision == .here ? nil : rest, point: point)
+            }
+        case "tophone": // tophone <goal>: hands a Guide run to the iPhone, as Continue on iPhone does (real sync)
+            PhoneRequests.shared.handToPhone(goal: parts.dropFirst().joined(separator: " "), done: [])
         case "agent": // agent <title> | <task>: starts a Guide agent directly
             let rest = parts.dropFirst().joined(separator: " ")
             let bits = rest.split(separator: "|", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -229,6 +298,13 @@ enum DebugHooks {
             }
         case "newchat": ChatWindow.shared.toggleNewChat()
         case "chatsend": ChatStore.shared.send(parts.dropFirst().joined(separator: " "))
+        case "route": // route <query>: where Search would send it (the model's choice, else the fallback's), without searching
+            let query = parts.dropFirst().joined(separator: " ")
+            Task {
+                let fallback = Router.understandWithoutAI(query).route.rawValue
+                let routed = await AITool.$current.withValue(.search) { try? await Router.understand(query) }
+                log("ROUTE \(query) → \(routed?.route.rawValue ?? "model failed") (fallback: \(fallback))")
+            }
         case "chatstop": ChatStore.shared.stop()
         case "chatretry": ChatStore.shared.retry()
         case "chatopen": // chatopen <n>: the nth earlier chat, newest first
@@ -398,9 +474,9 @@ enum DebugHooks {
             guard let provider = AIProvider(rawValue: parts[safe: 1] ?? ""), let url = URL(string: provider.defaultBaseURL) else { break }
             let config = CloudLLM.Config(provider: provider, key: parts[safe: 2], model: parts[safe: 3] ?? provider.suggestedModel, baseURL: url)
             Task {
-                do { log("CLOUD ok: " + (try await CloudLLM.chat(config, system: "", user: "Say hi", images: [], json: false, quick: true))) }
+                do { let reply = try await CloudLLM.chat(config, system: "", user: "Say hi", images: [], json: false, quick: true); log("CLOUD ok: " + reply) }
                 catch { log("CLOUD error: \(error.localizedDescription)") }
-                do { log("CLOUD models: \(try await CloudLLM.models(config).prefix(5))") }
+                do { let models = try await CloudLLM.models(config); log("CLOUD models: \(models.prefix(5))") }
                 catch { log("CLOUD models error: \(error.localizedDescription)") }
             }
         case "agentwords": // what each running Claude Code session last said (read-only)
@@ -575,7 +651,10 @@ enum DebugHooks {
             Task {
                 log("RECALLQ \(text) | routes=\(RecallSearch.looksLikeRecall(text)) sentence=\(RecallSearch.wantsSentence(text))")
                 log("RECALLQ heuristic: \(RecallSearch.parseWithoutModel(text))")
-                if AppleModel.isAvailable { log("RECALLQ model: \(await RecallSearch.parseWithModel(text).map(String.init(describing:)) ?? "failed")") }
+                if AppleModel.isAvailable {
+                    let parsed = await RecallSearch.parseWithModel(text)
+                    log("RECALLQ model: \(parsed.map(String.init(describing:)) ?? "failed")")
+                }
                 let filter = await RecallSearch.parse(text)
                 let hits = await Task.detached { RecallSearch.search(filter, query: text) }.value
                 for (i, hit) in hits.prefix(5).enumerated() {

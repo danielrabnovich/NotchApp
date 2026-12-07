@@ -79,12 +79,21 @@ final class ImageIndex: ObservableObject {
     }
 
     private let launched = Date()
+    /// A refresh asked for in the first minute is waiting to run. Several are asked for at launch
+    /// (the setting, folder access, wake): one waits, or the second would find the first pass
+    /// running and set `again`, walking every folder twice.
+    private var held = false
 
     func refresh() {
         guard AppSettings.shared.imageIndexing else { return }
         let wait = 60 - Date().timeIntervalSince(launched)
         if wait > 0 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.refresh() }
+            guard !held else { return }
+            held = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.held = false
+                self?.refresh()
+            }
             return
         }
         guard task == nil else { again = true; return }
@@ -173,6 +182,8 @@ final class ImageIndex: ObservableObject {
         DebugHooks.log("ImageIndex: \(files.count) images, \(todo.count) to index (clip: \(canEmbed))")
         await progress(store.count, todo.count)
 
+        // Saved once a minute, not every so many pictures: each save writes the whole index (MBs).
+        var saved = Date()
         for (i, (path, modified)) in todo.enumerated() {
             if Task.isCancelled || ProcessInfo.processInfo.isLowPowerModeEnabled { break }
             // A hot Mac, or a big backlog on battery (the first pass over a photo library), waits for
@@ -192,14 +203,14 @@ final class ImageIndex: ObservableObject {
             }
             store.set(path, entry)
             if i % 5 == 4 { await progress(store.count, todo.count - i - 1) }
-            if i % 50 == 49 { store.save() }
+            if Date().timeIntervalSince(saved) > 60 { store.save(); saved = Date() }
         }
         store.save()
         await progress(store.count, 0)
     }
 
     private nonisolated static let scanKeys: [URLResourceKey] = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey,
-                                                                  .ubiquitousItemDownloadingStatusKey]
+                                                                  .isDirectoryKey, .ubiquitousItemDownloadingStatusKey]
 
     /// The pictures found, plus the folders that came back empty. A folder can read as empty while
     /// the Mac is locked (Spotlight doesn't answer for cloud folders) or a drive isn't mounted yet;
@@ -227,7 +238,17 @@ final class ImageIndex: ObservableObject {
             // Pictures seen, not new ones: a folder walked twice (Desktop as the screenshot folder too) isn't empty.
             var saw = false
             while let url = autoreleasepool(invoking: { walker.nextObject() as? URL }) {
-                if autoreleasepool(invoking: { consider(url) }) { saw = true }
+                let picture = autoreleasepool { () -> Bool in
+                    // A folder whose files would all be passed over (node_modules, build output,
+                    // caches…) isn't walked at all: in a Documents folder of code checkouts that
+                    // was 1.5 million files a pass, for 25 thousand worth looking at.
+                    if (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                        if !FileFinder.isInteresting(url.path + "/x") { walker.skipDescendants() }
+                        return false
+                    }
+                    return consider(url)
+                }
+                if picture { saw = true }
             }
             if !saw { unreachable.append(folder) }
         }

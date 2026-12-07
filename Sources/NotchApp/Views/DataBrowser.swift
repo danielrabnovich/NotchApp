@@ -34,10 +34,30 @@ final class DataBrowserWindow {
             w.center()
             w.setFrameAutosaveName("NotchAppYourData")
             window = w
+            // Closed, it lets go of everything it showed (the views' pictures and lists, the grid's
+            // cache): it was kept whole between opens, pictures and all, for the rest of the session.
+            closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated { DataBrowserWindow.shared.released() }
+            }
         }
         model.refresh()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    private var closeObserver: NSObjectProtocol?
+
+    private func released() {
+        // After this turn of the run loop: the window is still closing. Unless it was opened again meanwhile.
+        let closing = window
+        DispatchQueue.main.async {
+            guard let closing, self.window === closing, !closing.isVisible else { return }
+            if let observer = self.closeObserver { NotificationCenter.default.removeObserver(observer) }
+            self.closeObserver = nil
+            closing.contentViewController = nil
+            self.window = nil
+            PictureCache.shared.removeAll()
+        }
     }
 
     /// Debug: in front of everything (it's behind the active app otherwise), or closed.
@@ -661,13 +681,16 @@ private struct ConfirmButton: View {
 
 // MARK: - Recall
 
-/// Pictures opened for the grid, kept while the window's open.
+/// Pictures opened for the grid, kept while the window's open (emptied when it closes). Bounded by
+/// their decoded size: 600 of them by count was over half a GB of screenshots.
 private final class PictureCache: @unchecked Sendable {
     static let shared = PictureCache()
     private let cache = NSCache<NSString, NSImage>()
-    init() { cache.countLimit = 600 }
+    /// About seventy 600 px captures: several screens of the grid either way of where you are.
+    init() { cache.totalCostLimit = 64 << 20 }
     func get(_ key: String) -> NSImage? { cache.object(forKey: key as NSString) }
-    func set(_ key: String, _ image: NSImage) { cache.setObject(image, forKey: key as NSString) }
+    func set(_ key: String, _ image: NSImage, pixels: Int) { cache.setObject(image, forKey: key as NSString, cost: pixels * 4) }
+    func removeAll() { cache.removeAllObjects() }
 }
 
 private struct RecallBrowser: View {
@@ -952,25 +975,36 @@ private struct DayRibbon: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 11, style: .continuous).fill(cardFill)
                     .frame(height: Self.track)
-                Canvas { context, _ in
+                // Shapes, not a Canvas (see `Graph`).
+                ZStack(alignment: .topLeading) {
                     // A faint line at each mark, so a stretch reads against the clock.
-                    for mark in marks.dropFirst().dropLast() {
-                        context.fill(Path(CGRect(x: x(mark) - 0.5, y: 7, width: 1, height: Self.track - 14)), with: .color(.primary.opacity(0.08)))
+                    let ticks = marks.dropFirst().dropLast().map { CGRect(x: x($0) - 0.5, y: 7, width: 1, height: Self.track - 14) }
+                    Graph { _ in
+                        var path = Path()
+                        ticks.forEach { path.addRect($0) }
+                        return path
                     }
-                    for run in runs {
+                    .fill(Color.primary.opacity(0.08))
+                    ForEach(runs) { run in
                         let dim = app != nil && run.key != app
                         let on = run.id == lit?.id
                         // A hairline apart from the stretch beside it.
                         let base = rect(run).width > 8 ? rect(run).insetBy(dx: 0.75, dy: 0) : rect(run)
                         let r = on ? base.insetBy(dx: -1, dy: -3) : base
                         let tint = tints[run.key] ?? .gray
-                        let shape = Path(roundedRect: r, cornerRadius: min(7, r.width / 2), style: .continuous)
-                        // Lit from above, as the sidebar's icon squares are.
-                        context.fill(shape, with: .linearGradient(Gradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)]),
-                                                                  startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
-                        if !dim {
-                            context.stroke(shape, with: .color(.white.opacity(on ? 0.85 : 0.2)), lineWidth: on ? 1.5 : 0.5)
+                        // A real RoundedRectangle, placed: a gradient in a custom path is drawn by
+                        // SwiftUI's GPU renderer (see `Graph`), one in its own shapes isn't.
+                        let shape = RoundedRectangle(cornerRadius: min(7, r.width / 2), style: .continuous)
+                        ZStack {
+                            // Lit from above, as the sidebar's icon squares are.
+                            shape.fill(LinearGradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)],
+                                                      startPoint: .top, endPoint: .bottom))
+                            if !dim {
+                                shape.stroke(.white.opacity(on ? 0.85 : 0.2), lineWidth: on ? 1.5 : 0.5)
+                            }
                         }
+                        .frame(width: r.width, height: r.height)
+                        .offset(x: r.minX, y: r.minY)
                     }
                 }
                 .frame(height: Self.track)
@@ -1127,7 +1161,7 @@ private struct RecallTile: View {
                 let loaded = await Task.detached(priority: .userInitiated) { RecallStore.picture(thumb, maxPixels: 600) }.value
                 if let loaded {
                     let ns = NSImage(cgImage: loaded, size: NSSize(width: loaded.width, height: loaded.height))
-                    PictureCache.shared.set(thumb, ns)
+                    PictureCache.shared.set(thumb, ns, pixels: loaded.width * loaded.height)
                     image = ns
                 }
             }
@@ -1593,17 +1627,22 @@ private struct ClipboardBrowser: View {
 
 /// The grey and white squares behind a picture with see-through parts.
 private struct Checkerboard: View {
+    // A shape, not a Canvas (see `Graph`).
     var body: some View {
-        Canvas { context, size in
-            let cell: CGFloat = 8
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.85)))
-            for row in 0..<Int(size.height / cell) + 1 {
-                for col in 0..<Int(size.width / cell) + 1 where (row + col) % 2 == 0 {
-                    context.fill(Path(CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell)),
-                                 with: .color(Color(white: 0.72)))
+        Color(white: 0.85).overlay {
+            Graph { r in
+                let cell: CGFloat = 8
+                var path = Path()
+                for row in 0..<Int(r.height / cell) + 1 {
+                    for col in 0..<Int(r.width / cell) + 1 where (row + col) % 2 == 0 {
+                        path.addRect(CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell))
+                    }
                 }
+                return path
             }
+            .fill(Color(white: 0.72))
         }
+        .clipped()
     }
 }
 

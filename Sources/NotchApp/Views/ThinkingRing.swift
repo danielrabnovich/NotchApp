@@ -16,40 +16,44 @@ struct ThinkingRing: View {
         (0.74, 0.51, 0.95), (0.96, 0.45, 0.82), (1.00, 0.40, 0.47), (1.00, 0.73, 0.44), (0.47, 0.77, 0.98),
     ]
 
+    // Shapes, not a Canvas: the first Canvas in a window starts SwiftUI's GPU renderer for it
+    // (hundreds of MB for a few seconds). See `Graph`.
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            Canvas { gc, canvas in
-                let bounds = CGRect(origin: .zero, size: canvas)
-                let center = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-                let s = min(canvas.width, canvas.height)
+            let s = size
+            let center = CGPoint(x: s / 2, y: s / 2)
+            let dots = Self.dots(t: t * speed, center: center, size: s)
+            ZStack(alignment: .topLeading) {
                 if disc {
-                    gc.fill(Path(ellipseIn: bounds), with: .radialGradient(
-                        Gradient(colors: [.white.opacity(0.10), .black.opacity(0.55)]),
-                        center: CGPoint(x: center.x, y: center.y - s * 0.2), startRadius: 0, endRadius: s * 0.6))
-                    gc.stroke(Path(ellipseIn: bounds.insetBy(dx: 0.5, dy: 0.5)), with: .color(.white.opacity(0.14)), lineWidth: 1)
+                    Circle().fill(RadialGradient(colors: [.white.opacity(0.10), .black.opacity(0.55)],
+                                                 center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: s * 0.6))
+                    Circle().inset(by: 0.5).stroke(.white.opacity(0.14), lineWidth: 1)
                 }
-
-                let dots = Self.dots(t: t * speed, center: center, size: s)
                 // A soft glow under the circles, then the circles themselves.
-                gc.drawLayer { glow in
-                    glow.addFilter(.blur(radius: s * 0.07))
-                    glow.blendMode = .plusLighter
-                    for dot in dots {
-                        let r = dot.radius * 1.9
-                        glow.fill(Path(ellipseIn: CGRect(x: dot.point.x - r, y: dot.point.y - r, width: r * 2, height: r * 2)),
-                                  with: .color(dot.color.opacity(0.55 * dot.strength)))
+                ZStack(alignment: .topLeading) {
+                    ForEach(dots.indices, id: \.self) { i in
+                        Self.circle(dots[i], radius: dots[i].radius * 1.9, color: dots[i].color.opacity(0.55 * dots[i].strength))
                     }
                 }
-                for dot in dots {
-                    let r = dot.radius
-                    gc.fill(Path(ellipseIn: CGRect(x: dot.point.x - r, y: dot.point.y - r, width: r * 2, height: r * 2)),
-                            with: .color(dot.color.opacity(0.35 + 0.65 * dot.strength)))
+                .frame(width: s, height: s, alignment: .topLeading)
+                .blur(radius: s * 0.07)
+                .blendMode(.plusLighter)
+                ForEach(dots.indices, id: \.self) { i in
+                    Self.circle(dots[i], radius: dots[i].radius, color: dots[i].color.opacity(0.35 + 0.65 * dots[i].strength))
                 }
             }
+            .frame(width: s, height: s, alignment: .topLeading)
+            .clipped() // As the canvas did: the glow stops at the edge.
         }
         .frame(width: size, height: size)
         .allowsHitTesting(false)
+    }
+
+    private static func circle(_ dot: Dot, radius r: CGFloat, color: Color) -> some View {
+        Circle().fill(color)
+            .frame(width: r * 2, height: r * 2)
+            .offset(x: dot.point.x - r, y: dot.point.y - r)
     }
 
     private struct Dot {

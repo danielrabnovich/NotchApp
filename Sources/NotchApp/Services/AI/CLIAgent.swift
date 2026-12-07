@@ -478,7 +478,41 @@ enum CLIAgent {
     /// Lets cancellation and the time limit stop a running CLI.
     private final class ProcessBox: @unchecked Sendable {
         let process = Process()
+        private let lock = NSLock()
+        private var exited = false
+        private var waiter: CheckedContinuation<Void, Never>?
+
+        init() {
+            // Set before it runs, so an exit can't slip past unseen.
+            process.terminationHandler = { [weak self] _ in self?.didExit() }
+        }
+
         func stop() { if process.isRunning { process.terminate() } }
+
+        /// Until the process has exited. Not `waitUntilExit()`: from a Swift concurrency thread
+        /// that spins a run loop that can miss the exit and wait for ever (a Guide run on 2 Dec
+        /// sat there with the CLI long gone).
+        func exit() async {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                lock.lock()
+                if exited {
+                    lock.unlock()
+                    continuation.resume()
+                } else {
+                    waiter = continuation
+                    lock.unlock()
+                }
+            }
+        }
+
+        private func didExit() {
+            lock.lock()
+            exited = true
+            let waiting = waiter
+            waiter = nil
+            lock.unlock()
+            waiting?.resume()
+        }
     }
 
     /// Collects the end of stderr for error messages, from the pipe's handler thread.
@@ -544,7 +578,7 @@ enum CLIAgent {
         } onCancel: {
             box.stop()
         }
-        p.waitUntilExit()
+        await box.exit()
         try Task.checkCancellation()
         return Outcome(code: p.terminationStatus, stderr: String(tail.text.suffix(600)))
     }

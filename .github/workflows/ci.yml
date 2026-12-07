@@ -19,6 +19,8 @@ jobs:
         run: swift --version
       - name: Run tests
         run: swift test
+      - name: Run sync tests (shared with the iPhone app)
+        run: swift test --package-path Packages/NotchSync
 
   build:
     name: Build app
@@ -36,6 +38,21 @@ jobs:
       - name: Build with debug hooks (everyday builds)
         run: swift build -c release --build-path .build/debughooks -Xswiftc -DNOTCH_DEBUG
       - name: No compiler warnings in NotchApp's own code
-        run: "! grep -E '^/.*/Sources/(NotchApp|NotchKit|notch)/.*warning:' build.log"
+        run: "! grep -E '^/.*/(Sources/(NotchApp|NotchKit|notch)|Packages/NotchSync)/.*warning:' build.log"
       - name: Remote switches file is valid JSON
         run: python3 -c "import json; d=json.load(open('remote/switches.json')); assert isinstance(d.get('off'), list)"
+
+  ios:
+    name: Build iPhone app
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate the Xcode project
+        run: brew install xcodegen && cd iOS && xcodegen
+      - name: Build for iPhone (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project iOS/NotchApp.xcodeproj -scheme NotchApp -destination 'generic/platform=iOS' \
+            -derivedDataPath iOS/build/dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tee ios.log | tail -5
+      - name: No compiler warnings in the iPhone app's own code
+        run: "! grep -E '^/.*/(iOS/NotchApp|Packages/NotchSync)/.*warning:' ios.log"

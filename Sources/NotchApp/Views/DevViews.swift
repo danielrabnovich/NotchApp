@@ -369,16 +369,18 @@ struct SentryCard: View {
 private struct Sparkline: View {
     let values: [Int]
 
+    // A shape, not a Canvas (see `Graph`).
     var body: some View {
-        Canvas { context, size in
-            guard values.count > 1, let peak = values.max(), peak > 0 else { return }
+        Graph { r in
             var path = Path()
+            guard values.count > 1, let peak = values.max(), peak > 0 else { return path }
             for (i, v) in values.enumerated() {
-                let p = CGPoint(x: size.width * CGFloat(i) / CGFloat(values.count - 1),
-                                y: size.height * (1 - CGFloat(v) / CGFloat(peak)))
+                let p = CGPoint(x: r.width * CGFloat(i) / CGFloat(values.count - 1),
+                                y: r.height * (1 - CGFloat(v) / CGFloat(peak)))
                 if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
             }
-            context.stroke(path, with: .color(.white.opacity(0.45)), lineWidth: 1)
+            return path
         }
+        .stroke(.white.opacity(0.45), lineWidth: 1)
     }
 }

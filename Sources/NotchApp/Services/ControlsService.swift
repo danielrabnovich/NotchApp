@@ -129,6 +129,11 @@ final class ControlsService: ObservableObject {
         }
     }
 
+    /// Without the click-twice guard, for a request from the phone (which holds to confirm).
+    func emptyTrashNow(completion: @escaping @MainActor (Bool) -> Void) {
+        runAppleScript("tell application \"Finder\" to empty trash", completion: completion)
+    }
+
     func clearError() { lastError = nil }
 
     // MARK: - Helpers
@@ -146,7 +151,7 @@ final class ControlsService: ObservableObject {
         AudioOutputManager.property(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice) ?? 0
     }
 
-    private static var inputMuted: Bool {
+    static var inputMuted: Bool {
         let device = defaultInput
         guard device != 0 else { return false }
         if let mute: UInt32 = AudioOutputManager.property(device, kAudioDevicePropertyMute, scope: kAudioDevicePropertyScopeInput) {

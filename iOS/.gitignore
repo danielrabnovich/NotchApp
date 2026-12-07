@@ -1,0 +1,9 @@
+NotchApp.xcodeproj/
+build/
+# Written by xcodegen from project.yml.
+NotchApp/Info.plist
+Widgets/Info.plist
+Share/Info.plist
+NotchApp/NotchApp.entitlements
+Widgets/NotchWidgets.entitlements
+Share/NotchShare.entitlements
