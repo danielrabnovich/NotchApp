@@ -47,7 +47,6 @@ public struct DuoIndicator<Middle: View>: View, Animatable {
 
     /// The reference ring's outer width.
     public static var reference: CGFloat { DuoGeometry.reference }
-    private static var boltSymbol: Int { 1 }
 
     public var body: some View {
         GeometryReader { geo in
@@ -59,39 +58,36 @@ public struct DuoIndicator<Middle: View>: View, Animatable {
             let pad = (side * 0.12).rounded(.up)
             let centre = CGPoint(x: geo.size.width / 2 + pad, y: geo.size.height / 2 + pad)
             ZStack(alignment: .topLeading) {
-                Canvas(opaque: false, rendersAsynchronously: false) { context, _ in
-                    let from = 360 - g.end, to = g.end + 360
-                    let style = StrokeStyle(lineWidth: g.stroke * k, lineCap: .round)
-                    let boltCentre = CGPoint(x: centre.x + g.boltDX * k, y: centre.y - g.boltAbove * k)
-                    context.drawLayer { layer in
-                        layer.stroke(Self.arc(centre, g.midRadius * k, from, to), with: .color(track), style: style)
-                        let filled = (to - from) * min(1, max(0, level))
-                        if filled > 0.01 {
-                            layer.stroke(Self.arc(centre, g.midRadius * k, from, from + filled), with: .color(fill), style: style)
-                        }
-                        if charging {
-                            // The bolt's room, punched out of the arc.
-                            layer.blendMode = .destinationOut
-                            let r = g.knockRadius * k
-                            layer.fill(Path(ellipseIn: CGRect(x: boltCentre.x - r, y: boltCentre.y + g.knockDY * k - r,
-                                                              width: r * 2, height: r * 2)), with: .color(.black))
-                        }
+                // Shapes, not a Canvas: the first Canvas in a window starts SwiftUI's GPU renderer,
+                // and in the closed notch that cost ~190 MB of graphics memory at every launch (gone
+                // again a few seconds later) and ~10 MB for good. Each shape is the whole frame with
+                // its path at exact coordinates, so nothing is rounded to whole pixels apart from the
+                // rest, as a Canvas draws it.
+                let from = 360 - g.end, to = g.end + 360
+                let style = StrokeStyle(lineWidth: g.stroke * k, lineCap: .round)
+                let boltCentre = CGPoint(x: centre.x + g.boltDX * k, y: centre.y - g.boltAbove * k)
+                let filled = (to - from) * min(1, max(0, level))
+                let r = g.knockRadius * k
+                // While charging, the bolt's room is cut out of the arc (an even-odd mask: the frame
+                // with that circle taken out).
+                let hole = charging ? CGRect(x: boltCentre.x - r, y: boltCentre.y + g.knockDY * k - r, width: r * 2, height: r * 2) : nil
+                ZStack(alignment: .topLeading) {
+                    Drawn(path: Self.arc(centre, g.midRadius * k, from, to)).stroke(track, style: style)
+                    if filled > 0.01 {
+                        Drawn(path: Self.arc(centre, g.midRadius * k, from, from + filled)).stroke(fill, style: style)
                     }
-                    if charging, let boltImage = context.resolveSymbol(id: Self.boltSymbol) {
-                        // Drawn here, at exact coordinates like the arc: a placed view is rounded to
-                        // whole pixels and can land a pixel off the cut-out made for it.
-                        context.draw(boltImage, at: boltCentre, anchor: .center)
-                    }
-                    for (i, offset) in g.dotOffsets.enumerated() {
-                        let d = g.dotDiameter * k
-                        let rect = CGRect(x: centre.x + offset.x * k - d / 2, y: centre.y + offset.y * k - d / 2, width: d, height: d)
-                        context.fill(Path(ellipseIn: rect), with: .color((i < dots.count ? dots[i] : nil) ?? unlitDot))
-                    }
-                } symbols: {
+                }
+                .mask(Knockout(hole: hole).fill(style: FillStyle(eoFill: true)))
+                if charging {
                     Image(systemName: "bolt.fill")
                         .font(.system(size: g.boltSize * k, weight: g.boltWeight))
                         .foregroundStyle(bolt)
-                        .tag(Self.boltSymbol)
+                        .position(boltCentre)
+                }
+                ForEach(Array(g.dotOffsets.enumerated()), id: \.offset) { i, offset in
+                    let d = g.dotDiameter * k
+                    let rect = CGRect(x: centre.x + offset.x * k - d / 2, y: centre.y + offset.y * k - d / 2, width: d, height: d)
+                    Drawn(path: Path(ellipseIn: rect)).fill((i < dots.count ? dots[i] : nil) ?? unlitDot)
                 }
                 middle(k)
                     .position(centre)
@@ -100,6 +96,22 @@ public struct DuoIndicator<Middle: View>: View, Animatable {
             .offset(x: -pad, y: -pad)
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+
+    /// A path drawn where it is, whatever the frame.
+    private struct Drawn: Shape {
+        let path: Path
+        func path(in rect: CGRect) -> Path { path }
+    }
+
+    /// The whole frame, less a circle (filled even-odd): the bolt's room cut out of the arc.
+    private struct Knockout: Shape {
+        let hole: CGRect?
+        func path(in rect: CGRect) -> Path {
+            var path = Path(rect.insetBy(dx: -100, dy: -100))
+            if let hole { path.addEllipse(in: hole) }
+            return path
+        }
     }
 
     /// An arc from `a` to `b`, degrees from the top, clockwise.
@@ -159,3 +171,4 @@ public enum DuoColors {
         #endif
     }
 }
+

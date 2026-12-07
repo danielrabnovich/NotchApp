@@ -815,3 +815,13 @@ struct SendButton: View {
         }
     }
 }
+
+/// A shape from a closure of its frame: for graphs and drawings that would otherwise be a Canvas.
+/// The first Canvas a window draws starts SwiftUI's GPU renderer for it, which cost the notch
+/// ~190 MB of graphics memory for a few seconds (at launch, or the first time it opened) and
+/// ~10 MB for good. Shapes are drawn as plain Core Animation layers.
+struct Graph: Shape {
+    let draw: @Sendable (CGRect) -> Path
+    init(_ draw: @escaping @Sendable (CGRect) -> Path) { self.draw = draw }
+    func path(in rect: CGRect) -> Path { draw(rect) }
+}

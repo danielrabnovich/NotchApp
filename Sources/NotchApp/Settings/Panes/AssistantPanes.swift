@@ -83,20 +83,27 @@ struct ProviderTile: View {
 private struct Route: View {
     let tint: Color
 
+    // Shapes, not a Canvas (see `Graph`).
     var body: some View {
-        Canvas { context, size in
-            let y = size.height / 2
-            let step: CGFloat = 6
-            var x: CGFloat = 2
-            while x < size.width - 9 {
-                context.fill(Path(ellipseIn: CGRect(x: x, y: y - 1.25, width: 2.5, height: 2.5)), with: .color(tint.opacity(0.75)))
-                x += step
+        ZStack {
+            Graph { r in
+                var dots = Path()
+                var x: CGFloat = 2
+                while x < r.width - 9 {
+                    dots.addEllipse(in: CGRect(x: x, y: r.height / 2 - 1.25, width: 2.5, height: 2.5))
+                    x += 6
+                }
+                return dots
             }
-            var head = Path()
-            head.move(to: CGPoint(x: size.width - 7, y: y - 4))
-            head.addLine(to: CGPoint(x: size.width - 1.5, y: y))
-            head.addLine(to: CGPoint(x: size.width - 7, y: y + 4))
-            context.stroke(head, with: .color(tint), style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+            .fill(tint.opacity(0.75))
+            Graph { r in
+                var head = Path()
+                head.move(to: CGPoint(x: r.width - 7, y: r.height / 2 - 4))
+                head.addLine(to: CGPoint(x: r.width - 1.5, y: r.height / 2))
+                head.addLine(to: CGPoint(x: r.width - 7, y: r.height / 2 + 4))
+                return head
+            }
+            .stroke(tint, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
         }
         .frame(minWidth: 30, maxWidth: 64)
         .frame(height: 12)

@@ -16,6 +16,8 @@ pixel by pixel, against Droppy's screenshot.
 On 2026-12-01 the mean error was 1.0 for the arc, 2.0 for the bolt and 0.2 for the dots (of 255),
 about the compression noise in the screenshot. The harness places the ring's centre where
 Droppy's is (112.5, 160.47): a placed view is rounded to whole pixels, so a half-pixel difference
-there shows up as error that isn't in the shape. The bolt is drawn inside the canvas for the same
-reason. The middle glyph is each app's own: the Mac's Wi-Fi at 48 px, NP's laptop at 36 px (the
+there shows up as error that isn't in the shape. Since 2026-12-06 the indicator is drawn with
+shapes rather than a Canvas (a Canvas cost the closed notch ~190 MB of graphics memory at launch):
+the arc and dots are unchanged, while the bolt, now a placed view on whole pixels, measures 3.2
+(dark) and 3.3 (light) instead of 2.0 and 2.2. The middle glyph is each app's own: the Mac's Wi-Fi at 48 px, NP's laptop at 36 px (the
 width Droppy's Wi-Fi draws at).

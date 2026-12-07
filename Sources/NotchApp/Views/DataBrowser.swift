@@ -975,24 +975,30 @@ private struct DayRibbon: View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 11, style: .continuous).fill(cardFill)
                     .frame(height: Self.track)
-                Canvas { context, _ in
+                // Shapes, not a Canvas (see `Graph`).
+                ZStack(alignment: .topLeading) {
                     // A faint line at each mark, so a stretch reads against the clock.
-                    for mark in marks.dropFirst().dropLast() {
-                        context.fill(Path(CGRect(x: x(mark) - 0.5, y: 7, width: 1, height: Self.track - 14)), with: .color(.primary.opacity(0.08)))
+                    let ticks = marks.dropFirst().dropLast().map { CGRect(x: x($0) - 0.5, y: 7, width: 1, height: Self.track - 14) }
+                    Graph { _ in
+                        var path = Path()
+                        ticks.forEach { path.addRect($0) }
+                        return path
                     }
-                    for run in runs {
+                    .fill(Color.primary.opacity(0.08))
+                    ForEach(runs) { run in
                         let dim = app != nil && run.key != app
                         let on = run.id == lit?.id
                         // A hairline apart from the stretch beside it.
                         let base = rect(run).width > 8 ? rect(run).insetBy(dx: 0.75, dy: 0) : rect(run)
                         let r = on ? base.insetBy(dx: -1, dy: -3) : base
                         let tint = tints[run.key] ?? .gray
-                        let shape = Path(roundedRect: r, cornerRadius: min(7, r.width / 2), style: .continuous)
-                        // Lit from above, as the sidebar's icon squares are.
-                        context.fill(shape, with: .linearGradient(Gradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)]),
-                                                                  startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
+                        let shape = Graph { _ in Path(roundedRect: r, cornerRadius: min(7, r.width / 2), style: .continuous) }
+                        // Lit from above, as the sidebar's icon squares are: the gradient over the stretch's own height.
+                        shape.fill(LinearGradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)],
+                                                  startPoint: UnitPoint(x: 0.5, y: r.minY / Self.track),
+                                                  endPoint: UnitPoint(x: 0.5, y: r.maxY / Self.track)))
                         if !dim {
-                            context.stroke(shape, with: .color(.white.opacity(on ? 0.85 : 0.2)), lineWidth: on ? 1.5 : 0.5)
+                            shape.stroke(.white.opacity(on ? 0.85 : 0.2), lineWidth: on ? 1.5 : 0.5)
                         }
                     }
                 }
@@ -1616,17 +1622,22 @@ private struct ClipboardBrowser: View {
 
 /// The grey and white squares behind a picture with see-through parts.
 private struct Checkerboard: View {
+    // A shape, not a Canvas (see `Graph`).
     var body: some View {
-        Canvas { context, size in
-            let cell: CGFloat = 8
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.85)))
-            for row in 0..<Int(size.height / cell) + 1 {
-                for col in 0..<Int(size.width / cell) + 1 where (row + col) % 2 == 0 {
-                    context.fill(Path(CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell)),
-                                 with: .color(Color(white: 0.72)))
+        Color(white: 0.85).overlay {
+            Graph { r in
+                let cell: CGFloat = 8
+                var path = Path()
+                for row in 0..<Int(r.height / cell) + 1 {
+                    for col in 0..<Int(r.width / cell) + 1 where (row + col) % 2 == 0 {
+                        path.addRect(CGRect(x: CGFloat(col) * cell, y: CGFloat(row) * cell, width: cell, height: cell))
+                    }
                 }
+                return path
             }
+            .fill(Color(white: 0.72))
         }
+        .clipped()
     }
 }
 
