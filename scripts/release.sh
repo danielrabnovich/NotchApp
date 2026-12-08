@@ -64,8 +64,15 @@ ZIP="build/NotchApp-$VERSION.zip"
 DMG="build/NotchApp-$VERSION.dmg"
 rm -f "$ZIP" "$DMG"
 
+# Read once into a variable: piping codesign into grep -q under pipefail fails the pipe (grep
+# stops reading early), which once made a Developer ID build look unsigned and go out un-notarized.
+SIGNER=$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p')
+SIGNER="${SIGNER%%$'\n'*}"
 DEVID=0
-codesign -dvv "$APP" 2>&1 | grep -q "Authority=Developer ID Application" && DEVID=1
+[ -n "$SIGNER" ] && DEVID=1
+if [ "$DEVID" = "1" ] && [ -z "${NOTARY_PROFILE:-}" ]; then
+  echo "✗ Developer ID build but no NOTARY_PROFILE: set it (the stored profile is \"notchapp\")"; exit 1
+fi
 NOTARIZED=0
 if [ "$DEVID" = "1" ] && [ -n "${NOTARY_PROFILE:-}" ]; then
   echo "▸ Notarizing the app…"
@@ -86,7 +93,7 @@ ln -s /Applications "$STAGE/Applications"
 hdiutil create -quiet -volname "NotchApp" -srcfolder "$STAGE" -ov -format UDZO -fs HFS+ "$DMG"
 rm -rf "$STAGE"
 if [ "$DEVID" = "1" ]; then
-  codesign --force --timestamp --sign "$(codesign -dvv "$APP" 2>&1 | sed -n 's/^Authority=\(Developer ID Application.*\)/\1/p' | head -1)" "$DMG"
+  codesign --force --timestamp --sign "$SIGNER" "$DMG"
 fi
 if [ "$NOTARIZED" = "1" ]; then
   echo "▸ Notarizing the disk image…"
