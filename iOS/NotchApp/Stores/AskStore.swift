@@ -36,7 +36,7 @@ final class AskStore {
 
     var conversations: [Conversation] {
         // Answers to Guide's steps travel as requests, but aren't exchanges of their own.
-        Dictionary(grouping: requests.values.filter { $0.command != .guideAnswer }, by: \.conversation).map { id, requests in
+        Dictionary(grouping: requests.values.filter { !$0.isBackstage }, by: \.conversation).map { id, requests in
             Conversation(id: id, exchanges: requests.sorted { $0.created < $1.created }.map { Exchange(request: $0, reply: replies[$0.id]) })
         }
         .sorted { $0.updated > $1.updated }
@@ -48,7 +48,7 @@ final class AskStore {
     var isWaiting: Bool {
         let recent = Date().addingTimeInterval(-180)
         return hasLiveGuide || requests.values.contains {
-            $0.command != .guideAnswer && $0.created > recent && (replies[$0.id] == nil || replies[$0.id]?.state == .working)
+            !$0.isBackstage && $0.created > recent && (replies[$0.id] == nil || replies[$0.id]?.state == .working)
         }
     }
 
@@ -99,6 +99,14 @@ final class AskStore {
         save()
         onSend(SyncItemID(.request, request.syncID))
         return request.id
+    }
+
+    /// Asks one Mac to wake (see `SyncRequest.Command.wake`).
+    func wake(_ macID: String) {
+        let request = SyncRequest(conversation: Self.commands, mode: .command, text: "", command: .wake, macID: macID)
+        requests[request.id] = request
+        save()
+        onSend(SyncItemID(.request, request.syncID))
     }
 
     /// Commands share one conversation, so they don't crowd the list.

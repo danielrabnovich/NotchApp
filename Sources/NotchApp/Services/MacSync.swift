@@ -45,6 +45,9 @@ final class MacSync: ObservableObject, SyncDataSource {
                 await cloud.syncNow()
             }
             startChecking()
+            // Pushes tell the Mac at once when the phone changed something, and reach it asleep (Wake
+            // Mac from anywhere). They only arrive when the build pushes in iCloud's environment.
+            NSApplication.shared.registerForRemoteNotifications()
             MacPresence.shared.start()
             MacLibrary.shared.start()
             SyncNudge.shared.start()

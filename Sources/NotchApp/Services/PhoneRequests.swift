@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import IOKit.pwr_mgt
 import NotchSync
 
 /// What NotchApp on iPhone asks of this Mac, answered here:
@@ -167,6 +168,14 @@ final class PhoneRequests {
 
     // MARK: Commands
 
+    /// Turns the display on and keeps the Mac from dozing straight off again, for half a minute.
+    private static func wakeDisplay() {
+        var id: IOPMAssertionID = 0
+        guard IOPMAssertionDeclareUserActivity("NotchApp: woken from iPhone" as CFString, kIOPMUserActiveLocal, &id) == kIOReturnSuccess else { return }
+        DebugHooks.log("Phone: woke the display")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { IOPMAssertionRelease(id) }
+    }
+
     private func run(_ request: SyncRequest) {
         guard let command = request.command else {
             answer(request, state: .failed, text: "This Mac's NotchApp doesn't know that command yet. Update it.")
@@ -236,6 +245,16 @@ final class PhoneRequests {
         case .guideAnswer:
             GuideRemote.shared.answer(request) // Normally routed before here; answered by the run itself.
             return
+        case .wake:
+            // iCloud's push woke the Mac in the background to deliver this; now the display, as a key
+            // press would. Not for a request that took minutes to get here (held until a later wake,
+            // say): a screen lighting up long after anyone asked would only surprise.
+            if Date().timeIntervalSince(request.created) < 180 {
+                Self.wakeDisplay()
+                done = "Your Mac is awake."
+            } else {
+                done = "Your Mac got the request late, so it left the screen off."
+            }
         }
         answer(request, state: .done, text: done)
     }

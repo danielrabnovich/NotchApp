@@ -196,10 +196,12 @@ if [ -n "${ICLOUD_PROFILE:-}" ]; then
   pb "Add :com.apple.developer.icloud-container-identifiers array"
   pb "Add :com.apple.developer.icloud-container-identifiers:0 string ${ICLOUD_CONTAINER:-iCloud.com.notchapp.NotchApp}"
   pb "Add :com.apple.developer.icloud-container-environment string $ENV"
-  # Push follows the profile's kind, not the CloudKit environment: a development profile only
-  # allows development push.
-  pb "Add :com.apple.developer.aps-environment string $( [ "$PUBLIC" = "1" ] && echo production || echo development )"
-  echo "  iCloud: $ENV, team $TEAM"
+  # Push follows the profile, not the CloudKit environment: a development profile only allows
+  # development push, a Developer ID one production. CloudKit's pushes only arrive when this
+  # matches the iCloud environment (Production with a Developer ID profile).
+  APS=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.aps-environment" build/profile.plist 2>/dev/null || echo development)
+  pb "Add :com.apple.developer.aps-environment string $APS"
+  echo "  iCloud: $ENV, push: $APS, team $TEAM"
 fi
 codesign --force --options runtime "${SIGN[@]}" --entitlements "$ENTITLEMENTS" "$APP"
 if ! codesign --verify --strict --deep "$APP" 2>build/codesign-verify.log; then
@@ -208,6 +210,9 @@ fi
 [ -n "$IDENTITY" ] && echo "  signed as $IDENTITY" || echo "  ad-hoc (permissions will reset on each build)"
 [ "$PUBLIC" = "1" ] && echo "  public build: debug hooks left out" || true
 echo "✓ Built $APP"
+# The build folder's copy shares the installed app's bundle ID: keep macOS from treating it as an
+# installed app (links, Spotlight, System Settings' app pickers would find two NotchApps).
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$APP" 2>/dev/null || true
 
 if [ "${1:-}" = "install" ]; then
   pkill -x "$APP_NAME" 2>/dev/null || true

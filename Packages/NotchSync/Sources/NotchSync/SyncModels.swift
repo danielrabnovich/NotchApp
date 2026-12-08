@@ -365,7 +365,13 @@ public struct SyncRequest: Syncable, Identifiable {
         /// The answer to a Guide step: the text is a `GuideAnswer` as JSON. Sent in the run's own
         /// conversation and never shown as an exchange of its own.
         case guideAnswer
+        /// Sent with every Wake Mac. It reaches a sleeping Mac by iCloud's push, which wakes it in
+        /// the background, from anywhere; the Mac then turns its display on. Not shown as an exchange.
+        case wake
     }
+
+    /// Requests that do their work out of sight: not listed among the phone's conversations.
+    public var isBackstage: Bool { command == .guideAnswer || command == .wake }
 
     public var id: UUID
     /// Requests in one conversation share it (follow-up questions see what came before).

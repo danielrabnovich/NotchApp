@@ -10,7 +10,9 @@
 #                    With a Developer ID certificate and this set, the app and disk image are
 #                    notarized and stapled; without it the release says it isn't notarized.
 #   TRUSTED_TEAMS    passed to build.sh: other team IDs this release accepts updates from.
-#   ALLOW_DEV_SIGNING=1  release with an Apple Development certificate (until a Developer ID exists).
+#   ICLOUD_PROFILE   the Developer ID provisioning profile (default ~/Library/Developer/NotchApp/
+#                    NotchApp_DeveloperID.provisionprofile): iCloud sync and push in the release.
+#   ALLOW_DEV_SIGNING=1  release with an Apple Development certificate (no Developer ID).
 #   SKIP_SHOTS=1     skip the Home snapshot check.
 # See RELEASING.md.
 set -euo pipefail
@@ -49,7 +51,14 @@ fi
 echo "▸ Testing…"
 swift test -q > build/release-tests.log 2>&1 || { tail -30 build/release-tests.log; echo "✗ Tests failed"; exit 1; }
 
-PUBLIC=1 VERSION="$VERSION" BUILD="$BUILD" ./build.sh
+# The Developer ID profile turns on iCloud (Mac ↔ iPhone sync) and push in the public build.
+PROFILE="${ICLOUD_PROFILE:-$HOME/Library/Developer/NotchApp/NotchApp_DeveloperID.provisionprofile}"
+if [ -f "$PROFILE" ]; then
+  ICLOUD_PROFILE="$PROFILE" PUBLIC=1 VERSION="$VERSION" BUILD="$BUILD" ./build.sh
+else
+  echo "! No Developer ID profile at $PROFILE: this release has no iPhone sync"
+  PUBLIC=1 VERSION="$VERSION" BUILD="$BUILD" ./build.sh
+fi
 APP="build/NotchApp.app"
 ZIP="build/NotchApp-$VERSION.zip"
 DMG="build/NotchApp-$VERSION.dmg"

@@ -11,7 +11,9 @@ import Observation
 /// - through Bonjour, which finds the Mac at home;
 /// - by its home address, which also gets there from anywhere when a VPN routes to the home
 ///   network (Tailscale with the Apple TV as a subnet router);
-/// - and with a magic packet, for networks without a proxy.
+/// - with a magic packet, for networks without a proxy;
+/// - and through iCloud: a wake request whose push wakes the Mac in the background wherever the phone
+///   is (when the Mac is signed for production pushes), and the Mac turns its display on.
 ///
 /// The Mac is awake when one of those connections is answered for real (a sleep proxy never
 /// completes one) or when it reports in to iCloud again.
@@ -63,11 +65,20 @@ final class MacWaker {
     }
 
     private func attempt(_ mac: SyncMac) async -> Phase {
+        let started = Date()
+        // Through iCloud first: it needs nothing on the home network.
+        SyncCenter.shared.asks.wake(mac.id)
+        Task { await SyncCenter.shared.syncNow() }
         guard let info = mac.wake, !info.ports.isEmpty || !info.hardware.isEmpty else {
-            phase = .failed(.unknown)
+            // No way in at home known: the push alone, watching for the Mac to report in.
+            phase = .waking(since: started)
+            while Date().timeIntervalSince(started) < patience, !Task.isCancelled {
+                if Self.reportedIn(mac.id, since: started) { phase = .awake(at: Date()); return phase }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            phase = Task.isCancelled ? .idle : .failed(.unknown)
             return phase
         }
-        let started = Date()
         phase = .waking(since: started)
         via = info.proxies.first
         let home = Self.phoneIsOn(info)

@@ -87,6 +87,47 @@ final class Permissions: ObservableObject {
 
     var essentialsGranted: Bool { status[.accessibility] == .granted }
 
+    // MARK: After a change of signature
+
+    /// macOS keeps a permission under the signature it was granted to. When the app's signature
+    /// changes (signed with a Developer ID from 2.2 on, say), the old entries stay in System Settings
+    /// but no longer apply, and they block the fix: NotchApp can't be added again ("already there"),
+    /// and no prompt comes. So at launch, if the signature differs from the one the grants were made
+    /// under, NotchApp clears its own entries (they already stopped working) for macOS to ask afresh.
+    static func repairAfterResign() {
+        guard let current = designatedRequirement() else { return }
+        let key = "permissionsSignature"
+        let previous = UserDefaults.standard.string(forKey: key)
+        UserDefaults.standard.set(current, forKey: key)
+        guard let previous, previous != current, let bundle = Bundle.main.bundleIdentifier else { return }
+        // The ones kept by signature; the rest (calendar, camera…) follow the bundle and still apply.
+        for service in ["Accessibility", "ScreenCapture", "ListenEvent", "PostEvent", "AppleEvents", "SystemPolicyAllFiles"] {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            p.arguments = ["reset", service, bundle]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+            p.waitUntilExit()
+        }
+        DebugHooks.log("Permissions: signature changed, cleared the old grants")
+    }
+
+    /// This build's designated requirement: what macOS matches a permission against.
+    private static func designatedRequirement() -> String? {
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var requirement: SecRequirement?
+        var text: CFString?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopyDesignatedRequirement(staticCode, [], &requirement) == errSecSuccess, let requirement,
+              SecRequirementCopyString(requirement, [], &text) == errSecSuccess else { return nil }
+        // Ad-hoc builds have a new requirement on every build: nothing to keep track of.
+        let string = text as String?
+        return string?.contains("anchor apple") == true ? string : nil
+    }
+
     /// Re-reads every status (cheap; none of these prompt).
     func refresh() {
         var s: [Kind: Status] = [:]

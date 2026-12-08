@@ -15,6 +15,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // First, before anything checks or asks for a permission: grants left from another signature.
+        Permissions.repairAfterResign()
         // Opened copies of sealed files (DataVault) left by the last run, then the data key, fetched
         // in the background: stores that read sealed files load once it's there.
         DataVault.removeOpenedCopies()
@@ -150,6 +152,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { SearchGlow.prewarm() }
 
         if !settings.hasLaunchedBefore { settings.hasLaunchedBefore = true }
+    }
+
+    // MARK: Pushes (iCloud: the phone changed something, or asks this Mac to wake)
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        DebugHooks.log("PUSH registered")
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        DebugHooks.log("PUSH registration failed: \(error.localizedDescription)")
+    }
+
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        DebugHooks.log("PUSH received")
+        Task { await MacSync.shared.syncNow() }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
