@@ -2,6 +2,7 @@ import AppKit
 import Darwin
 import IOKit
 import IOKit.ps
+import DiskArbitration
 
 // Low-level readers for SystemMonitor. None of these are main-actor bound; they are only
 // ever touched from SystemMonitor's sampling queue.
@@ -362,6 +363,8 @@ struct AppUsage: Identifiable, Equatable {
     var power: Double = 0
     /// The GPU's part of `power`.
     var gpuPower: Double = 0
+    /// Bytes per second its processes read from and wrote to disk since the last sample.
+    var disk: Double = 0
     var id: pid_t { pid }
 }
 
@@ -370,6 +373,7 @@ struct AppUsage: Identifiable, Equatable {
 final class ProcessReader {
     private var previous: [pid_t: UInt64] = [:]
     private var previousEnergy: [pid_t: UInt64] = [:]
+    private var previousDisk: [pid_t: UInt64] = [:]
     private var lastTime: UInt64 = 0
     private let ticksToNanos: Double = {
         var tb = mach_timebase_info()
@@ -388,6 +392,7 @@ final class ProcessReader {
         let hasBaseline = lastTime != 0 && elapsed > 0
         var times: [pid_t: UInt64] = [:]
         var energies: [pid_t: UInt64] = [:]
+        var disks: [pid_t: UInt64] = [:]
         var apps: [pid_t: AppUsage] = [:]
 
         for pid in pids.prefix(count) where pid > 0 {
@@ -403,6 +408,9 @@ final class ProcessReader {
             energies[pid] = info.ri_energy_nj
             let energy = info.ri_energy_nj >= (previousEnergy[pid] ?? info.ri_energy_nj) ? info.ri_energy_nj - (previousEnergy[pid] ?? info.ri_energy_nj) : 0
             let watts = hasBaseline ? Double(energy) / elapsed : 0
+            let io = info.ri_diskio_bytesread &+ info.ri_diskio_byteswritten
+            disks[pid] = io
+            let ioDelta = io >= (previousDisk[pid] ?? io) ? io - (previousDisk[pid] ?? io) : 0
 
             let key = AppIdentity.responsiblePID(for: pid)
             var app = apps[key] ?? {
@@ -411,13 +419,100 @@ final class ProcessReader {
             }()
             app.cpu += max(0, delta)
             app.power += watts
+            if hasBaseline { app.disk += Double(ioDelta) / (elapsed / 1e9) }
             app.memory += info.ri_phys_footprint
             apps[key] = app
         }
         previous = times
         previousEnergy = energies
+        previousDisk = disks
         lastTime = now
         AppIdentity.prune(keeping: Set(times.keys))
         return Array(apps.values)
+    }
+}
+
+// MARK: - Disk
+
+/// Whole-drive traffic from the storage drivers' counters (every app's and the system's), and how
+/// full the startup disk is. Disk images are left out: what they read comes off a drive already
+/// counted.
+final class DiskReader {
+    struct Reading {
+        var read: Double
+        var write: Double
+    }
+
+    private var last: (time: UInt64, read: UInt64, write: UInt64)?
+
+    /// Bytes per second since the last call; nil the first time.
+    func sample() -> Reading? {
+        let (read, write) = Self.counters()
+        let now = DispatchTime.now().uptimeNanoseconds
+        defer { last = (now, read, write) }
+        guard let last, now > last.time else { return nil }
+        let seconds = Double(now - last.time) / 1e9
+        // A drive coming or going moves the totals backwards: skip that sample rather than spike.
+        guard read >= last.read, write >= last.write else { return Reading(read: 0, write: 0) }
+        return Reading(read: Double(read - last.read) / seconds, write: Double(write - last.write) / seconds)
+    }
+
+    private static func counters() -> (UInt64, UInt64) {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOBlockStorageDriver"), &iterator) == kIOReturnSuccess else { return (0, 0) }
+        defer { IOObjectRelease(iterator) }
+        var read: UInt64 = 0, write: UInt64 = 0
+        while case let driver = IOIteratorNext(iterator), driver != 0 {
+            defer { IOObjectRelease(driver) }
+            if isDiskImage(driver) { continue }
+            guard let stats = IORegistryEntryCreateCFProperty(driver, "Statistics" as CFString, nil, 0)?.takeRetainedValue() as? [String: Any] else { continue }
+            read &+= (stats["Bytes (Read)"] as? NSNumber)?.uint64Value ?? 0
+            write &+= (stats["Bytes (Write)"] as? NSNumber)?.uint64Value ?? 0
+        }
+        return (read, write)
+    }
+
+    private static func isDiskImage(_ driver: io_object_t) -> Bool {
+        var parent: io_registry_entry_t = 0
+        guard IORegistryEntryGetParentEntry(driver, kIOServicePlane, &parent) == kIOReturnSuccess else { return false }
+        defer { IOObjectRelease(parent) }
+        var name = [CChar](repeating: 0, count: 128)
+        IOObjectGetClass(parent, &name)
+        let cls = String(cString: name)
+        return cls.contains("HDIX") || cls.contains("DiskImage")
+    }
+
+    struct Volume: Equatable {
+        var name: String
+        var total: UInt64
+        var free: UInt64
+        var isStartup: Bool
+    }
+
+    /// The startup disk, then any other drives plugged in (not disk images or network shares).
+    /// "Free" counts what macOS would clear for you (purgeable space), as Finder does.
+    static func volumes() -> [Volume] {
+        let keys: [URLResourceKey] = [.volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+                                      .volumeAvailableCapacityKey, .volumeIsLocalKey, .volumeIsRootFileSystemKey, .volumeIsInternalKey, .volumeIsBrowsableKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
+        var result: [Volume] = []
+        for url in urls {
+            guard let v = try? url.resourceValues(forKeys: Set(keys)), v.volumeIsLocal == true, v.volumeIsBrowsable != false,
+                  let total = v.volumeTotalCapacity, total > 0 else { continue }
+            let startup = v.volumeIsRootFileSystem == true
+            // Other internal volumes are the startup disk's own (Recovery, Preboot): skipped.
+            if !startup && v.volumeIsInternal == true { continue }
+            if !startup && isMountedDiskImage(url) { continue }
+            let free = v.volumeAvailableCapacityForImportantUsage.map { UInt64(max(0, $0)) } ?? UInt64(max(0, v.volumeAvailableCapacity ?? 0))
+            result.append(Volume(name: v.volumeLocalizedName ?? url.lastPathComponent, total: UInt64(total), free: free, isStartup: startup))
+        }
+        return result.sorted { $0.isStartup && !$1.isStartup }
+    }
+
+    private static func isMountedDiskImage(_ url: URL) -> Bool {
+        guard let session = DASessionCreate(kCFAllocatorDefault),
+              let disk = DADiskCreateFromVolumePath(kCFAllocatorDefault, session, url as CFURL),
+              let info = DADiskCopyDescription(disk) as? [String: Any] else { return false }
+        return (info[kDADiskDescriptionDeviceModelKey as String] as? String)?.contains("Disk Image") == true
     }
 }

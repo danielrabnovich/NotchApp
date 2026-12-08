@@ -341,6 +341,12 @@ final class AppSettings: ObservableObject {
     // Stats
     @Published var statsEnabled: Bool { didSet { defaults.set(statsEnabled, forKey: "statsEnabled") } }
     @Published var useFahrenheit: Bool { didSet { defaults.set(useFahrenheit, forKey: "useFahrenheit") } }
+    /// Stats cards turned off (`StatKind` raw values). The ones hidden rather than the ones shown,
+    /// so a card added in an update shows up.
+    @Published var statsHidden: [String] { didSet { defaults.set(statsHidden, forKey: "statsHidden") } }
+    /// The Stats cards' order, left to right (`StatKind` raw values); empty for the standard one. A
+    /// card missing from it (new in an update) goes at the end.
+    @Published var statsOrder: [String] { didSet { defaults.set(statsOrder, forKey: "statsOrder") } }
 
     // Assistant (Ollama)
     @Published var assistantEnabled: Bool { didSet { defaults.set(assistantEnabled, forKey: "assistantEnabled") } }
@@ -639,6 +645,8 @@ final class AppSettings: ObservableObject {
         hotKeyOverrides = defaults.data(forKey: "hotKeyOverrides").flatMap { try? JSONDecoder().decode([String: HotKeys.Combo].self, from: $0) } ?? [:]
         shelfKeyOverrides = defaults.data(forKey: "shelfKeyOverrides").flatMap { try? JSONDecoder().decode([String: HotKeys.Combo].self, from: $0) } ?? [:]
         statsEnabled = defaults.bool(forKey: "statsEnabled")
+        statsHidden = defaults.stringArray(forKey: "statsHidden") ?? []
+        statsOrder = defaults.stringArray(forKey: "statsOrder") ?? []
         toolsEnabled = defaults.bool(forKey: "toolsEnabled")
         clipboardHistory = defaults.bool(forKey: "clipboardHistory")
         // Mirroring was on (Chats) by default before 1.13: an existing install that never chose keeps it.

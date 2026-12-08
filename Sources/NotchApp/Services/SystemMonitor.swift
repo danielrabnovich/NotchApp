@@ -42,6 +42,16 @@ struct SystemSnapshot {
     var topCPU: [AppUsage] = []
     var topMemory: [AppUsage] = []
     var topPower: [AppUsage] = []
+    var topDisk: [AppUsage] = []
+
+    /// Bytes per second in and out over the network (every interface but tunnels).
+    var netDown = 0.0
+    var netUp = 0.0
+    /// Bytes per second read from and written to the drives.
+    var diskRead = 0.0
+    var diskWrite = 0.0
+    /// The startup disk first, then any other drives plugged in.
+    var volumes: [DiskReader.Volume] = []
 
     var cpuTotal: Double { cpuUser + cpuSystem }
 }
@@ -61,6 +71,10 @@ final class SystemMonitor: ObservableObject {
     @Published private(set) var gpuHistory: [Double] = []
     @Published private(set) var memoryHistory: [Double] = []
     @Published private(set) var powerHistory: [Double] = []
+    @Published private(set) var diskHistory: [Double] = []
+    @Published private(set) var diskWriteHistory: [Double] = []
+    @Published private(set) var netDownHistory: [Double] = []
+    @Published private(set) var netUpHistory: [Double] = []
     /// Debug hook: "<card>#<nonce>" expands that card (anything else collapses).
     @Published var debugExpand = ""
 
@@ -172,6 +186,10 @@ final class SystemMonitor: ObservableObject {
         push(&gpuHistory, s.gpu ?? 0)
         push(&memoryHistory, s.memory.total > 0 ? Double(s.memory.used) / Double(s.memory.total) : 0)
         if let power = s.systemPower { push(&powerHistory, power) }
+        push(&diskHistory, s.diskRead + s.diskWrite)
+        push(&diskWriteHistory, s.diskWrite)
+        push(&netDownHistory, s.netDown)
+        push(&netUpHistory, s.netUp)
     }
 
     private func push(_ history: inout [Double], _ value: Double) {
@@ -186,12 +204,19 @@ private final class Sampler: @unchecked Sendable {
     private let smc = SMCReader()
     private let energy = EnergyReader()
     private let processes = ProcessReader()
+    private let disk = DiskReader()
+    /// The network's byte counters at the last sample. Read here, on the same tick as the rest, rather
+    /// than from NetworkMonitor's own timer: two timers out of step redraw the notch twice a second.
+    private var lastNet: (time: UInt64, down: UInt64, up: UInt64)?
+    /// Volumes change slowly and reading them touches every mounted one: every 30 s at most.
+    private var volumesRead: UInt64 = 0
     private lazy var keys = TemperatureKeys(smc: smc)
 
     init() {
         // Both readers report deltas, so take a baseline now to avoid a zero first sample.
         _ = cpu.sample()
         _ = energy?.sample()
+        _ = disk.sample()
     }
 
     private let gpuShare = GPUShare()
@@ -216,6 +241,24 @@ private final class Sampler: @unchecked Sendable {
             s.gpuMemory = gpu.memory
         }
         s.memory = MemoryReader.sample()
+        if let io = disk.sample() { s.diskRead = io.read; s.diskWrite = io.write }
+        let (down, up) = NetworkMonitor.byteCounters()
+        let netTime = DispatchTime.now().uptimeNanoseconds
+        if let lastNet, netTime > lastNet.time {
+            let seconds = Double(netTime - lastNet.time) / 1e9
+            // Counters reset when an interface goes away: a zero rather than a spike.
+            s.netDown = down >= lastNet.down ? Double(down - lastNet.down) / seconds : 0
+            s.netUp = up >= lastNet.up ? Double(up - lastNet.up) / seconds : 0
+        }
+        lastNet = (netTime, down, up)
+        let now = DispatchTime.now().uptimeNanoseconds
+        if volumesRead == 0 || now - volumesRead > 30_000_000_000 {
+            s.volumes = DiskReader.volumes()
+            last.volumes = s.volumes
+            volumesRead = now
+        } else {
+            s.volumes = last.volumes
+        }
 
         // A light reading stops here: the load and memory are fresh, and the two sensors the rings'
         // readout shows (the CPU's temperature, the power drawn); the rest as last read.
@@ -225,7 +268,7 @@ private final class Sampler: @unchecked Sendable {
                 if let t = average(cpuTemps) { s.cpuTemp = t; s.cpuTempMax = cpuTemps.max() }
                 if let power = smc.value("PSTR") { s.systemPower = power }
             }
-            s.topCPU = []; s.topMemory = []; s.topPower = []
+            s.topCPU = []; s.topMemory = []; s.topPower = []; s.topDisk = []
             return s
         }
 
@@ -271,6 +314,7 @@ private final class Sampler: @unchecked Sendable {
             s.topCPU = Array(apps.filter { $0.cpu >= 0.005 }.sorted { $0.cpu > $1.cpu }.prefix(4))
             s.topMemory = Array(apps.sorted { $0.memory > $1.memory }.prefix(4))
             s.topPower = Array(apps.filter { $0.power >= 0.01 }.sorted { $0.power > $1.power }.prefix(4))
+            s.topDisk = Array(apps.filter { $0.disk >= 1024 }.sorted { $0.disk > $1.disk }.prefix(4))
         }
         // The battery controller's figure only refreshes every half minute or so; use it if the SMC has none.
         if s.systemPower == nil { s.systemPower = battery?.systemLoad }

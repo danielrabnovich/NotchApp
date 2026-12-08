@@ -161,7 +161,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .shelf: "Drag files onto the notch to park them, then out to any app. Screenshots and downloads land here too."
         case .tasks: "Your list, reminders and a scratchpad. Drop text, links or emails on the notch to add them."
         case .timer: "Countdowns, Pomodoro and a stopwatch. Scroll the ruler or pick a preset."
-        case .stats: "CPU, GPU, memory, temperatures and power. Click a card for details."
+        case .stats: "CPU, GPU, memory, power, disk and network. Click a card for details."
         case .tools: "Network and speed test, a cleaner, an app uninstaller and Bluetooth batteries."
         case .agents: "Claude Code, Codex, OpenCode and ZCode sessions (working, waiting for you or idle) and today's tokens."
         case .developer: "GitHub, Vercel, Linear and Sentry in the notch: rings that follow your CI and deploys after a push, reviews, issues and errors waiting on you, and the work in your local repos."

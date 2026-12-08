@@ -14,7 +14,7 @@ struct AddOnsPane: View {
                 ToggleRow("Mixer", subtitle: "Per-app volume.", isOn: $s.mixerEnabled)
                 ToggleRow("Controls", subtitle: "Quick actions you pick: toggles, a port viewer, speed test, copy text from the screen…",
                           isOn: $s.controlsEnabled)
-                ToggleRow("Stats", subtitle: "CPU, GPU, memory, temperatures and power.", isOn: $s.statsEnabled)
+                ToggleRow("Stats", subtitle: "CPU, GPU, memory, power, disk and network.", isOn: $s.statsEnabled)
                 ToggleRow("Tools", subtitle: "Network and speed test, a cleaner, an app uninstaller and Bluetooth batteries.",
                           isOn: $s.toolsEnabled)
                 ToggleRow("Agents", subtitle: "Claude Code, Codex, OpenCode and ZCode sessions at a glance, with today's token usage.",

@@ -602,7 +602,7 @@ enum DebugHooks {
         case "stackhover": holdStack = parts[safe: 1] != "0"; c.viewModel.stackHovered = holdStack // stackhover 1|0: held, as if hovered
         case "glancepeek": // glancepeek <item> (none: ends it): what resting the pointer on a Glance shows
             if let item = LiveItem(rawValue: parts[safe: 1] ?? "") { c.viewModel.hoverGlance(item, true) } else { c.viewModel.endGlancePeek() }
-            log("GLANCEMIDX \(c.viewModel.glanceMidX.map { "\($0.key.rawValue)=\(Int($0.value))" }.sorted())")
+            log("GLANCEMIDX \(c.viewModel.glanceMidX.map { "\($0.key.rawValue)=\(Int($0.value))" }.sorted()) width=\(Int(c.viewModel.collapsedSize.width))")
         case "focus": // what the Focus Glance sees
             FocusMonitor.shared.refresh()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {

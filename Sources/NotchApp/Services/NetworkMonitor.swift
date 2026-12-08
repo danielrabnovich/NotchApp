@@ -91,6 +91,16 @@ final class NetworkMonitor: ObservableObject {
         reschedule()
     }
 
+    /// The Stats page's Network card: the connection only, like the Duo Glance (it reads the traffic
+    /// itself). Kept apart from `infoDemand` so the two don't turn each other off.
+    private var statsDemand = false
+
+    func setStatsDemand(_ wanted: Bool) {
+        guard wanted != statsDemand else { return }
+        statsDemand = wanted
+        reschedule()
+    }
+
     func setSpeedTestDemand(_ wanted: Bool) {
         speedTestDemand = wanted
         reschedule()
@@ -111,7 +121,7 @@ final class NetworkMonitor: ObservableObject {
             timer = nil
         }
         // The full timer refreshes the info itself; otherwise a slow one for the connection alone.
-        let infoOnly = infoDemand && timer == nil
+        let infoOnly = (infoDemand || statsDemand) && timer == nil
         if infoOnly, infoTimer == nil {
             refreshInfo()
             let t = Timer(timeInterval: 5, repeats: true) { _ in MainActor.assumeIsolated { NetworkMonitor.shared.refreshInfo() } }

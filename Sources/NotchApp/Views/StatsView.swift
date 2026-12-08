@@ -1,33 +1,57 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Live system stats: CPU, GPU, memory and power, each with a short history graph.
+/// Live system stats: CPU, GPU, memory, power, disk and network, each with a short history graph.
+/// Which cards show is up to the user (right-click a card, or Settings › Stats).
 /// Values change every second and the notch rasterises on the CPU, so nothing here animates
-/// between readings (tweens and numeric transitions cost ~20% CPU while open).
+/// between readings: figures change in place (rolling digits cost ~20% CPU with six cards open, and
+/// made the fast-changing rates hard to read).
 struct StatsView: View {
     @EnvironmentObject private var monitor: SystemMonitor
+    @EnvironmentObject private var settings: AppSettings
     @State private var expanded: StatKind?
+    /// Settings › Stats draws the page to edit in place: cards drag to rearrange and have a button to
+    /// take them off; clicking one doesn't open it.
+    var editing = false
+    @State private var dragging: StatKind?
+    @State private var hovered: StatKind?
+
+    private var shown: [StatKind] { StatKind.shown(settings) }
 
     var body: some View {
+        let shown = shown
+        let layout = StatsLayout(count: shown.count)
         HStack(spacing: 4) {
-            ForEach(StatKind.allCases) { kind in
+            ForEach(shown) { kind in
                 let mode = mode(for: kind)
                 // Rules between the columns rather than a box around each.
-                if kind != StatKind.allCases.first { SectionDivider().padding(.vertical, 10) }
+                if kind != shown.first { SectionDivider().padding(.vertical, 10) }
                 card(kind, mode: mode)
-                    .frame(width: mode == .compact ? CardMode.compactWidth : nil)
-                    .frame(maxWidth: mode == .compact ? CardMode.compactWidth : .infinity)
+                    .frame(width: mode == .compact ? layout.compactWidth : nil)
+                    .frame(maxWidth: mode == .compact ? layout.compactWidth : .infinity)
+                    .modifier(EditableCard(kind: kind, editing: editing, canRemove: shown.count > 1,
+                                           dragging: $dragging, hovered: $hovered,
+                                           move: { move($0, before: $1) }, remove: { setShown($0, false) }))
+                    .contextMenu { menu(shown) }
             }
+        }
+        .environment(\.statsLayout, layout)
+        .animation(.spring(response: 0.3, dampingFraction: 0.82), value: shown)
+        // A card turned off while open: nothing's expanded any more.
+        .onChange(of: shown) { _, now in
+            if let expanded, !now.contains(expanded) { toggle(expanded) }
         }
         .onAppear {
             monitor.viewerAppeared()
             // Opened from a Glance: show its card.
-            if let kind = monitor.pendingCard, kind != expanded { toggle(kind) }
+            if !editing, let kind = monitor.pendingCard, kind != expanded { toggle(kind) }
         }
         .onDisappear {
             monitor.viewerDisappeared()
             if expanded?.listsApps == true { monitor.detailDisappeared() }
         }
         .onChange(of: monitor.debugExpand) { _, command in
+            guard !editing else { return }
             let kind = StatKind(rawValue: String(command.prefix { $0 != "#" }))
             if kind != expanded { toggle(kind ?? expanded) }
         }
@@ -39,13 +63,44 @@ struct StatsView: View {
     }
 
     @ViewBuilder private func card(_ kind: StatKind, mode: CardMode) -> some View {
-        let tap = { toggle(kind) }
+        let tap = { if !editing { toggle(kind) } }
         switch kind {
         case .cpu: CPUCard(mode: mode, onTap: tap)
         case .gpu: GPUCard(mode: mode, onTap: tap)
         case .memory: MemoryCard(mode: mode, onTap: tap)
         case .power: PowerCard(mode: mode, onTap: tap)
+        case .disk: DiskStatCard(mode: mode, onTap: tap)
+        case .network: NetworkStatCard(mode: mode, onTap: tap)
         }
+    }
+
+    /// Right-click: which cards show, in their order.
+    @ViewBuilder private func menu(_ shown: [StatKind]) -> some View {
+        ForEach(StatKind.arranged(settings)) { kind in
+            Toggle(kind.title, isOn: Binding(get: { shown.contains(kind) }, set: { setShown(kind, $0) }))
+                .disabled(shown == [kind])
+        }
+        if !editing {
+            Divider()
+            Button("Arrange Cards…") {
+                SettingsRouter.shared.pane = .stats
+                SettingsWindowController.shared.show()
+            }
+        }
+    }
+
+    private func setShown(_ kind: StatKind, _ on: Bool) {
+        hovered = nil
+        StatKind.setShown(kind, on, in: settings)
+    }
+
+    /// Puts the dragged card where the one under it is, live, as the selection bar's editor does.
+    private func move(_ kind: StatKind, before target: StatKind) {
+        var list = StatKind.arranged(settings)
+        guard kind != target, let from = list.firstIndex(of: kind), let to = list.firstIndex(of: target) else { return }
+        list.remove(at: from)
+        list.insert(kind, at: to)
+        settings.statsOrder = list.map(\.rawValue)
     }
 
     /// Expands a card (or collapses it if it is already expanded). Per-app usage is only
@@ -61,17 +116,112 @@ struct StatsView: View {
 }
 
 enum StatKind: String, CaseIterable, Identifiable {
-    case cpu, gpu, memory, power
+    case cpu, gpu, memory, power, disk, network
     var id: String { rawValue }
-    var listsApps: Bool { self == .cpu || self == .memory || self == .power }
+    var listsApps: Bool { self == .cpu || self == .memory || self == .power || self == .disk }
+
+    /// Every card in the user's order; any the order doesn't name (new in an update) at the end.
+    @MainActor static func arranged(_ settings: AppSettings) -> [StatKind] {
+        var list: [StatKind] = []
+        for raw in settings.statsOrder { if let kind = StatKind(rawValue: raw), !list.contains(kind) { list.append(kind) } }
+        return list + allCases.filter { !list.contains($0) }
+    }
+
+    /// The cards turned on, in order. Never none: the last one can't be turned off.
+    @MainActor static func shown(_ settings: AppSettings) -> [StatKind] {
+        let hidden = Set(settings.statsHidden)
+        let cards = arranged(settings).filter { !hidden.contains($0.rawValue) }
+        return cards.isEmpty ? [.cpu] : cards
+    }
+
+    @MainActor static func setShown(_ kind: StatKind, _ on: Bool, in settings: AppSettings) {
+        var hidden = settings.statsHidden.filter { $0 != kind.rawValue }
+        if !on {
+            guard shown(settings) != [kind] else { return }
+            hidden.append(kind.rawValue)
+        }
+        settings.statsHidden = hidden
+    }
+
+    var title: String {
+        switch self {
+        case .cpu: "CPU"
+        case .gpu: "GPU"
+        case .memory: "Memory"
+        case .power: "Power"
+        case .disk: "Disk"
+        case .network: "Network"
+        }
+    }
+
+    /// Three letters, for when five or six cards share the page.
+    var short: String {
+        switch self {
+        case .cpu: "CPU"
+        case .gpu: "GPU"
+        case .memory: "RAM"
+        case .power: "PWR"
+        case .disk: "SSD"
+        case .network: "NET"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .cpu: "cpu"
+        case .gpu: "cube.transparent"
+        case .memory: "memorychip"
+        case .power: "bolt.fill"
+        case .disk: "internaldrive"
+        case .network: "network"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .cpu: StatsPalette.cpu
+        case .gpu: StatsPalette.gpu
+        case .memory: StatsPalette.memory
+        case .power: StatsPalette.power
+        case .disk: StatsPalette.disk
+        case .network: StatsPalette.network
+        }
+    }
 }
 
 private enum CardMode {
     case normal, expanded, compact
-    /// The tiles beside an expanded card: wide enough for their name and a readable figure.
-    static let compactWidth: CGFloat = 78
+}
+
+/// Sizes that follow how many cards share the page.
+struct StatsLayout {
+    var count = 4
+
+    /// Five or six cards: three-letter names (RAM, PWR, SSD, NET) and a little less padding.
+    var dense: Bool { count >= 5 }
+    /// The tiles beside an expanded card: as wide as the others leave room for. Below 70 points
+    /// they keep just a short name, the figure and the graph.
+    var compactWidth: CGFloat {
+        switch count - 1 {
+        case ...3: 78
+        case 4: 60
+        default: 50
+        }
+    }
+    var narrow: Bool { compactWidth < 70 }
     /// Width of the summary column inside an expanded card.
-    static let summaryWidth: CGFloat = 138
+    var summaryWidth: CGFloat { dense ? 122 : 138 }
+}
+
+private struct StatsLayoutKey: EnvironmentKey {
+    static let defaultValue = StatsLayout()
+}
+
+extension EnvironmentValues {
+    var statsLayout: StatsLayout {
+        get { self[StatsLayoutKey.self] }
+        set { self[StatsLayoutKey.self] = newValue }
+    }
 }
 
 enum StatsPalette {
@@ -84,6 +234,10 @@ enum StatsPalette {
     static let memoryWired = Color(red: 1.00, green: 0.78, blue: 0.30)
     static let memoryCompressed = Color(red: 1.00, green: 0.45, blue: 0.62)
     static let power = Color(red: 1.00, green: 0.62, blue: 0.22)
+    static let disk = Color(red: 0.96, green: 0.50, blue: 0.86)
+    static let diskWrite = Color(red: 1.00, green: 0.78, blue: 0.94)
+    static let network = Color(red: 0.24, green: 0.84, blue: 0.78)
+    static let networkUp = Color(red: 0.62, green: 0.66, blue: 1.00)
 
     static func temperature(_ celsius: Double) -> Color {
         switch celsius {
@@ -103,8 +257,7 @@ private struct CPUCard: View {
 
     var body: some View {
         let s = monitor.snapshot
-        StatCard(title: "CPU", icon: "cpu", tint: StatsPalette.cpu,
-                 value: percent(s.cpuTotal), unit: "%", temperature: s.cpuTemp, mode: mode, onTap: onTap) {
+        StatCard(kind: .cpu, value: percent(s.cpuTotal), unit: "%", temperature: s.cpuTemp, mode: mode, onTap: onTap) {
             Sparkline(values: monitor.cpuHistory, under: monitor.cpuSystemHistory,
                       color: StatsPalette.cpu, underColor: StatsPalette.cpuSystem)
         } footer: {
@@ -144,8 +297,7 @@ private struct GPUCard: View {
     var body: some View {
         let s = monitor.snapshot
         let info = monitor.gpuInfo
-        StatCard(title: "GPU", icon: "cube.transparent", tint: StatsPalette.gpu,
-                 value: s.gpu.map(percent) ?? "–", unit: "%", temperature: s.gpuTemp, mode: mode, onTap: onTap) {
+        StatCard(kind: .gpu, value: s.gpu.map(percent) ?? "–", unit: "%", temperature: s.gpuTemp, mode: mode, onTap: onTap) {
             Sparkline(values: monitor.gpuHistory, color: StatsPalette.gpu)
         } footer: {
             VStack(spacing: 3) {
@@ -185,8 +337,7 @@ private struct MemoryCard: View {
     var body: some View {
         let m = monitor.snapshot.memory
         let total = Double(max(m.total, 1))
-        StatCard(title: "Memory", icon: "memorychip", tint: StatsPalette.memory,
-                 value: percent(Double(m.used) / total), unit: "%", mode: mode, onTap: onTap) {
+        StatCard(kind: .memory, value: percent(Double(m.used) / total), unit: "%", mode: mode, onTap: onTap) {
             Sparkline(values: monitor.memoryHistory, color: StatsPalette.memory)
         } footer: {
             VStack(alignment: .leading, spacing: 5) {
@@ -196,15 +347,10 @@ private struct MemoryCard: View {
                     (Double(m.compressed) / total, StatsPalette.memoryCompressed),
                 ])
                 .frame(height: 5)
-                HStack(spacing: 4) {
-                    Text("\(gigabytes(m.used, digits: 1)) / \(gigabytes(m.total, digits: 0)) GB")
-                        .font(.system(size: 10, weight: .medium).monospacedDigit())
-                        .rollingNumber("\(gigabytes(m.used, digits: 1))")
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                    PressureDot(level: m.pressure)
+                // The pressure's name when there's room, just its dot when not (six cards).
+                ViewThatFits(in: .horizontal) {
+                    usage(m, label: true)
+                    usage(m, label: false)
                 }
             }
         } compactNote: {
@@ -212,7 +358,6 @@ private struct MemoryCard: View {
             let color = PressureDot.color(m.pressure)
             Text("\(gigabytes(m.used, digits: 1)) GB")
                 .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                .rollingNumber(gigabytes(m.used, digits: 1))
                 .foregroundStyle(color)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
@@ -240,6 +385,18 @@ private struct MemoryCard: View {
             }
         }
     }
+
+    private func usage(_ m: MemoryReading, label: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text("\(gigabytes(m.used, digits: 1)) / \(gigabytes(m.total, digits: 0)) GB")
+                .font(.system(size: 10, weight: .medium).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.55))
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 0)
+            PressureDot(level: m.pressure, showsLabel: label)
+        }
+    }
 }
 
 private struct PowerCard: View {
@@ -254,8 +411,7 @@ private struct PowerCard: View {
     var body: some View {
         let s = monitor.snapshot
         let peak = max(20, (monitor.powerHistory.max() ?? 0) * 1.2)
-        StatCard(title: "Power", icon: "bolt.fill", tint: StatsPalette.power,
-                 value: s.systemPower.map(formatSmall) ?? "–", unit: "W",
+        StatCard(kind: .power, value: s.systemPower.map(formatSmall) ?? "–", unit: "W",
                  mode: mode, onTap: onTap) {
             Sparkline(values: monitor.powerHistory.map { $0 / peak }, color: StatsPalette.power)
         } footer: {
@@ -395,14 +551,242 @@ private struct PowerCard: View {
     }
 }
 
+private struct DiskStatCard: View {
+    let mode: CardMode
+    let onTap: () -> Void
+    @EnvironmentObject private var monitor: SystemMonitor
+
+    var body: some View {
+        let s = monitor.snapshot
+        let reads = zip(monitor.diskHistory, monitor.diskWriteHistory).map { max(0, $0 - $1) }
+        let rate = SteadyRate(monitor.diskHistory)
+        // Scaled to the busiest moment in view, at least 1 MB/s: an idle drive is a flat line.
+        let peak = max(1_000_000, (monitor.diskHistory.max() ?? 0) * 1.2)
+        let startup = s.volumes.first
+        StatCard(kind: .disk, value: rate.value, unit: rate.unit, mode: mode, onTap: onTap) {
+            Sparkline(values: monitor.diskHistory.map { $0 / peak }, under: monitor.diskWriteHistory.map { $0 / peak },
+                      color: StatsPalette.disk, underColor: StatsPalette.diskWrite)
+        } footer: {
+            if let startup {
+                VStack(alignment: .leading, spacing: 5) {
+                    SegmentBar(segments: [(used(startup), StatsPalette.disk)])
+                        .frame(height: 5)
+                    HStack(spacing: 4) {
+                        Text("\(capacity(startup.free)) free")
+                            .foregroundStyle(.white.opacity(0.55))
+                            .fixedSize()
+                        Spacer(minLength: 0)
+                        Text(percent(used(startup)) + "%")
+                            .foregroundStyle(.white.opacity(0.35))
+                            .fixedSize()
+                    }
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .lineLimit(1)
+                }
+                .help("\(startup.name): \(capacity(startup.free)) free of \(capacity(startup.total))")
+            }
+        } compactNote: {
+            if let startup {
+                Text(capacity(startup.free))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(StatsPalette.disk)
+                    .lineLimit(1)
+                    .padding(.horizontal, 5)
+                    .frame(height: 16)
+                    .background(Capsule().fill(StatsPalette.disk.opacity(0.16)))
+                    .help("\(capacity(startup.free)) free on \(startup.name)")
+            }
+        } detail: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 0) {
+                    MiniStat(label: "Read", value: SteadyRate(reads).text, color: StatsPalette.disk)
+                    MiniStat(label: "Write", value: SteadyRate(monitor.diskWriteHistory).text, color: StatsPalette.diskWrite)
+                    MiniStat(label: "Free", value: startup.map { capacity($0.free) } ?? "–", color: .white)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionLabel("Top apps")
+                    AppList(apps: s.topDisk, limit: s.volumes.count > 1 ? 2 : 4, empty: "Nothing reading or writing") { rateText($0.disk) }
+                }
+                // Other drives plugged in, how full each is.
+                if s.volumes.count > 1 {
+                    VStack(spacing: 3) {
+                        ForEach(s.volumes.dropFirst().prefix(2), id: \.name) { volume in
+                            MeterRow(label: volume.name, value: used(volume), color: StatsPalette.disk,
+                                     text: capacity(volume.free) + " free", labelWidth: 64)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func used(_ v: DiskReader.Volume) -> Double { v.total > 0 ? 1 - Double(v.free) / Double(v.total) : 0 }
+}
+
+/// The traffic comes from SystemMonitor's tick, with the rest; NetworkMonitor only supplies the
+/// connection (refreshed every few seconds) and the ping.
+private struct NetworkStatCard: View {
+    let mode: CardMode
+    let onTap: () -> Void
+    @EnvironmentObject private var monitor: SystemMonitor
+    @ObservedObject private var network = NetworkMonitor.shared
+
+    var body: some View {
+        let down = SteadyRate(monitor.netDownHistory)
+        let up = SteadyRate(monitor.netUpHistory)
+        // Scaled to the busiest moment in view, at least 250 KB/s, so a trickle stays low.
+        let peak = max(250_000, ((monitor.netDownHistory + monitor.netUpHistory).max() ?? 0) * 1.2)
+        let info = network.info
+        StatCard(kind: .network, value: down.value, unit: down.unit, mode: mode, onTap: onTap) {
+            Sparkline(values: monitor.netDownHistory.map { $0 / peak }, under: monitor.netUpHistory.map { $0 / peak },
+                      color: StatsPalette.network, underColor: StatsPalette.networkUp)
+        } footer: {
+            VStack(spacing: 3) {
+                DetailRow(icon: "arrow.up", label: "Up", value: up.text)
+                DetailRow(icon: connectionIcon(info), label: connectionName(info), value: signal(info) ?? "")
+            }
+        } compactNote: {
+            HStack(spacing: 2) {
+                Image(systemName: "arrow.up").font(.system(size: 7.5, weight: .bold))
+                Text(up.value + up.unit.prefix(1))
+            }
+            .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+            .foregroundStyle(StatsPalette.networkUp)
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .frame(height: 16)
+            .background(Capsule().fill(StatsPalette.networkUp.opacity(0.16)))
+            .help("Uploading at \(up.text)")
+        } detail: {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 0) {
+                    MiniStat(label: "Down", value: down.text, color: StatsPalette.network)
+                    MiniStat(label: "Up", value: up.text, color: StatsPalette.networkUp)
+                    MiniStat(label: "Ping", value: network.internetPing.map { "\(Int($0.rounded())) ms" } ?? "–", color: .white)
+                }
+                VStack(spacing: 3) {
+                    // The network's name only when macOS shares it (Location Services).
+                    DetailRow(icon: connectionIcon(info), label: connectionName(info),
+                              value: info.ssid ?? (info.kind == .offline ? "Not connected" : "Connected"))
+                    if let signal = signal(info) {
+                        DetailRow(icon: "dot.radiowaves.left.and.right", label: "Signal",
+                                  value: [signal, info.txRateMbps.map { "\(Int($0)) Mbps" }].compactMap { $0 }.joined(separator: " · "))
+                    }
+                    DetailRow(icon: "number", label: "Address", value: info.localIP ?? "–")
+                    DetailRow(icon: "arrow.triangle.branch", label: "Router", value: info.router ?? "–")
+                    if let vpn = info.vpn {
+                        DetailRow(icon: "lock.fill", label: "VPN", value: info.tailscaleIP ?? vpn)
+                    }
+                }
+            }
+        }
+        // The connection alone (every 5 s, republished only when it changes): no throughput timer,
+        // no lookups of the public address.
+        .onAppear { network.setStatsDemand(true) }
+        .onDisappear { network.setStatsDemand(false) }
+        // Opened: one ping, for the latency figure.
+        .onChange(of: mode == .expanded) { _, open in if open { network.ping() } }
+    }
+
+    private func connectionIcon(_ info: NetworkMonitor.Info) -> String {
+        switch info.kind {
+        case .wifi: "wifi"
+        case .ethernet: "cable.connector.horizontal"
+        case .cellular: "personalhotspot"
+        case .vpn: "lock.fill"
+        case .other: "network"
+        case .offline: "wifi.slash"
+        }
+    }
+
+    private func connectionName(_ info: NetworkMonitor.Info) -> String {
+        switch info.kind {
+        case .wifi: "Wi-Fi"
+        case .ethernet: "Ethernet"
+        case .cellular: "Hotspot"
+        case .vpn: "VPN"
+        case .other: info.interfaceName.isEmpty ? "Network" : info.interfaceName
+        case .offline: "Offline"
+        }
+    }
+
+    private func signal(_ info: NetworkMonitor.Info) -> String? {
+        info.rssi.map { "\($0) dBm" }
+    }
+}
+
+/// In Settings › Stats: the card drags to a new place (the others make way as it passes) and shows
+/// a button to take it off while the pointer is over it. Elsewhere, nothing.
+private struct EditableCard: ViewModifier {
+    let kind: StatKind
+    let editing: Bool
+    let canRemove: Bool
+    @Binding var dragging: StatKind?
+    @Binding var hovered: StatKind?
+    let move: (StatKind, StatKind) -> Void
+    let remove: (StatKind) -> Void
+
+    func body(content: Content) -> some View {
+        if editing {
+            content
+                .opacity(dragging == kind ? 0.3 : 1)
+                .overlay(alignment: .topTrailing) {
+                    if hovered == kind, dragging == nil, canRemove {
+                        Button { remove(kind) } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.system(size: 15))
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color(white: 0.3))
+                        }
+                        .buttonStyle(.plain)
+                        .offset(x: 4, y: -4)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                        .help("Take \(kind.title) off the Stats page")
+                        .accessibilityLabel("Remove \(kind.title)")
+                    }
+                }
+                .contentShape(Rectangle())
+                .onHover { inside in
+                    // A drag let go outside the window never reports a drop: the next hover ends it.
+                    if inside, dragging != nil, NSEvent.pressedMouseButtons == 0 { dragging = nil }
+                    withAnimation(.easeOut(duration: 0.12)) { hovered = inside ? kind : (hovered == kind ? nil : hovered) }
+                }
+                .onDrag {
+                    dragging = kind
+                    return NSItemProvider(object: kind.rawValue as NSString)
+                }
+                .onDrop(of: [.text], delegate: Reorder(target: kind, dragging: $dragging, move: move))
+                .help("Drag to move \(kind.title)")
+        } else {
+            content
+        }
+    }
+
+    private struct Reorder: DropDelegate {
+        let target: StatKind
+        @Binding var dragging: StatKind?
+        let move: (StatKind, StatKind) -> Void
+
+        func dropEntered(info: DropInfo) {
+            guard let dragging, dragging != target else { return }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) { move(dragging, target) }
+        }
+
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+        func performDrop(info: DropInfo) -> Bool {
+            dragging = nil
+            return true
+        }
+    }
+}
+
 // MARK: - Building blocks
 
 /// A stat card in one of three sizes: the normal summary; expanded to show details beside
 /// the summary; or a slim live tile while another card is expanded. Clicking toggles.
 private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: View {
-    let title: String
-    let icon: String
-    let tint: Color
+    let kind: StatKind
     let value: String
     let unit: String
     var temperature: Double?
@@ -414,6 +798,9 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
     @ViewBuilder var detail: Detail
 
     @State private var hovering = false
+    @Environment(\.statsLayout) private var layout
+
+    private var tint: Color { kind.tint }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -423,8 +810,8 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
             } else {
                 HStack(alignment: .top, spacing: 10) {
                     summary
-                        .frame(width: mode == .expanded ? CardMode.summaryWidth : nil)
-                        .frame(maxWidth: mode == .expanded ? CardMode.summaryWidth : .infinity)
+                        .frame(width: mode == .expanded ? layout.summaryWidth : nil)
+                        .frame(maxWidth: mode == .expanded ? layout.summaryWidth : .infinity)
                     if mode == .expanded {
                         ColumnDivider()
                             .transition(.opacity)
@@ -439,7 +826,7 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
                 .transition(.opacity.animation(.easeOut(duration: 0.15)))
             }
         }
-        .padding(.horizontal, mode == .compact ? 7 : 10)
+        .padding(.horizontal, mode == .compact ? (layout.narrow ? 5 : 7) : (layout.dense ? 8 : 10))
         .padding(.top, 8)
         .padding(.bottom, 9)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -460,20 +847,23 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
     private var summary: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 4) {
-                NotchSectionLabel(title: title, symbol: icon, tint: tint)
+                NotchSectionLabel(title: layout.dense ? kind.short : kind.title, symbol: kind.icon, tint: tint)
+                    .fixedSize()
                 Spacer(minLength: 2)
-                if let temperature { TemperaturePill(celsius: temperature) }
+                // Six cards: the reading without its thermometer.
+                if let temperature { TemperaturePill(celsius: temperature, compact: layout.dense) }
             }
             .frame(height: 16)
 
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(value)
                     .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
-                    .rollingNumber(value)
                 Text(unit)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.45))
             }
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .padding(.top, 2)
 
             graph
@@ -487,33 +877,52 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
 
     /// Icon, value and graph only, for the narrow tiles beside an expanded card.
     private var compactFace: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // Named when there's room, just the symbol when not.
-            ViewThatFits(in: .horizontal) {
-                NotchSectionLabel(title: title, symbol: icon, tint: tint)
-                    .fixedSize()
-                Image(systemName: icon)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(tint)
+        VStack(alignment: .leading, spacing: layout.narrow ? 3 : 4) {
+            // Named in full when there's room, then the three letters, then just the symbol. With
+            // five or six cards, three letters throughout, so the row of tiles reads alike.
+            // The narrowest tiles (five or six cards) all take the coloured three letters, whether or
+            // not one would squeeze its symbol in: a row of tiles should read alike.
+            Group {
+                if layout.narrow {
+                    Text(kind.short)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(tint)
+                        .fixedSize()
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        NotchSectionLabel(title: layout.dense ? kind.short : kind.title, symbol: kind.icon, tint: tint)
+                            .fixedSize()
+                        NotchSectionLabel(title: kind.short, symbol: kind.icon, tint: tint)
+                            .fixedSize()
+                        Text(kind.short)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(tint)
+                            .fixedSize()
+                    }
+                }
             }
             .frame(height: 16)
             HStack(alignment: .firstTextBaseline, spacing: 1) {
                 Text(value)
-                    .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
-                    .rollingNumber(value)
-                Text(unit)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .font(.system(size: layout.narrow ? 15 : 20, weight: .semibold, design: .rounded).monospacedDigit())
+                // The narrowest tiles shorten a rate's unit ("KB/s" to "K") so the figure stays whole.
+                Text(layout.narrow && unit.hasSuffix("B/s") ? " " + unit.prefix(1) : unit)
+                    .font(.system(size: layout.narrow ? 8 : 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white.opacity(0.45))
             }
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.6)
             graph
                 .frame(maxHeight: .infinity)
             Group {
                 if let temperature {
                     TemperaturePill(celsius: temperature, compact: true)
                 } else {
-                    compactNote
+                    // Left out where it won't fit whole: a squeezed figure reads as a glitch.
+                    ViewThatFits(in: .horizontal) {
+                        compactNote
+                        Color.clear.frame(width: 0)
+                    }
                 }
             }
             .frame(height: 16)
@@ -523,10 +932,10 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
 }
 
 private extension StatCard where Note == EmptyView {
-    init(title: String, icon: String, tint: Color, value: String, unit: String, temperature: Double? = nil,
+    init(kind: StatKind, value: String, unit: String, temperature: Double? = nil,
          mode: CardMode, onTap: @escaping () -> Void,
          @ViewBuilder graph: () -> Graph, @ViewBuilder footer: () -> Footer, @ViewBuilder detail: () -> Detail) {
-        self.init(title: title, icon: icon, tint: tint, value: value, unit: unit, temperature: temperature,
+        self.init(kind: kind, value: value, unit: unit, temperature: temperature,
                   mode: mode, onTap: onTap, graph: graph, footer: footer, compactNote: { EmptyView() }, detail: detail)
     }
 }
@@ -587,6 +996,8 @@ private struct Sparkline: View {
     var under: [Double]? = nil
     let color: Color
     var underColor: Color = .clear
+    /// How many readings span the width (the network keeps more than the others).
+    var length = SystemMonitor.historyLength
 
     // Shapes, not a Canvas: the first Canvas in the notch starts SwiftUI's GPU renderer for its
     // window (~190 MB for a few seconds, ~10 MB for good). See `Graph`.
@@ -602,7 +1013,7 @@ private struct Sparkline: View {
     }
 
     @ViewBuilder private func series(_ values: [Double], color: Color, line: Bool) -> some View {
-        let length = SystemMonitor.historyLength
+        let length = length
         if values.count > 1 {
             // A gradient clipped to the area, not a shape filled with one: SwiftUI draws a shape's
             // gradient fill with its GPU renderer (the ~190 MB start-up `Graph` avoids).
@@ -690,20 +1101,33 @@ private struct DetailRow: View {
     let value: String
 
     var body: some View {
+        // Where a narrow card can't fit the label and the figure, the figure keeps its place and
+        // the icon says what it is.
+        ViewThatFits(in: .horizontal) {
+            row(labelled: true)
+            row(labelled: false)
+        }
+        .font(.system(size: 10, weight: .medium).monospacedDigit())
+        .lineLimit(1)
+    }
+
+    private func row(labelled: Bool) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
                 .font(.system(size: 8, weight: .semibold))
                 .frame(width: 11)
                 .foregroundStyle(.white.opacity(0.4))
-            Text(label)
-                .foregroundStyle(.white.opacity(0.5))
+            if labelled {
+                Text(label)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize()
+            }
             Spacer(minLength: 2)
             Text(value)
                 .foregroundStyle(.white.opacity(0.85))
-                .rollingNumber(value)
+                .fixedSize()
         }
-        .font(.system(size: 10, weight: .medium).monospacedDigit())
-        .lineLimit(1)
+        .help(labelled ? "" : label)
     }
 }
 
@@ -721,7 +1145,6 @@ private struct TemperaturePill: View {
             }
             Text(settings.formatTemperature(celsius))
                 .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                .rollingNumber(settings.formatTemperature(celsius))
         }
         .foregroundStyle(color)
         .padding(.horizontal, 5)
@@ -768,7 +1191,6 @@ private struct MiniStat: View {
             Text(value)
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(color == .white ? .white : color)
-                .rollingNumber(value)
             Text(label)
                 .font(.system(size: 8, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.4))
@@ -810,7 +1232,6 @@ private struct MeterRow: View {
             }
             Text(text ?? percent(value) + "%")
                 .foregroundStyle(.white.opacity(0.85))
-                .rollingNumber(text ?? percent(value))
                 .frame(minWidth: 26, alignment: .trailing)
                 // The same size as the rows around it: the bar gives up the room, not the number.
                 .fixedSize()
@@ -836,7 +1257,6 @@ private struct TemperatureRow: View {
             Spacer(minLength: 2)
             Text(celsius.map(settings.formatTemperature) ?? "–")
                 .foregroundStyle(celsius.map(StatsPalette.temperature) ?? .white.opacity(0.85))
-                .rollingNumber(celsius.map(settings.formatTemperature) ?? "–")
         }
         .font(.system(size: 10, weight: .medium).monospacedDigit())
         .lineLimit(1)
@@ -867,7 +1287,6 @@ private struct AppList: View {
                     Spacer(minLength: 2)
                     Text(value(app))
                         .foregroundStyle(.white.opacity(0.9))
-                        .rollingNumber(value(app))
                         .layoutPriority(1)
                 }
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -879,16 +1298,44 @@ private struct AppList: View {
 
 // MARK: - Formatting
 
+/// A transfer rate that holds still enough to read: the last three seconds averaged, in a unit
+/// chosen by the busiest moment of the last ten (so a burst doesn't flip it between KB/s and MB/s
+/// and back), never below KB/s, and always three figures or so: "0.4", "64.2", "512".
+struct SteadyRate {
+    let value: String
+    let unit: String
+    var text: String { "\(value) \(unit)" }
+
+    init(_ history: [Double]) {
+        let recent = history.suffix(3)
+        let now = recent.isEmpty ? 0 : recent.reduce(0, +) / Double(recent.count)
+        let scale = max(now, history.suffix(10).max() ?? 0)
+        let units: [(String, Double)] = [("KB/s", 1e3), ("MB/s", 1e6), ("GB/s", 1e9)]
+        // The largest unit the recent peak reaches 1 of (at 950, the next: "0.95 MB/s" reads better than "950").
+        let (unit, divisor) = units.last { scale >= $0.1 * 0.95 } ?? units[0]
+        let v = now / divisor
+        self.unit = unit
+        self.value = v >= 99.95 ? "\(Int(v.rounded()))" : String(format: "%.1f", v)
+    }
+}
+
 private func percent(_ v: Double) -> String { "\(Int((min(1, max(0, v)) * 100).rounded()))" }
 private func watts(_ v: Double) -> String { "\(formatSmall(v)) W" }
 private func rpm(_ v: Double) -> String { v >= 1000 ? String(format: "%.1fk rpm", v / 1000) : "\(Int(v)) rpm" }
 private func gigabytes(_ bytes: UInt64) -> String { gigabytes(bytes, digits: 1) + " GB" }
+private func rateText(_ bytesPerSecond: Double) -> String { let r = formatRate(bytesPerSecond); return "\(r.value) \(r.unit)" }
+/// Disk sizes the way Finder gives them (powers of 1000): "412 GB", "1.2 TB".
+private func capacity(_ bytes: UInt64) -> String {
+    let gb = Double(bytes) / 1_000_000_000
+    return gb >= 1000 ? formatSmall(gb / 1000) + " TB" : (gb >= 10 ? "\(Int(gb.rounded())) GB" : formatSmall(gb) + " GB")
+}
 private func gigabytes(_ bytes: UInt64, digits: Int) -> String {
     String(format: "%.\(digits)f", Double(bytes) / 1_073_741_824)
 }
 
 extension View {
-    /// Digits that roll to their new value, for the Stats page where there's room to watch them.
+    /// Digits that roll to their new value, for figures that change now and then (Home, Agents).
+    /// Not on the Stats page, whose readings change every second.
     /// (The live activities beside the notch change in place instead: less to catch the eye.)
     func rollingNumber<V: Equatable>(_ value: V) -> some View {
         contentTransition(.numericText())
