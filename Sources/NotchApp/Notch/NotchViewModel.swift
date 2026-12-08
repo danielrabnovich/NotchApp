@@ -153,8 +153,12 @@ final class NotchViewModel: ObservableObject {
     var topRadius: CGFloat { isOpen ? 14 : 6 }
     var bottomRadius: CGFloat {
         if isOpen { return 26 }
-        // A Banner hanging under the notch reads as a card.
-        if ActivityCenter.shared.banner != nil || GuideStrip.shared.showing { return 20 }
+        // Something hanging under the notch reads as a card, with a card's soft corners: rounder the
+        // deeper it hangs. (The shape keeps a radius within its height.)
+        let alerts = ActivityCenter.shared
+        if alerts.banner != nil || GuideStrip.shared.showing { return 24 }
+        if showsGlancePeek || CaptionStrip.shared.showing { return 22 }
+        if alerts.reminder != nil || showsStack { return 17 }
         return hasPhysicalNotch ? 10 : 12
     }
 
