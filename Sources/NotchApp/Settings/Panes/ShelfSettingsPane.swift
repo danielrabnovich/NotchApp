@@ -72,6 +72,8 @@ struct ShelfSettingsPane: View {
                               isOn: $s.clipboardHistory)
                     ToggleRow("Clean copied links", subtitle: "Tracking (utm_…, fbclid, gclid, si…) comes off links as you copy them, and redirect links become where they lead.",
                               isOn: $s.cleanLinks)
+                    ToggleRow("Paste text into Finder as .txt", subtitle: "⌘V of copied text in a Finder window saves a plain .txt file instead of a .textClipping. Needs Accessibility, and Finder access to see which folder is open.",
+                              isOn: $s.finderPasteAsText)
                 } header: {
                     Text("Clipboard")
                 } footer: {

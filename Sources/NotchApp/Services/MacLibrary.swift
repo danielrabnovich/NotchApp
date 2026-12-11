@@ -5,7 +5,7 @@ import NotchSync
 
 /// What NotchApp on iPhone can read of this Mac's history: the clipboard (texts and links, the
 /// latest 40) and the chat window's conversations (the latest 30). Through iCloud, end to end
-/// encrypted; each has its switch in Settings › Tasks & Notes. Images, files and anything a
+/// encrypted; each has its switch in Settings › iPhone Link. Images, files and anything a
 /// password manager marks private stay on the Mac (the last never even reach the history).
 @MainActor
 final class MacLibrary {

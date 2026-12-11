@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 /// and runs only once you OK it there. What only you should do (signing in, passwords and codes,
 /// payment, permission prompts) comes back to you as a hand-off.
 ///
-/// Off unless Settings › Tasks & Notes › Let iPhone use Guide on this Mac is on. Pictures go
+/// Off unless Settings › iPhone Link › Let iPhone use Guide on this Mac is on. Pictures go
 /// through your own iCloud, end-to-end encrypted, like everything else NotchApp syncs. Pressing
 /// Escape on the Mac stops a run.
 @MainActor
@@ -60,7 +60,7 @@ final class GuideRemote {
     /// `done`: steps already taken (a walkthrough on the Mac carried on from the phone).
     func start(_ request: SyncRequest, done: [String] = []) {
         guard AppSettings.shared.iPhoneGuide else {
-            finish(request, kind: .failed, say: "Guide from iPhone is off on this Mac. Turn on Let iPhone use Guide on this Mac in NotchApp's Settings › Tasks & Notes.")
+            finish(request, kind: .failed, say: "Guide from iPhone is off on this Mac. Turn on Let iPhone use Guide on this Mac in NotchApp's Settings › iPhone Link.")
             return
         }
         guard AXIsProcessTrusted() else {

@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ImageIndex.shared.start()
         Cleaner.shared.start()
         ClipboardHistory.shared.start()
+        FinderTextPaste.shared.start()
         NotificationMirror.shared.apply()
         DeviceBatteries.shared.start()
         CableMonitor.shared.start()

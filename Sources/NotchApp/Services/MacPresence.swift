@@ -5,7 +5,7 @@ import NotchSync
 
 /// What NotchApp on iPhone shows of this Mac: its coding agents (working, waiting for you) and the
 /// Mac at a glance (battery, what's playing). Written to iCloud only when something visible changes,
-/// encrypted like everything else. Off with Settings › Tasks & Notes › Show This Mac on iPhone.
+/// encrypted like everything else. Off with Settings › iPhone Link › Show This Mac on iPhone.
 @MainActor
 final class MacPresence {
     static let shared = MacPresence()

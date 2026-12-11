@@ -1,3 +1,4 @@
+import NotchDesign
 import SwiftUI
 
 // The Assistant group in Settings: Search, Text, Guide and Recall each on a page of their own, each
@@ -66,11 +67,29 @@ struct ProviderTile: View {
     let provider: AIProvider
     var size: CGFloat = 34
 
+    /// The company's own mark, where NotchDesign has it.
+    private var brand: String? {
+        switch provider {
+        case .claudeCode, .anthropic: "claude"
+        case .codex, .openai: "codex"
+        case .zai: "zcode"
+        default: nil
+        }
+    }
+
     var body: some View {
         let tint = Reach(provider).tint
-        Image(systemName: provider.glyph)
-            .font(.system(size: size * 0.44, weight: .semibold))
-            .foregroundStyle(.white)
+        Group {
+            if let brand, BrandMark.has(brand) {
+                let mark = BrandMark(tool: brand)
+                mark.fill(.white, style: FillStyle(eoFill: mark.evenOdd))
+                    .frame(width: size * 0.56, height: size * 0.56)
+            } else {
+                Image(systemName: provider.glyph)
+                    .font(.system(size: size * 0.44, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+        }
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
                 .fill(LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .top, endPoint: .bottom)))

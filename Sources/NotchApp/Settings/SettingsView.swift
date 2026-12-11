@@ -25,9 +25,26 @@ final class SettingsWindowController {
             w.center()
             w.setFrameAutosaveName("NotchAppSettings.compact")
             window = w
+            watch(w)
         }
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// What takes the window away (it has been seen to vanish after a click): each step, with the
+    /// app in front and the last event, in the debug log.
+    private func watch(_ w: NSWindow) {
+        let names: [Notification.Name] = [NSWindow.willCloseNotification, NSWindow.didResignKeyNotification,
+                                          NSWindow.didMiniaturizeNotification, NSWindow.didChangeOcclusionStateNotification,
+                                          NSApplication.didHideNotification, NSApplication.didResignActiveNotification]
+        for name in names {
+            NotificationCenter.default.addObserver(forName: name, object: name.rawValue.hasPrefix("NSApplication") ? nil : w, queue: .main) { [weak w] note in
+                MainActor.assumeIsolated {
+                    let event = NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "-"
+                    DebugHooks.log("SETTINGSWIN \(note.name.rawValue) visible=\(w?.isVisible ?? false) occluded=\(!(w?.occlusionState.contains(.visible) ?? false)) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?") event=\(event) pane=\(SettingsRouter.shared.pane.rawValue)")
+                }
+            }
+        }
     }
 
     /// Debug: the Settings window as a PNG, made tall enough that a whole pane fits.
@@ -93,6 +110,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     case addOns = "Add-ons"
     case appearance = "Appearance"
     case live = "Glances"
+    case iphone = "iPhone Link"
     // Features in the order of the notch's pages (Search, Home, Shelf, Tasks, Timer, Controls,
     // Stats, Tools, Agents), then the ones that aren't pages.
     case assistant = "Assistant"
@@ -123,7 +141,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var group: Group {
         switch self {
-        case .general, .addOns, .appearance, .live, .shortcuts, .permissions: .app
+        case .general, .addOns, .appearance, .live, .iphone, .shortcuts, .permissions: .app
         case .about: .info
         case .assistant, .text, .guide, .recall, .models: .assistant
         default: .features
@@ -170,6 +188,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .mouse: "Scroll direction and middle click."
         case .updates: "Updates for your other apps, from Homebrew and the apps that update themselves. NotchApp's own are under NotchApp, at the bottom."
         case .shortcuts: "Jump straight to any tab from anywhere."
+        case .iphone: "NotchApp for iPhone and this Mac, through your iCloud."
         case .permissions: "What NotchApp can see and do, and what each permission unlocks."
         case .about: "The version, NotchApp's own updates and app info."
         }
@@ -200,6 +219,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .mouse: "computermouse.fill"
         case .updates: "arrow.down.app.fill"
         case .shortcuts: "command"
+        case .iphone: "iphone.gen3"
         case .permissions: "lock.shield.fill"
         case .about: "info.circle.fill"
         }
@@ -221,6 +241,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .battery: .green
         case .shelf: .orange
         case .tasks: .teal
+        case .iphone: Color(red: 0.3, green: 0.45, blue: 0.95)
         case .timer: Color(red: 1, green: 0.55, blue: 0.15)
         case .stats: .cyan
         case .tools: Color(red: 0.95, green: 0.45, blue: 0.55)
@@ -270,6 +291,7 @@ struct SettingsView: View {
                 case .battery: BatteryPane()
                 case .shelf: ShelfSettingsPane()
                 case .tasks: TasksSettingsPane()
+                case .iphone: iPhoneLinkPane()
                 case .timer: TimerPane()
                 case .stats: StatsPane()
                 case .tools: ToolsSettingsPane()

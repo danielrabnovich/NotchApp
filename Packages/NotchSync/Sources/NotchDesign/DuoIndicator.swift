@@ -73,9 +73,11 @@ public struct DuoIndicator<Middle: View>: View, Animatable {
                 let hole = charging ? CGRect(x: boltCentre.x - r, y: boltCentre.y + g.knockDY * k - r, width: r * 2, height: r * 2) : nil
                 ZStack(alignment: .topLeading) {
                     Drawn(path: Self.arc(centre, g.midRadius * k, from, to)).stroke(track, style: style)
-                    if filled > 0.01 {
-                        Drawn(path: Self.arc(centre, g.midRadius * k, from, from + filled)).stroke(fill, style: style)
-                    }
+                    // Always there, hidden when empty: added and removed, it could be lost when the
+                    // plug-in sweep started it from 0 (unplugging and plugging in left no green).
+                    Drawn(path: Self.arc(centre, g.midRadius * k, from, from + max(filled, 0.01)))
+                        .stroke(fill, style: style)
+                        .opacity(filled > 0.01 ? 1 : 0)
                 }
                 .mask(Knockout(hole: hole).fill(style: FillStyle(eoFill: true)))
                 if charging {

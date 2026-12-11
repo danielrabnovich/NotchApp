@@ -42,7 +42,7 @@ Decide before the first push.
 | Shared due dates | `DueDates` in NotchSync: the Mac's parser, moved, so both read "by Friday" the same way |
 | Mac: Tasks | Every save is compared with what sync last saw; changes and deletes go up. Changes from the phone are applied without bouncing back. A nudge alone isn't a change |
 | Mac: Notes page | Syncs as the "scratchpad" note. Typing on both sides keeps both texts (see Conflicts) |
-| Mac: switch | `MacSync` runs only when the app is signed with the iCloud capability, and while Settings › Tasks & Notes › Sync with iPhone is on (status and Sync Now there too). Turning it off and on offers everything again, so nothing changed meanwhile is missed. Today's builds are unchanged |
+| Mac: switch | `MacSync` runs only when the app is signed with the iCloud capability, and while Settings › iPhone Link is on (status and Sync Now there too). Turning it off and on offers everything again, so nothing changed meanwhile is missed. Today's builds are unchanged |
 | `build.sh` | `ICLOUD_PROFILE=path/to.provisionprofile ./build.sh` embeds the profile and adds the iCloud entitlements (Development, or Production for `PUBLIC=1`) |
 | CI | Runs the sync tests. New job builds the iPhone app unsigned. No-warnings check covers both |
 | Icon | The Mac icon redrawn edge to edge for iOS. The notch slab sits where the Dynamic Island is |
@@ -229,7 +229,7 @@ brings over the Mac Home's own pieces:
   its saved chat.
 - Recall from the phone is a request ("recall …") answered by the Mac's Search. The screen history
   never syncs. Off unless "Let iPhone search Recall" is on.
-- Mac switches in Settings › Tasks & Notes: Clipboard history on iPhone and Chats on iPhone (both
+- Mac switches in Settings › iPhone Link: Clipboard history on iPhone and Chats on iPhone (both
   on), Let iPhone search Recall (off). `MacLibrary` publishes, at most every 2 s.
 - Fix: the phone now pulls every 2 s while a request waits (`watchForAnswers`), because it got no
   push for replies, so answers showed only on reopening.
@@ -257,7 +257,7 @@ it works.
 - **Agent** starts a Guide agent. Its steps, its `result.md` and the files it made come back.
 - **Command** is a fixed list: music, Keep Awake, the timer, stopping agents.
 
-Safeguards: "Let iPhone ask this Mac" (Settings › Tasks & Notes, on by default); requests older
+Safeguards: "Let iPhone ask this Mac" (Settings › iPhone Link, on by default); requests older
 than 15 minutes are answered "didn't run it"; nothing about the screen; agents keep their fixed
 tools and never get permission answers. To avoid waiting for the Mac's 2-minute check, the
 phone sends a contentless Bonjour nudge (`_notchsync._tcp`, `SyncNudge`/`MacNudge`) on the same
@@ -299,7 +299,7 @@ takes a follow-up ("now move it to the Desktop"); the Mac keeps what earlier run
 conversation did and gives it to the model.
 
 **Safety**
-- Off until **Let iPhone use Guide on this Mac** is on (Settings › Tasks & Notes, under Let iPhone ask this Mac). The picture of the screen
+- Off until **Let iPhone use Guide on this Mac** is on (Settings › iPhone Link, under Let iPhone ask this Mac). The picture of the screen
   goes only through your own iCloud, end-to-end encrypted, like everything else NotchApp syncs.
 - Every action waits for your OK unless you chose **Do the Safe Steps**, which never covers a step
   that types, or presses anything on Guide's never-press list (delete, buy, send, sign out…).
@@ -359,14 +359,14 @@ Each phase ends in something usable on TestFlight.
 
 ### Phase 1: Tasks and Note, properly (first TestFlight)
 Done:
-- Mac: Sync with iPhone in Settings › Tasks & Notes (status, Sync Now, off and on).
+- Mac: Sync with iPhone in Settings › iPhone Link (status, Sync Now, off and on).
 - Shared due dates; tap to edit; widgets; share sheet (Add to Today or Add to Note); New Task
   control; Siri.
 - Background refresh (`BGAppRefreshTask`, about every 15 minutes at the system's discretion):
   widget ticks and share-sheet adds reach the Mac without opening the app.
 - Runs in the simulator (Local scheme), App Group included.
 
-- Delete iCloud Data (Mac, Settings › Tasks & Notes, under the status): puts a stop record in a
+- Delete iCloud Data (Mac, Settings › iPhone Link, under the status): puts a stop record in a
   zone of its own ("Control", an "Item" with no payload, so no schema deploy), then deletes the data
   zone. Other devices see the zone go, find the stop, and stop rather than re-upload; each keeps its
   copy. Turning Sync with iPhone on again on the Mac takes the stop down (`start(resume:)`), and the

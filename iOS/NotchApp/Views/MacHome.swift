@@ -100,7 +100,7 @@ private struct NoMac: View {
             .frame(width: 96, height: 96)
             VStack(spacing: 6) {
                 Text("Your Mac shows up here").font(.title3.weight(.semibold))
-                Text("In NotchApp on your Mac: Settings › Tasks & Notes › Sync with iPhone, and Show This Mac on iPhone.")
+                Text("In NotchApp on your Mac: Settings › iPhone Link: turn it on, with Show This Mac on iPhone.")
                     .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
         }

@@ -11,7 +11,7 @@ import NotchSync
 /// - Command: one of a short fixed list (music, Keep Awake, the timer, stopping agents).
 /// - Guide: Guide working on the screen a step at a time, each step OK'd on the phone (GuideRemote),
 ///   only when Let iPhone use Guide on this Mac is on.
-/// Requests come through the person's own iCloud (end-to-end encrypted). Settings › Tasks & Notes ›
+/// Requests come through the person's own iCloud (end-to-end encrypted). Settings › iPhone Link ›
 /// Let iPhone Ask This Mac turns it off. Coding agents' permission prompts are never answered from the phone.
 @MainActor
 final class PhoneRequests {
@@ -56,7 +56,13 @@ final class PhoneRequests {
 
     // MARK: Taking requests
 
+    /// When a request last came from an iPhone: Settings › iPhone Link shows it.
+    static var lastHeard: Date? { UserDefaults.standard.object(forKey: "iPhoneLastHeard") as? Date }
+
     func receive(_ requests: [SyncRequest]) {
+        if let newest = requests.map(\.created).max(), newest > (Self.lastHeard ?? .distantPast) {
+            UserDefaults.standard.set(min(newest, Date()), forKey: "iPhoneLastHeard")
+        }
         for request in requests.sorted(by: { $0.created < $1.created }) {
             guard request.macID == nil || request.macID == MacPresence.macID,
                   !handled.contains(request.syncID) else { continue }
@@ -64,7 +70,7 @@ final class PhoneRequests {
             let age = Date().timeIntervalSince(request.created)
             guard age < 24 * 3600 else { continue } // Long gone: not worth a word.
             guard AppSettings.shared.iPhoneRequests else {
-                answer(request, state: .failed, text: "Asking this Mac from iPhone is off in NotchApp's Settings › Tasks & Notes.")
+                answer(request, state: .failed, text: "Asking this Mac from iPhone is off in NotchApp's Settings › iPhone Link.")
                 continue
             }
             guard age < 15 * 60 else {
@@ -87,7 +93,7 @@ final class PhoneRequests {
 
     private func ask(_ request: SyncRequest) {
         if RecallSearch.looksLikeRecall(request.text) && !AppSettings.shared.iPhoneRecall {
-            answer(request, state: .failed, text: "Searching Recall from iPhone is off. Turn it on in NotchApp's Settings › Tasks & Notes on your Mac.")
+            answer(request, state: .failed, text: "Searching Recall from iPhone is off. Turn it on in NotchApp's Settings › iPhone Link on your Mac.")
             return
         }
         answer(request, state: .working, stage: "Thinking")

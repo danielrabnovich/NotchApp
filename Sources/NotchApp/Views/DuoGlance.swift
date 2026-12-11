@@ -28,6 +28,7 @@ struct DuoGlyph: View {
     @State private var arrived: String?
     /// Plugging in: the ring sweeps up from empty to the charge, once.
     @State private var sweep: Double?
+    @State private var sweepID = 0
     @State private var arrivedTask: Task<Void, Never>?
 
     var body: some View {
@@ -39,11 +40,14 @@ struct DuoGlyph: View {
             .pixelSnapped()
             .overlay { if scrollable { ScrollCatcher(onScroll: Self.scrollVolume) } }
             .onChange(of: state.bolt) { _, plugged in
-                // Plugging in: the ring sweeps up from empty to the charge, once.
-                guard plugged else { return }
+                // Plugging in: the ring sweeps up from empty to the charge, once. Each plug-in has its
+                // own number, so an earlier one's ending can't cut a later one short.
+                sweepID += 1
+                guard plugged else { sweep = nil; return }
+                let id = sweepID
                 sweep = 0
-                withAnimation(.easeOut(duration: 1.1).delay(0.1)) { sweep = state.level }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { sweep = nil }
+                withAnimation(.easeOut(duration: 1.1).delay(0.1)) { sweep = Self.current.level }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { if sweepID == id { sweep = nil } }
             }
             .onChange(of: audio.currentID) { _, _ in headphonesArrived() }
             .onDisappear { arrivedTask?.cancel() }

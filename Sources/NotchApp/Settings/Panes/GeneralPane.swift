@@ -6,32 +6,34 @@ struct GeneralPane: View {
 
     var body: some View {
         SettingsPage(pane: .general) {
-            Section("Opening") {
-                ToggleRow("Ready to type when it opens", subtitle: "The cursor is already in the search bar when the notch opens on hover.",
-                          isOn: $s.focusSearchOnHover)
-                ChoiceRow(selection: $s.openMode, options: AppSettings.OpenMode.allCases, title: { $0.label }) {
-                    RowLabel(title: "Open the notch on", subtitle: s.openMode == .hover ? "Rest the pointer on the notch to open it." : "Click the notch to open it.")
+            Section {
+                OpeningPreview()
+                    .padding(.vertical, 2)
+                OpenModeTiles(selection: $s.openMode)
+                if s.openMode == .hover {
+                    LabeledContent {
+                        HStack {
+                            CapsuleSlider(value: $s.hoverDelay, range: 0...1, step: 0.05)
+                            Text(String(format: "%.2f s", s.hoverDelay))
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                                .frame(width: 48, alignment: .trailing)
+                        }
+                    } label: {
+                        RowLabel(title: "Wait before opening", subtitle: "Longer means fewer accidental opens.")
+                    }
                 }
                 Picker(selection: $s.openTo) {
                     ForEach(NotchTab.allCases) { Text($0.title).tag($0.rawValue) }
                     Divider()
                     Text("Where I left it").tag("last")
                 } label: {
-                    RowLabel(title: "Open on", subtitle: "The screen the notch shows when it opens. Shortcuts and drops still go where they point.")
+                    RowLabel(title: "Opens on", subtitle: "Shortcuts and drops still go where they point.")
                 }
-                if s.openMode == .hover {
-                    LabeledContent {
-                        HStack {
-                            CapsuleSlider(value: $s.hoverDelay, range: 0...1, step: 0.05)
-                            Text(String(format: "%.2fs", s.hoverDelay))
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                                .frame(width: 44, alignment: .trailing)
-                        }
-                    } label: {
-                        RowLabel(title: "Hover delay", subtitle: "Longer means fewer accidental opens.")
-                    }
-                }
+                ToggleRow("Ready to type when it opens", subtitle: "The cursor is already in the search bar when the notch opens on hover.",
+                          isOn: $s.focusSearchOnHover)
+            } header: {
+                Text("Opening")
             }
             Section("Displays") {
                 Picker("Show the notch on", selection: $s.displayMode) {

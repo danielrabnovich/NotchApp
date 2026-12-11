@@ -136,12 +136,60 @@ struct PaneHeader: View {
 
 /// Raycast-style navigation: a search field that finds settings by what they do, the pages in
 /// groups with on/off dots for features, and keyboard control (↑ ↓ ↩, ⌘F to search).
+/// The sidebar's seven places. Notch, Features and Assistant fold open to their pages; the rest
+/// are one page each.
+enum SidebarSection: String, CaseIterable, Identifiable {
+    case notch, glances, features, assistant, iphone, privacy
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .notch: "Notch"
+        case .glances: "Glances"
+        case .features: "Features"
+        case .assistant: "Assistant"
+        case .iphone: "iPhone Link"
+        case .privacy: "Privacy"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .notch: "rectangle.topthird.inset.filled"
+        case .glances: "capsule.inset.filled"
+        case .features: "square.grid.2x2"
+        case .assistant: "sparkle"
+        case .iphone: "iphone.gen3"
+        case .privacy: "hand.raised"
+        }
+    }
+
+    var panes: [SettingsPane] {
+        switch self {
+        case .notch: [.general, .appearance, .addOns, .shortcuts]
+        case .glances: [.live]
+        case .features: [.home, .shelf, .tasks, .timer, .controls, .stats, .tools, .agents, .developer, .hud, .battery, .mouse, .updates]
+        case .assistant: [.assistant, .text, .guide, .recall, .models]
+        case .iphone: [.iphone]
+        case .privacy: [.permissions]
+        }
+    }
+
+    /// The page, for a place that is only one.
+    var single: SettingsPane? { panes.count == 1 ? panes[0] : nil }
+
+    static func holding(_ pane: SettingsPane) -> SidebarSection? { allCases.first { $0.panes.contains(pane) } }
+}
+
 struct SettingsSidebar: View {
     @ObservedObject private var router = SettingsRouter.shared
     @EnvironmentObject private var settings: AppSettings
     @State private var query = ""
     @FocusState private var searching: Bool
     @State private var highlighted: SettingsPane?
+    /// Open sections: the one holding the page shown, and any opened by hand.
+    @State private var expanded: Set<SidebarSection> = []
 
     private var results: [SettingsPane] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -159,18 +207,17 @@ struct SettingsSidebar: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 1) {
                         if query.isEmpty {
-                            // About isn't a row: the NotchApp footer below opens it.
-                            ForEach(SettingsPane.Group.allCases.filter { $0 != .info }, id: \.self) { group in
-                                if !group.rawValue.isEmpty {
-                                    Text(group.rawValue.uppercased())
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .tracking(0.6)
-                                        .foregroundStyle(.tertiary)
-                                        .padding(.horizontal, 10)
-                                        .padding(.top, 12)
-                                        .padding(.bottom, 4)
+                            // Seven places; three of them fold open to their pages. About isn't a
+                            // row: the NotchApp footer below opens it.
+                            ForEach(SidebarSection.allCases) { section in
+                                if let only = section.single {
+                                    row(only, icon: section.icon, label: section.title)
+                                } else {
+                                    sectionRow(section)
+                                    if expanded.contains(section) {
+                                        ForEach(section.panes) { row($0, indent: true) }
+                                    }
                                 }
-                                ForEach(SettingsPane.allCases.filter { $0.group == group }) { row($0) }
                             }
                         } else if results.isEmpty {
                             VStack(spacing: 6) {
@@ -187,7 +234,13 @@ struct SettingsSidebar: View {
                     .padding(.bottom, 12)
                 }
                 // Only scrolls if the row is out of sight (picked by keyboard or search), and only as far as needed.
-                .onChange(of: router.pane) { _, p in proxy.scrollTo(p) }
+                .onChange(of: router.pane) { _, p in
+                    if let section = SidebarSection.holding(p), section.single == nil { expanded.insert(section) }
+                    proxy.scrollTo(p)
+                }
+                .onAppear {
+                    if let section = SidebarSection.holding(router.pane), section.single == nil { expanded.insert(section) }
+                }
             }
             footer
         }
@@ -237,16 +290,60 @@ struct SettingsSidebar: View {
             .strokeBorder(searching ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: searching ? 1.5 : 1))
     }
 
-    private func row(_ pane: SettingsPane, hint: String? = nil) -> some View {
+    /// A section that folds open: its pages below it, and the first one opened with it.
+    private func sectionRow(_ section: SidebarSection) -> some View {
+        let open = expanded.contains(section)
+        let holdsSelection = section.panes.contains(router.pane)
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                if open { expanded.remove(section) } else { expanded.insert(section) }
+            }
+            if !open, !holdsSelection, let first = section.panes.first { router.pane = first }
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: section.icon)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20)
+                Text(section.title)
+                    .font(.system(size: 13, weight: holdsSelection && !open ? .semibold : .regular))
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if section.panes.count > 4 {
+                    Text("\(section.panes.count)").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit()
+                }
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+                    .rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 28)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(holdsSelection && !open ? Color.accentColor.opacity(0.22) : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(section.title), \(open ? "expanded" : "collapsed")")
+    }
+
+    private func row(_ pane: SettingsPane, hint: String? = nil, icon: String? = nil, label: String? = nil, indent: Bool = false) -> some View {
         let selected = router.pane == pane
         let lit = selected || (!query.isEmpty && highlighted == pane)
         return Button {
             router.pane = pane
         } label: {
             HStack(spacing: 9) {
-                SettingsIcon(pane: pane, size: 20)
+                if indent {
+                    Color.clear.frame(width: 20)
+                } else {
+                    Image(systemName: icon ?? pane.icon)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 20)
+                }
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(pane.title)
+                    Text(label ?? pane.title)
                         .font(.system(size: 13, weight: selected ? .semibold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -255,11 +352,9 @@ struct SettingsSidebar: View {
                     }
                 }
                 Spacer(minLength: 4)
-                if let on = pane.enabled(settings)?.wrappedValue {
-                    Circle()
-                        .fill(on ? Color.green : Color.secondary.opacity(0.35))
-                        .frame(width: 6, height: 6)
-                        .help(on ? "On" : "Off")
+                // Said in words, not by a coloured dot: only the ones that are off.
+                if pane.enabled(settings)?.wrappedValue == false {
+                    Text("Off").font(.system(size: 11)).foregroundStyle(.tertiary)
                 }
             }
             .padding(.horizontal, 8)
@@ -326,6 +421,7 @@ extension SettingsPane {
         case .battery: ["charging", "plug", "power"]
         case .shelf: ["files", "drag", "drop", "airdrop", "taildrop", "tailscale", "screenshots", "downloads", "clipboard", "history", "yt-dlp", "youtube", "video", "convert", "ffmpeg", "gif", "quality"]
         case .tasks: ["todo", "reminders", "notes", "scratchpad", "due", "nudges", "brief"]
+        case .iphone: ["iphone", "phone", "sync", "icloud", "wake", "wake mac", "clipboard", "chats", "meetings", "pocket", "companion", "ios"]
         case .timer: ["pomodoro", "stopwatch", "countdown", "focus", "sounds"]
         case .stats: ["cpu", "gpu", "memory", "ram", "temperature", "fahrenheit", "celsius", "fans", "power"]
         case .tools: ["network", "wifi", "speed test", "vpn", "proton", "pia", "mullvad", "ip", "ping", "cleaner", "disk", "uninstall", "bluetooth", "airpods", "battery", "microphone", "camera", "dev server", "ports", "alerts", "offline"]
@@ -375,6 +471,7 @@ extension SettingsPane {
         case .recall: return bind(\.recall)
         case .shelf: return bind(\.shelfEnabled)
         case .tasks: return bind(\.tasksEnabled)
+        case .iphone: return MacSync.shared.isAvailable ? bind(\.iPhoneSync) : nil
         case .timer: return bind(\.timerEnabled)
         case .stats: return bind(\.statsEnabled)
         case .tools: return bind(\.toolsEnabled)

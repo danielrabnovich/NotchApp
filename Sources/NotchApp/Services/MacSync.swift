@@ -4,7 +4,7 @@ import NotchSync
 
 /// Sync with NotchApp on iPhone, through iCloud (see Packages/NotchSync): Today's tasks and the
 /// Notes page. Runs only in a copy signed with the iCloud capability (build.sh ICLOUD_PROFILE),
-/// and while Settings › Tasks & Notes › Sync with iPhone is on. Otherwise it does nothing, so the
+/// and while Settings › iPhone Link is on. Otherwise it does nothing, so the
 /// app behaves as it always has.
 @MainActor
 final class MacSync: ObservableObject, SyncDataSource {
@@ -82,7 +82,7 @@ final class MacSync: ObservableObject, SyncDataSource {
         timer = nil
     }
 
-    /// Sync with iPhone was switched in Settings.
+    /// iPhone Link was switched in Settings.
     func settingChanged() {
         if wanted {
             start(resume: true)
@@ -112,7 +112,7 @@ final class MacSync: ObservableObject, SyncDataSource {
         return nil
     }
 
-    /// Sync with iPhone is on and running.
+    /// iPhone Link is on and running.
     var isOn: Bool { wanted && running }
 
     func changed(_ items: [SyncItemID]) {

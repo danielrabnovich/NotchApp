@@ -456,7 +456,7 @@ public actor CloudSync: CKSyncEngineDelegate {
     // MARK: - Deleting everything
 
     /// What sync says on a device after a Mac deleted NotchApp's iCloud data.
-    public static let stoppedText = "Stopped: NotchApp's iCloud data was deleted from a Mac. Turn Sync with iPhone on there to start again."
+    public static let stoppedText = "Stopped: NotchApp's iCloud data was deleted from a Mac. Turn on iPhone Link there to start again."
 
     /// The stop: a record in a zone of its own, so it outlives the data zone being deleted. An
     /// "Item" with no payload (a type Production already has), whose being there is the message.

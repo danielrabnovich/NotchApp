@@ -739,6 +739,9 @@ enum DebugHooks {
             default: break
             }
         case "charging": ActivityCenter.shared.show(.charging(level: BatteryMonitor.shared.level), for: 5)
+        case "plug": // plug <level> 1|0: as if the charger were plugged in or out; plug alone: the real battery again
+            if let level = Int(parts[safe: 1] ?? "") { BatteryMonitor.shared.preview(level: level, charging: parts[safe: 2] != "0") }
+            else { BatteryMonitor.shared.preview(level: nil) }
         case "meetingflash": ActivityCenter.shared.show(.meeting(title: "Design review", minutes: 5, color: .systemOrange), for: 6)
         case "screenshot": ActivityCenter.shared.show(.screenshot(count: 1), for: 5)
         case "key": // key <keyCode> [cmd|shift|ctrl|opt…] [chars]: a key press posted to this notch's own window only

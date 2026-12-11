@@ -205,6 +205,8 @@ final class AppSettings: ObservableObject {
     @Published var shelfRandomNames: Bool { didSet { defaults.set(shelfRandomNames, forKey: "shelfRandomNames") } }
     /// Copied links lose their tracking (utm_…, fbclid, si…) on the clipboard itself.
     @Published var cleanLinks: Bool { didSet { defaults.set(cleanLinks, forKey: "cleanLinks") } }
+    /// ⌘V of plain text in Finder saves a .txt file instead of a .textClipping.
+    @Published var finderPasteAsText: Bool { didSet { defaults.set(finderPasteAsText, forKey: "finderPasteAsText") } }
     /// Caught screenshots are thrown away 15 minutes after they're taken, or a minute after a paste.
     @Published var screenshotCleanup: Bool { didSet { defaults.set(screenshotCleanup, forKey: "screenshotCleanup") } }
     @Published var shelfExpiry: ShelfExpiry { didSet { defaults.set(shelfExpiry.rawValue, forKey: "shelfExpiry") } }
@@ -462,6 +464,7 @@ final class AppSettings: ObservableObject {
             "copyShelfAdds": true,
             "shelfRandomNames": false,
             "cleanLinks": true,
+            "finderPasteAsText": false,
             "screenshotCleanup": false,
             "shelfExpiry": ShelfExpiry.hour.rawValue,
             "tasksEnabled": true,
@@ -469,12 +472,12 @@ final class AppSettings: ObservableObject {
             "timerEnabled": false,
             "timerLiveActivity": true,
             "timerSounds": true,
-            "pomodoroAutoStart": true,
+            "pomodoroAutoStart": false,
             "breakReminders": false,
             "selectionPill": false,
             "lockScreenMusic": false,
             "notesEnabled": true,
-            "iPhoneSync": true,
+            "iPhoneSync": false,
             "iPhoneShowMac": true,
             "iPhoneRequests": true,
             "iPhoneClipboard": true,
@@ -521,7 +524,7 @@ final class AppSettings: ObservableObject {
             "videoDownloadsToShelf": true,
             "videoQuality": 1080,
             "agentAlerts": true,
-            "agentsKeepAwake": true,
+            "agentsKeepAwake": false,
             "githubEnabled": false,
             "vercelEnabled": false,
             "linearEnabled": false,
@@ -599,6 +602,7 @@ final class AppSettings: ObservableObject {
         copyShelfAdds = defaults.bool(forKey: "copyShelfAdds")
         shelfRandomNames = defaults.bool(forKey: "shelfRandomNames")
         cleanLinks = defaults.bool(forKey: "cleanLinks")
+        finderPasteAsText = defaults.bool(forKey: "finderPasteAsText")
         screenshotCleanup = defaults.bool(forKey: "screenshotCleanup")
         shelfExpiry = ShelfExpiry(rawValue: defaults.string(forKey: "shelfExpiry") ?? "") ?? .hour
         shelfDragOut = ShelfDragOut(rawValue: defaults.string(forKey: "shelfDragOut") ?? "") ?? .copy
@@ -613,6 +617,14 @@ final class AppSettings: ObservableObject {
         selectionBarItems = defaults.stringArray(forKey: "selectionBarItems")
         lockScreenMusic = defaults.bool(forKey: "lockScreenMusic")
         notesEnabled = defaults.bool(forKey: "notesEnabled")
+        // iPhone Link is something to turn on (Settings › iPhone Link walks through it). A copy that
+        // has synced already keeps it on; any other starts with it off.
+        // (The stored value only: object(forKey:) also answers with the registered default.)
+        if defaults.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "com.notchapp.NotchApp")?["iPhoneSync"] == nil {
+            let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("NotchApp")
+            let synced = ["Production", "Development"].contains { FileManager.default.fileExists(atPath: folder.appendingPathComponent("sync-\($0).json").path) }
+            defaults.set(synced, forKey: "iPhoneSync")
+        }
         iPhoneSync = defaults.bool(forKey: "iPhoneSync")
         iPhoneShowMac = defaults.bool(forKey: "iPhoneShowMac")
         iPhoneRequests = defaults.bool(forKey: "iPhoneRequests")
@@ -688,7 +700,8 @@ final class AppSettings: ObservableObject {
         cloudBaseURLs = defaults.dictionary(forKey: "cloudBaseURLs") as? [String: String] ?? [:]
         cliPaths = defaults.dictionary(forKey: "cliPaths") as? [String: String] ?? [:]
         cloudScreenQuestions = defaults.object(forKey: "cloudScreenQuestions") as? Bool ?? true
-        guideVoice = GuideVoice.Mode(rawValue: defaults.string(forKey: "guideVoice") ?? "") ?? .spoken
+        // Speaking is something to turn on: a voice in a quiet room is never a surprise anyone wants.
+        guideVoice = GuideVoice.Mode(rawValue: defaults.string(forKey: "guideVoice") ?? "") ?? .text
         toolModels = defaults.dictionary(forKey: "toolModels") as? [String: String] ?? [:]
         guideEnabled = defaults.object(forKey: "guideEnabled") as? Bool ?? true
         guidePointer = GuidePointer(rawValue: defaults.string(forKey: "guidePointer") ?? "") ?? .accent
