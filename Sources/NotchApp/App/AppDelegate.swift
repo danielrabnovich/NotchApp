@@ -48,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DownloadsStore.shared.start()
         TaildropService.shared.start()
         HotKeys.shared.start()
+        WorkflowStore.shared.start()
         UpdateChecker.shared.start()
         MouseUtilities.shared.start()
         HyperKey.shared.start()

@@ -52,6 +52,15 @@ final class SearchSuggestions: ObservableObject {
         fileTask?.cancel()
         loadingFiles = false
         guard !q.isEmpty else { set([]); return }
+        if q.lowercased() == "float note" {
+            let show = Command.Closure(id: "floatNote") { FloatingNote.shared.show(); return nil }
+            set([.command(Command(action: .perform(show), title: "Float scratchpad", icon: "note.text", verb: "Open"))])
+            return
+        }
+        if let rows = LauncherLibrary.shared.commands(q) ?? WorkflowStore.shared.commands(q) {
+            set(rows.map { .command($0) })
+            return
+        }
         AppIndex.shared.refreshIfNeeded()
         // A search may look for pictures by description: have MobileCLIP loaded by the time it runs.
         if q.count >= 3 { VisualSearch.prewarm() }

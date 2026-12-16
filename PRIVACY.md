@@ -1,6 +1,6 @@
 # NotchApp Privacy Policy
 
-_Last updated: November 28, 2026_
+_Last updated: December 15, 2026_
 
 NotchApp is a Mac app that runs on your computer. It has no accounts, no analytics, no tracking and no
 servers of its own. Nothing about you or how you use NotchApp is collected by its developer.
@@ -9,8 +9,14 @@ This page lists everything NotchApp keeps on your Mac and every service it talks
 
 ## What stays on your Mac
 
+The optional snippet expansion shortcut uses Accessibility to read and replace the selection in the focused field when invoked.
+It does not monitor typing or use the clipboard. Automated workflow triggers use macOS app launch and wake notifications.
+Scratchpad changes from workflows and the floating editor follow your existing iPhone Link settings.
+
 | What | Where | Protection |
 |---|---|---|
+| Themes, workflows and layouts | NotchApp’s local preferences | Unencrypted. Includes workflow text, selected app identifiers and window IDs, positions and sizes. Layouts store no window titles or screenshots. |
+| Snippets and quicklinks | NotchApp’s local preferences | Unencrypted. Copying a snippet puts it on the system clipboard. Opening a quicklink sends the URL and substituted search terms to your browser and the chosen site. |
 | Clipboard history (off until you turn it on) | `~/Library/Application Support/NotchApp/Clipboard` | Encrypted (AES-GCM) with a key in your login Keychain |
 | Chats with Search | `~/Library/Application Support/NotchApp/Chats.json` | Encrypted |
 | Call recordings and transcripts (only when you ask NotchApp to record) | `~/Library/Application Support/NotchApp/Meetings` | Encrypted once the call has been transcribed |

@@ -5,6 +5,7 @@ struct AppearancePane: View {
 
     var body: some View {
         SettingsPage(pane: .appearance) {
+            ThemeSection()
             Section("Color") {
                 ChoiceRow(selection: $s.accentMode, options: AppSettings.AccentMode.allCases, title: { $0.label }) {
                     RowLabel(title: "Accent color", subtitle: "Used for the visualizer, HUD bars and highlights.")
@@ -132,6 +133,50 @@ private struct GlassSlider: View {
         case .balanced: return "Black melting into glass, evenly."
         case .airy: return "Less black, a deeper bend at the edge."
         case .clear: return "Mostly glass: the desktop shows through, magnified at the edge."
+        }
+    }
+}
+
+private struct ThemeSection: View {
+    @ObservedObject private var store = WorkflowStore.shared
+    @EnvironmentObject private var settings: AppSettings
+    @State private var name = ""
+    @State private var deleting: AppearancePreset?
+
+    var body: some View {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Section {
+            ForEach(store.themes) { theme in
+                HStack {
+                    Circle().fill(Color(nsColor: NSColor(hex: theme.accent) ?? .systemBlue)).frame(width: 16, height: 16)
+                    VStack(alignment: .leading) {
+                        Text(theme.name).lineLimit(1)
+                        Text([theme.album ? "Album art" : theme.accent, theme.glass ? "Glass" : "Black", theme.style.capitalized].joined(separator: " · "))
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Apply") { theme.apply(to: settings) }
+                    if !AppearancePreset.defaults.contains(theme) {
+                        Button { deleting = theme } label: { Image(systemName: "trash") }
+                            .accessibilityLabel("Delete \(theme.name)")
+                            .disabled(store.used(theme.id))
+                            .help(store.used(theme.id) ? "Remove this theme from workflows first" : "Delete theme")
+                    }
+                }
+            }
+            HStack {
+                TextField("New theme name", text: $name)
+                Button("Save Current Look") {
+                    store.themes.append(.capture(trimmed, from: settings))
+                    name = ""
+                }.disabled(trimmed.isEmpty || store.themes.contains { $0.name.lowercased() == trimmed.lowercased() })
+            }
+        } header: { Text("Themes") } footer: {
+            Text("Save your current color, material, shadow and motion settings. Type theme in Search to switch.")
+        }
+        .alert("Delete this theme?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { theme in
+            Button("Delete", role: .destructive) { store.themes.removeAll { $0.id == theme.id } }
+            Button("Cancel", role: .cancel) {}
         }
     }
 }

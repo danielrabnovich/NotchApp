@@ -14,6 +14,9 @@ struct NotesView: View {
             HStack(spacing: 8) {
                 PaneSwitcher(selection: $pane, options: TasksPane.options)
                 Spacer()
+                Button { viewModel.close(); FloatingNote.shared.show() } label: {
+                    Image(systemName: "macwindow.on.rectangle").font(.system(size: 11)).foregroundStyle(.white.opacity(0.7))
+                }.buttonStyle(NotchIconButtonStyle(size: 24)).help("Float scratchpad").accessibilityLabel("Float scratchpad")
                 // With the buttons it describes, not in the tabs' row where it read as another tab.
                 if !store.text.isEmpty {
                     Text(wordCount)

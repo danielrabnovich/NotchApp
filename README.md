@@ -49,6 +49,47 @@ ask a question, do a sum, or tell it to do something. Hover and start typing.
 <img src="docs/screenshots/actions.webp" alt="⌘K on Safari: Open, Show in Finder, Copy Path, Copy Bundle Identifier and Get Info" width="49%">
 </p>
 
+### Snippets & Quicklinks
+
+Open **Settings → Search & AI → Snippets & Quicklinks** and choose **Use Example** to edit a starter before saving.
+In Search, type `snip` or `link` to see your entries. Select one with the arrow keys or click it.
+A template with `{query}` waits for text after the keyword.
+
+- `snip intro Alex` copies a greeting for Alex. Snippets also accept `{date}` and `{time}`.
+- `link docs Swift` opens an Apple Developer search in your browser. You can also save a fixed HTTPS address.
+
+Entries live in local preferences. Keep sensitive information out of them.
+Use the pin in a Settings header to move a page to the top of the sidebar. Press ⌘F to find a page or Escape to clear the filter.
+
+**Expand selected text in other apps.** Assign **Expand selected snippet** in Settings → Keyboard Shortcuts → Actions.
+After saving the greeting example, select `;intro Alex` in a compatible editable field and press your shortcut.
+For a fixed snippet, select just `;keyword`. Expansion uses Accessibility and runs only on the assigned shortcut.
+
+### Workflows and window layouts
+
+In **Settings → Workflows & Layouts**, name a layout and save your visible windows. Restore it with
+`layout` in Search. Open the apps first and allow Accessibility. Restore uses the current desktop,
+skips full-screen windows, and scales positions to the available displays. If a window has closed,
+another window from the same app can take its place. An app’s minimum size can prevent an exact fit.
+
+Choose **New Workflow**, then add and reorder steps to apply a theme, restore a layout, append text
+to the scratchpad or float it. For example, apply Lagoon and open the scratchpad for a writing session.
+Run it from Settings or type `workflow` in Search. Mac wake and app launch triggers are optional.
+Enable them after saving. Editing and saving a workflow turns automatic runs off again.
+
+### Floating Markdown scratchpad
+
+Type `float note` in Search or use the pop-out button in Notes. Write and preview headings, lists,
+checkboxes and inline formatting, or export a Markdown file. Drag the panel to the left or right edge
+or use its dock buttons. Click the edge tab to reopen it. This is the same scratchpad as Tasks → Notes,
+including its existing iPhone sync when enabled.
+
+### Appearance presets
+
+Open **Settings → Appearance** to apply Midnight, Lagoon or Apricot, or save the current look under
+a new name. Type `theme` in Search to switch. Presets include accent, material, glass amount, shadow,
+animation style and speed, and search bar effect. Glass follows the Mac’s existing availability and power settings.
+
 ### Models
 
 Search works without a model: files by name, web results as links, weather, commands and the instant answers.

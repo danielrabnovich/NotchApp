@@ -197,7 +197,7 @@ enum WindowManager {
     }
 
     /// Within a couple of points: apps round sizes to their own steps.
-    private static func close(_ a: CGRect, _ b: CGRect) -> Bool {
+    nonisolated private static func close(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) < 2 && abs(a.minY - b.minY) < 2 && abs(a.width - b.width) < 2 && abs(a.height - b.height) < 2
     }
 
@@ -255,7 +255,7 @@ enum WindowManager {
         return (ref as! AXUIElement)
     }
 
-    private static func frame(of window: AXUIElement) -> CGRect? {
+    nonisolated private static func frame(of window: AXUIElement) -> CGRect? {
         var p: CFTypeRef?, s: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &p) == .success,
               AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &s) == .success,
@@ -268,7 +268,7 @@ enum WindowManager {
 
     /// Size, then position, then size again: a window too big for where it's going would be
     /// clamped by the first move otherwise.
-    private static func set(_ window: AXUIElement, to r: CGRect) {
+    nonisolated private static func set(_ window: AXUIElement, to r: CGRect) {
         var size = r.size, origin = r.origin
         if let s = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, s) }
         if let p = AXValueCreate(.cgPoint, &origin) { AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, p) }
@@ -278,3 +278,87 @@ enum WindowManager {
 
 @_silgen_name("_AXUIElementGetWindow")
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+
+struct SavedLayout: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    var windows: [Placement]
+
+    struct Placement: Codable, Equatable {
+        let bundle: String
+        let windowID: CGWindowID
+        let display: Int
+        let rect: CGRect
+        let area: CGRect
+
+        func target(in screen: CGRect) -> CGRect {
+            let w = min(screen.width, rect.width * screen.width / area.width)
+            let h = min(screen.height, rect.height * screen.height / area.height)
+            let x = screen.minX + (rect.minX - area.minX) * screen.width / area.width
+            let y = screen.minY + (rect.minY - area.minY) * screen.height / area.height
+            return CGRect(x: max(screen.minX, min(x, screen.maxX - w)),
+                          y: max(screen.minY, min(y, screen.maxY - h)), width: w, height: h).integral
+        }
+    }
+}
+
+extension WindowManager {
+    /// Window-server order supplies a fallback for apps that have since reopened.
+    static func capture() -> [SavedLayout.Placement] {
+        let screens = NSScreen.screens
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+        return (list as? [[String: Any]] ?? []).compactMap { info in
+            guard info[kCGWindowLayer as String] as? Int == 0,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+                  let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular,
+                  let bundle = app.bundleIdentifier,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= 80, rect.height >= 60,
+                  let index = screens.indices.max(by: { overlap(screens[$0], rect) < overlap(screens[$1], rect) }),
+                  overlap(screens[index], rect) > 0 else { return nil }
+            return SavedLayout.Placement(bundle: bundle, windowID: id, display: index, rect: rect, area: visible(screens[index]))
+        }
+    }
+
+    static func restoreLayout(_ layout: SavedLayout) async -> Int {
+        guard AXIsProcessTrusted() else { return 0 }
+        let visibleIDs = Set(capture().map(\.windowID))
+        let screens = NSScreen.screens.map(visible)
+        guard !screens.isEmpty else { return 0 }
+        let jobs = Dictionary(grouping: layout.windows, by: \.bundle).map { bundle, placements in
+            (NSRunningApplication.runningApplications(withBundleIdentifier: bundle).map(\.processIdentifier), placements)
+        }
+        return await Task.detached(priority: .userInitiated) {
+            var count = 0
+            for (pids, placements) in jobs {
+                var candidates: [(CGWindowID, AXUIElement)] = []
+                for pid in pids {
+                    let app = AXUIElementCreateApplication(pid)
+                    AXUIElementSetMessagingTimeout(app, 0.3)
+                    var value: CFTypeRef?
+                    AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+                    for window in value as? [AXUIElement] ?? [] {
+                        var id: CGWindowID = 0
+                        var full: CFTypeRef?
+                        AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &full)
+                        guard full as? Bool != true, _AXUIElementGetWindow(window, &id) == .success,
+                              visibleIDs.contains(id) else { continue }
+                        candidates.append((id, window))
+                    }
+                }
+                // Reserve every exact match before assigning spare windows to unmatched slots.
+                let reserved = Set(placements.map(\.windowID))
+                for slot in placements {
+                    guard let i = candidates.firstIndex(where: { $0.0 == slot.windowID })
+                            ?? candidates.firstIndex(where: { !reserved.contains($0.0) }) else { continue }
+                    let window = candidates.remove(at: i).1
+                    let target = slot.target(in: screens.indices.contains(slot.display) ? screens[slot.display] : screens[0])
+                    set(window, to: target)
+                    if let actual = frame(of: window), close(actual, target) { count += 1 }
+                }
+            }
+            return count
+        }.value
+    }
+}

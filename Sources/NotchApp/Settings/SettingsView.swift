@@ -20,8 +20,8 @@ final class SettingsWindowController {
             w.titlebarAppearsTransparent = true
             w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 800, height: 600))
-            w.contentMinSize = NSSize(width: 700, height: 480)
+            w.setContentSize(NSSize(width: 900, height: 660))
+            w.contentMinSize = NSSize(width: 728, height: 480)
             w.center()
             w.setFrameAutosaveName("NotchAppSettings.compact")
             window = w
@@ -114,6 +114,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     // Features in the order of the notch's pages (Search, Home, Shelf, Tasks, Timer, Controls,
     // Stats, Tools, Agents), then the ones that aren't pages.
     case assistant = "Assistant"
+    case library = "Snippets & Quicklinks"
+    case workflows = "Workflows & Layouts"
     case text = "Text"
     case guide = "Guide"
     case recall = "Recall"
@@ -143,7 +145,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         switch self {
         case .general, .addOns, .appearance, .live, .iphone, .shortcuts, .permissions: .app
         case .about: .info
-        case .assistant, .text, .guide, .recall, .models: .assistant
+        case .assistant, .library, .text, .guide, .recall, .models: .assistant
         default: .features
         }
     }
@@ -165,6 +167,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var summary: String {
         switch self {
+        case .workflows: "Arrange your windows and run a sequence of actions from Search or a Mac event."
+        case .library: "Type snip or link in Search to use a shortcut saved on this Mac."
         case .general: "How and where the notch opens."
         case .appearance: "Accent color and motion."
         case .live: "Keep music, a timer, stats and more beside the notch, one click away."
@@ -196,6 +200,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var icon: String {
         switch self {
+        case .workflows: "arrow.triangle.branch"
+        case .library: "books.vertical.fill"
         case .general: "gearshape.fill"
         case .appearance: "paintpalette.fill"
         case .live: "capsule.inset.filled"
@@ -227,6 +233,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
+        case .workflows: .purple
+        case .library: .indigo
         case .general: .gray
         case .appearance: .purple
         case .live: Color(red: 1, green: 0.42, blue: 0.4)
@@ -264,7 +272,7 @@ struct SettingsView: View {
     var body: some View {
         HStack(spacing: 0) {
             SettingsSidebar()
-                .frame(width: 212)
+                .frame(width: 240)
             Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.6)).frame(width: 1)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -272,12 +280,14 @@ struct SettingsView: View {
                 .background(NotchControl.page)
         }
         .ignoresSafeArea()
-        .frame(minWidth: 700, minHeight: 480)
+        .frame(minWidth: 728, minHeight: 480)
     }
 
     private var detail: some View {
             Group {
                 switch router.pane {
+                case .workflows: WorkflowsPane()
+                case .library: LauncherLibraryPane()
                 case .general: GeneralPane()
                 case .appearance: AppearancePane()
                 case .live: LiveActivitiesPane()

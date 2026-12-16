@@ -101,10 +101,11 @@ final class HotKeys: ObservableObject {
         case guide
         case guideArea
         case guideType
+        case expandSnippet
 
         /// Center and the thirds and quarters start off: their keys (Rectangle's) are tabs' with ⌃⌥.
         var onByDefault: Bool {
-            ![.windowCenter, .windowLeftThird, .windowCenterThird, .windowRightThird, .windowLeftTwoThirds, .windowRightTwoThirds,
+            ![.expandSnippet, .windowCenter, .windowLeftThird, .windowCenterThird, .windowRightThird, .windowLeftTwoThirds, .windowRightTwoThirds,
               .windowTopLeft, .windowTopRight, .windowBottomLeft, .windowBottomRight].contains(self)
         }
 
@@ -162,6 +163,7 @@ final class HotKeys: ObservableObject {
             case .windowBottom: "↓"
             case .windowRestore: "⌫"
             case .ramble: "J"
+            case .expandSnippet: "X"
             case .windowLeftThird: "D"
             case .windowCenterThird: "F"
             case .windowRightThird: "G"
@@ -214,6 +216,7 @@ final class HotKeys: ObservableObject {
             case .windowNextDisplay: "Window: next display"
             case .windowRestore: "Window: restore"
             case .ramble: "Ramble: talk it out, get tasks back"
+            case .expandSnippet: "Expand selected snippet"
             case .windowTop: "Window: top half"
             case .windowBottom: "Window: bottom half"
             case .windowPreviousDisplay: "Window: previous display"
@@ -260,6 +263,7 @@ final class HotKeys: ObservableObject {
             case .windowBottom: UInt32(kVK_DownArrow)
             case .windowRestore: UInt32(kVK_Delete)
             case .ramble: UInt32(kVK_ANSI_J)
+            case .expandSnippet: UInt32(kVK_ANSI_X)
             case .windowLeftThird: UInt32(kVK_ANSI_D)
             case .windowCenterThird: UInt32(kVK_ANSI_F)
             case .windowRightThird: UInt32(kVK_ANSI_G)
@@ -489,6 +493,7 @@ final class HotKeys: ObservableObject {
             guard vm.tabs.contains(.ask) else { return }
             EmojiPicker.shared.open()
             return
+        case .expandSnippet: SnippetExpansion.expand(); return
         case .ramble:
             let ramble = RambleStore.shared
             if vm.isOpen, ramble.active { ramble.close(); vm.close() } else { ramble.open(vm) }

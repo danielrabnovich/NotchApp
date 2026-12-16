@@ -94,8 +94,10 @@ struct PaneHeader: View {
                     Color.clear.frame(height: 1)
                     // The feature's master switch, where you look first.
                     if let on = pane.enabled(s) {
-                        Toggle("", isOn: Binding(get: { on.wrappedValue }, set: { v in withAnimation(.snappy) { on.wrappedValue = v } }))
+                        Toggle(pane.title, isOn: Binding(get: { on.wrappedValue }, set: { v in withAnimation(.snappy) { on.wrappedValue = v } }))
+                            .labelsHidden()
                             .toggleStyle(NotchSwitchStyle(bare: true))
+                            .accessibilityLabel(pane.title)
                             .help(on.wrappedValue ? "Turn \(pane.title) off" : "Turn \(pane.title) on")
                     }
                 }
@@ -103,16 +105,23 @@ struct PaneHeader: View {
             }
             .frame(height: Self.height, alignment: .top)
             Text(pane.summary)
-                .font(.system(size: 11.5))
+                .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 460)
                 .padding(.horizontal, 24)
         }
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
-        .background(NotchControl.page.opacity(0.97))
+        .background(NotchControl.page)
+        .overlay(alignment: .topTrailing) {
+            if pane != .about {
+                PanePin(pane: pane).labelStyle(.iconOnly).buttonStyle(.plain)
+                    .padding(.trailing, 16).padding(.top, 10)
+            }
+        }
+        .overlay(alignment: .bottom) { Divider() }
     }
 
     private var notch: some View {
@@ -134,52 +143,40 @@ struct PaneHeader: View {
 
 // MARK: - Sidebar
 
-/// Raycast-style navigation: a search field that finds settings by what they do, the pages in
-/// groups with on/off dots for features, and keyboard control (↑ ↓ ↩, ⌘F to search).
-/// The sidebar's seven places. Notch, Features and Assistant fold open to their pages; the rest
-/// are one page each.
 enum SidebarSection: String, CaseIterable, Identifiable {
-    case notch, glances, features, assistant, iphone, privacy
+    case notch = "NotchApp"
+    case search = "Search & AI"
+    case everyday = "Everyday"
+    case system = "Mac & Devices"
+    case work = "Developer Tools"
 
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .notch: "Notch"
-        case .glances: "Glances"
-        case .features: "Features"
-        case .assistant: "Assistant"
-        case .iphone: "iPhone Link"
-        case .privacy: "Privacy"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .notch: "rectangle.topthird.inset.filled"
-        case .glances: "capsule.inset.filled"
-        case .features: "square.grid.2x2"
-        case .assistant: "sparkle"
-        case .iphone: "iphone.gen3"
-        case .privacy: "hand.raised"
-        }
-    }
-
     var panes: [SettingsPane] {
         switch self {
-        case .notch: [.general, .appearance, .addOns, .shortcuts]
-        case .glances: [.live]
-        case .features: [.home, .shelf, .tasks, .timer, .controls, .stats, .tools, .agents, .developer, .hud, .battery, .mouse, .updates]
-        case .assistant: [.assistant, .text, .guide, .recall, .models]
-        case .iphone: [.iphone]
-        case .privacy: [.permissions]
+        case .notch: [.general, .appearance, .live, .addOns, .shortcuts, .permissions]
+        case .search: [.assistant, .library, .workflows, .text, .models, .guide, .recall]
+        case .everyday: [.home, .shelf, .tasks, .timer, .controls]
+        case .system: [.stats, .tools, .hud, .battery, .mouse, .updates, .iphone]
+        case .work: [.agents, .developer]
         }
     }
+}
 
-    /// The page, for a place that is only one.
-    var single: SettingsPane? { panes.count == 1 ? panes[0] : nil }
+private struct PanePin: View {
+    let pane: SettingsPane
+    @AppStorage("pinnedSettings") private var pins = ""
 
-    static func holding(_ pane: SettingsPane) -> SidebarSection? { allCases.first { $0.panes.contains(pane) } }
+    var body: some View {
+        let ids = pins.components(separatedBy: "|").filter { !$0.isEmpty }
+        let pinned = ids.contains(pane.id)
+        let title = pinned ? "Unpin from Settings" : "Pin to top of Settings"
+        Button {
+            pins = (pinned ? ids.filter { $0 != pane.id } : ids + [pane.id]).joined(separator: "|")
+        } label: {
+            Label(title, systemImage: pinned ? "pin.fill" : "pin")
+        }
+        .help(title)
+    }
 }
 
 struct SettingsSidebar: View {
@@ -188,13 +185,23 @@ struct SettingsSidebar: View {
     @State private var query = ""
     @FocusState private var searching: Bool
     @State private var highlighted: SettingsPane?
-    /// Open sections: the one holding the page shown, and any opened by hand.
-    @State private var expanded: Set<SidebarSection> = []
+    @AppStorage("pinnedSettings") private var pins = ""
+
+    private var pinned: [SettingsPane] {
+        pins.components(separatedBy: "|").compactMap(SettingsPane.init(rawValue:))
+    }
+
+    private var browsing: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var pages: [SettingsPane] {
+        pinned + SidebarSection.allCases.flatMap(\.panes).filter { !pinned.contains($0) }
+    }
 
     private var results: [SettingsPane] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        return SettingsPane.allCases.filter { $0.matches(q) }
+        let hits = SettingsPane.allCases.filter { $0.matches(q) }
+        return hits.filter { $0.title.lowercased().hasPrefix(q) }
+            + hits.filter { !$0.title.lowercased().hasPrefix(q) }
     }
 
     var body: some View {
@@ -206,18 +213,12 @@ struct SettingsSidebar: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 1) {
-                        if query.isEmpty {
-                            // Seven places; three of them fold open to their pages. About isn't a
-                            // row: the NotchApp footer below opens it.
+                        if browsing {
+                            if !pinned.isEmpty {
+                                group("Pinned", pages: pinned)
+                            }
                             ForEach(SidebarSection.allCases) { section in
-                                if let only = section.single {
-                                    row(only, icon: section.icon, label: section.title)
-                                } else {
-                                    sectionRow(section)
-                                    if expanded.contains(section) {
-                                        ForEach(section.panes) { row($0, indent: true) }
-                                    }
-                                }
+                                group(section.rawValue, pages: section.panes.filter { !pinned.contains($0) })
                             }
                         } else if results.isEmpty {
                             VStack(spacing: 6) {
@@ -233,13 +234,14 @@ struct SettingsSidebar: View {
                     .padding(.horizontal, 8)
                     .padding(.bottom, 12)
                 }
-                // Only scrolls if the row is out of sight (picked by keyboard or search), and only as far as needed.
-                .onChange(of: router.pane) { _, p in
-                    if let section = SidebarSection.holding(p), section.single == nil { expanded.insert(section) }
-                    proxy.scrollTo(p)
+                .onChange(of: router.pane, initial: true) { _, pane in
+                    proxy.scrollTo(pane)
                 }
-                .onAppear {
-                    if let section = SidebarSection.holding(router.pane), section.single == nil { expanded.insert(section) }
+                .onChange(of: highlighted) { _, pane in
+                    if let pane { proxy.scrollTo(pane) }
+                }
+                .onChange(of: browsing) { _, browsing in
+                    if browsing { proxy.scrollTo(router.pane) }
                 }
             }
             footer
@@ -248,7 +250,7 @@ struct SettingsSidebar: View {
         .onKeyPress(.downArrow) { move(1); return .handled }
         .onKeyPress(.upArrow) { move(-1); return .handled }
         .onKeyPress(.return) {
-            if let highlighted { router.pane = highlighted }
+            if !browsing, let highlighted { router.pane = highlighted; query = "" }
             searching = false
             return .handled
         }
@@ -267,6 +269,11 @@ struct SettingsSidebar: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .focused($searching)
+                .onExitCommand { query = ""; searching = false }
+                .onSubmit {
+                    if !browsing, let highlighted { router.pane = highlighted; query = "" }
+                    searching = false
+                }
                 .onChange(of: query) { _, _ in highlighted = results.first }
             if !query.isEmpty {
                 Button { query = "" } label: {
@@ -290,60 +297,27 @@ struct SettingsSidebar: View {
             .strokeBorder(searching ? Color.accentColor.opacity(0.7) : Color.primary.opacity(0.08), lineWidth: searching ? 1.5 : 1))
     }
 
-    /// A section that folds open: its pages below it, and the first one opened with it.
-    private func sectionRow(_ section: SidebarSection) -> some View {
-        let open = expanded.contains(section)
-        let holdsSelection = section.panes.contains(router.pane)
-        return Button {
-            withAnimation(.snappy(duration: 0.2)) {
-                if open { expanded.remove(section) } else { expanded.insert(section) }
-            }
-            if !open, !holdsSelection, let first = section.panes.first { router.pane = first }
-        } label: {
-            HStack(spacing: 9) {
-                Image(systemName: section.icon)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 20)
-                Text(section.title)
-                    .font(.system(size: 13, weight: holdsSelection && !open ? .semibold : .regular))
-                    .foregroundStyle(.primary)
-                Spacer(minLength: 4)
-                if section.panes.count > 4 {
-                    Text("\(section.panes.count)").font(.system(size: 11)).foregroundStyle(.tertiary).monospacedDigit()
-                }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-            }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(holdsSelection && !open ? Color.accentColor.opacity(0.22) : .clear))
-            .contentShape(Rectangle())
+    @ViewBuilder private func group(_ title: String, pages: [SettingsPane]) -> some View {
+        if !pages.isEmpty {
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+                .padding(.leading, 9).padding(.top, 12).padding(.bottom, 4)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(pages) { row($0) }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(section.title), \(open ? "expanded" : "collapsed")")
     }
 
-    private func row(_ pane: SettingsPane, hint: String? = nil, icon: String? = nil, label: String? = nil, indent: Bool = false) -> some View {
+    private func row(_ pane: SettingsPane, hint: String? = nil) -> some View {
         let selected = router.pane == pane
-        let lit = selected || (!query.isEmpty && highlighted == pane)
+        let lit = !browsing && highlighted == pane
         return Button {
             router.pane = pane
+            query = ""
+            searching = false
         } label: {
             HStack(spacing: 9) {
-                if indent {
-                    Color.clear.frame(width: 20)
-                } else {
-                    Image(systemName: icon ?? pane.icon)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 20)
-                }
+                SettingsIcon(pane: pane, size: 21)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(label ?? pane.title)
+                    Text(pane.title)
                         .font(.system(size: 13, weight: selected ? .semibold : .regular))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -358,7 +332,7 @@ struct SettingsSidebar: View {
                 }
             }
             .padding(.horizontal, 8)
-            .frame(height: hint == nil ? 28 : 36)
+            .frame(height: hint == nil ? 32 : 42)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .fill(selected ? Color.accentColor.opacity(0.22) : lit ? Color.primary.opacity(0.07) : .clear)
@@ -366,6 +340,8 @@ struct SettingsSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu { if pane != .about { PanePin(pane: pane) } }
         .id(pane)
     }
 
@@ -377,12 +353,12 @@ struct SettingsSidebar: View {
     }
 
     private func move(_ delta: Int) {
-        let list = query.isEmpty ? SettingsPane.allCases : results
+        let list = browsing ? pages : results
         guard !list.isEmpty else { return }
-        let current = query.isEmpty ? router.pane : (highlighted ?? list[0])
+        let current = browsing ? router.pane : (highlighted ?? list[0])
         let i = list.firstIndex(of: current) ?? 0
         let next = list[(i + delta + list.count) % list.count]
-        if query.isEmpty { router.pane = next } else { highlighted = next }
+        if browsing { router.pane = next } else { highlighted = next }
     }
 }
 
@@ -432,6 +408,8 @@ extension SettingsPane {
         case .updates: ["homebrew", "brew", "sparkle", "upgrade"]
         case .shortcuts: ["hotkeys", "keyboard", "keys", "⌃⌥", "hyper"]
         case .permissions: ["privacy", "accessibility", "screen recording", "calendar", "files", "camera", "notifications", "allow", "access"]
+        case .workflows: ["automations", "trigger", "windows", "workspace", "workflow", "layouts", "routines"]
+        case .library: ["expansion", "expand", "snippet", "quicklink", "template", "keyword", "bookmark", "saved text", "url"]
         case .about: ["version", "credits"]
         }
     }
