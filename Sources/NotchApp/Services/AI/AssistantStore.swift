@@ -1,4 +1,5 @@
 import AppKit
+import NotchKit
 import SwiftUI
 
 /// The Ask tab's search: one query at a time, routed automatically to the user's files or the web.
@@ -157,6 +158,12 @@ final class AssistantStore: ObservableObject {
         case failed(String)
     }
 
+    struct Also: Equatable {
+        let route: Route
+        let title: String
+        let detail: String?
+    }
+
     struct Job: Identifiable, Equatable {
         let id = UUID()
         let query: String
@@ -196,6 +203,9 @@ final class AssistantStore: ObservableObject {
         var meeting: UUID?
         /// What ran straight away instead of an answer ("Timer 10 min"), for a chat to say so.
         var ranTitle: String?
+        /// One of the person's own things the search might mean, shown beside the answer
+        /// ("In your calendar: Berlin wall fall · Fri, Dec 19"), to open with a click.
+        var also: Also?
         let startedAt = Date()
 
         var isRunning: Bool { if case .running = state { true } else { false } }
@@ -611,13 +621,14 @@ final class AssistantStore: ObservableObject {
                 try await answerHelp(trimmed, id: id, useAI: useAI, progress: progress)
                 throw Finished()
             }
-            var understanding = Router.understandWithoutAI(trimmed)
-            // The on-device classifier routes the clear cases at once; the model routes the rest.
-            if chosen == nil, let (sure, guess) = RouteClassifier.understanding(trimmed) {
-                understanding = sure
-                DebugHooks.log("RouteClassifier: \(trimmed) → \(guess.route.rawValue) \(String(format: "%.2f", guess.confidence)) needsWeb=\(String(format: "%.2f", guess.needsWeb))")
-            } else if useAI, let smart = try? await Router.understand(trimmed) {
-                understanding = smart
+            var understanding: Router.Understanding
+            if chosen == nil {
+                let routed = await Router.route(trimmed, useAI: useAI)
+                understanding = routed.understanding
+                if let also = routed.also { update(id) { $0.also = also } }
+            } else {
+                understanding = Router.understandWithoutAI(trimmed)
+                if useAI, let smart = try? await Router.understand(trimmed) { understanding = smart }
             }
             understanding.dayOffset = Router.weekendAdjusted(trimmed, dayOffset: understanding.dayOffset)
             var route = chosen ?? understanding.route
@@ -978,6 +989,42 @@ enum Router {
 }
 
 extension Router {
+    /// Where a search goes, from the person's own events, notes and files that fit, the on-device
+    /// classifier, and (when neither is sure) the model. `how` says which decided, for the log and
+    /// the routing benchmark.
+    @MainActor
+    static func route(_ query: String, useAI: Bool) async -> (understanding: Understanding, also: AssistantStore.Also?, how: String) {
+        var understanding = understandWithoutAI(query)
+        let personal = await PersonalContext.hits(for: query)
+        let guess = RouteClassifier.guess(query)
+        let decision = PersonalMatch.decide(query: query, hits: personal.map(\.0), guessed: guess?.route.rawValue)
+        var how = "model"
+        if let kind = decision.primary {
+            understanding.route = AssistantStore.Route(rawValue: kind.rawValue) ?? .web
+            // Files still want the model's keywords and kinds to search with.
+            if kind == .files, useAI, let smart = await AITool.$current.withValue(.search, operation: { try? await understand(query) }) {
+                understanding.plan = smart.plan
+            }
+            how = "personal"
+        } else if !decision.distrustGuess, let (sure, _) = RouteClassifier.understanding(query) {
+            understanding = sure
+            how = "classifier"
+        } else if useAI, let smart = await AITool.$current.withValue(.search, operation: { try? await understand(query) }) {
+            understanding = smart
+        } else {
+            how = "keywords"
+        }
+        var also: AssistantStore.Also?
+        if let hit = decision.also, let item = personal.first(where: { $0.0 == hit })?.1,
+           let route = AssistantStore.Route(rawValue: hit.kind.rawValue), route != understanding.route {
+            also = AssistantStore.Also(route: route, title: item.title, detail: item.detail)
+        }
+        DebugHooks.log("Route: \(query) → \(understanding.route.rawValue) by \(how)"
+            + (guess.map { " | classifier \($0.route.rawValue) \(String(format: "%.2f", $0.confidence)) needsWeb=\(String(format: "%.2f", $0.needsWeb))" } ?? "")
+            + (also.map { " | also \($0.route.rawValue): \($0.title)" } ?? ""))
+        return (understanding, also, how)
+    }
+
     /// "This weekend" means the coming Saturday (or today, at the weekend), whatever the model said.
     static func weekendAdjusted(_ query: String, dayOffset: Int) -> Int {
         guard query.lowercased().contains("weekend") else { return dayOffset }

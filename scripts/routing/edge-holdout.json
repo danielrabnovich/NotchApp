@@ -1,0 +1,125 @@
+{
+ "fixtures": {
+  "calendar": [
+   "Berlin wall fall",
+   "Dentist",
+   "Lunch with Sam",
+   "Python workshop",
+   "Super Bowl party",
+   "Mom's birthday dinner"
+  ],
+  "notes": [
+   "Door code is 4471",
+   "Packing list: charger, passport, adapter",
+   "Palette idea: warm greys with orange"
+  ],
+  "files": [
+   "Resume 2026.pdf",
+   "Acme invoice March.pdf",
+   "Eiffel tower.jpg",
+   "Budget 2026.xlsx"
+  ]
+ },
+ "cases": [
+  {
+   "q": "berlin wall fall",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "whens berlin wall fall",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "what year did the berlin wall come down",
+   "route": "web",
+   "also": "calendar"
+  },
+  {
+   "q": "why did the berlin wall fall",
+   "route": "web",
+   "also": "calendar"
+  },
+  {
+   "q": "dentist",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "do i have the dentist this week",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "dentist near me open saturday",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "is lunch with sam still on",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "what time does the super bowl start",
+   "route": "web",
+   "also": "calendar"
+  },
+  {
+   "q": "super bowl party snacks",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "python workshop",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "python workshop near me",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "moms birthday dinner",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "birthday dinner ideas",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "door code",
+   "route": "notes",
+   "also": null
+  },
+  {
+   "q": "packing list",
+   "route": "notes",
+   "also": null
+  },
+  {
+   "q": "packing list for a beach trip",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "acme invoice",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "eiffel tower photo",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "eiffel tower opening hours",
+   "route": "web",
+   "also": null
+  }
+ ]
+}

@@ -43,6 +43,9 @@ enum NotesQuery {
             : NotesAnswer(headline: "\(matching.count) match\(matching.count == 1 ? "" : "es") in your notes", lines: matching)
     }
 
+    /// The text of every line and open task, for Search's check of what's the person's own.
+    static func lines() -> [String] { gather().map(\.text) }
+
     /// Lines of the scratchpad, then the open tasks.
     private static func gather() -> [NotesAnswer.Line] {
         let notes = ScratchpadStore.shared.text.split(whereSeparator: \.isNewline)

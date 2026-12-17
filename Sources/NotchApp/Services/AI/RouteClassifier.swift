@@ -17,7 +17,7 @@ enum RouteClassifier {
 
     /// At or above this, the guess is used. On the benchmark (scripts/routing/bench.jsonl) every
     /// guess this sure was right; below it, the model routes.
-    static let threshold = 0.6
+    static let threshold = 0.7
 
     private static let model: NLModel? = {
         guard let url = Bundle.main.url(forResource: "RouterModel", withExtension: "mlmodelc") else { return nil }

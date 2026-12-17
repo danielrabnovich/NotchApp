@@ -3,6 +3,7 @@ import CloudKit
 import NotchSync
 import AVFoundation
 import AppKit
+import NotchKit
 import SwiftUI
 import Security
 
@@ -190,6 +191,10 @@ enum DebugHooks {
             }
         case "clear": AssistantStore.shared.clear()
         case "ask": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "))
+        case "edgebench": // edgebench <edge.json> <out.tsv>: full routing with made-up events, notes and files, nothing run
+            let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/edge.json")
+            let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/edgebench.tsv")
+            Task { await RouteBench.edge(input: input, output: output) }
         case "routebench": // routebench <bench.jsonl> <out.tsv>: classifier vs the model's routing, nothing run
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/bench.jsonl")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/routebench.tsv")
@@ -956,6 +961,32 @@ enum RouteBench {
         }
         try? out.write(to: output, atomically: true, encoding: .utf8)
         DebugHooks.log("ROUTEBENCH done: \(lines.count) questions → \(output.path)")
+    }
+
+    /// The tricky cases (scripts/routing/edge.json): Search's whole routing decision, with the
+    /// file's made-up calendar, notes and files in place of the real ones.
+    @MainActor
+    static func edge(input: URL, output: URL) async {
+        guard let data = try? Data(contentsOf: input),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let fixtures = root["fixtures"] as? [String: [String]], let cases = root["cases"] as? [[String: Any]] else {
+            DebugHooks.log("EDGEBENCH: couldn't read \(input.path)"); return
+        }
+        PersonalContext.fixtures = fixtures.flatMap { kind, titles in
+            titles.compactMap { t in PersonalMatch.Kind(rawValue: kind).map { PersonalContext.Item(kind: $0, title: t, detail: "fixture") } }
+        }
+        defer { PersonalContext.fixtures = nil }
+        var out = "q\twant\twant_also\tgot\tgot_also\thow\tms\n"
+        for c in cases {
+            guard let q = c["q"] as? String else { continue }
+            let t = Date()
+            let routed = await Router.route(q, useAI: true)
+            out += [q, c["route"] as? String ?? "", c["also"] as? String ?? "-", routed.understanding.route.rawValue,
+                    routed.also?.route.rawValue ?? "-", routed.how, String(format: "%.0f", Date().timeIntervalSince(t) * 1000)]
+                .joined(separator: "\t") + "\n"
+        }
+        try? out.write(to: output, atomically: true, encoding: .utf8)
+        DebugHooks.log("EDGEBENCH done: \(cases.count) cases → \(output.path)")
     }
 }
 #endif

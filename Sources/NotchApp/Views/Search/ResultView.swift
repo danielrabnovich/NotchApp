@@ -78,6 +78,7 @@ struct ResultView: View {
                 case .recall?: if let answer = job.recall { RecallResults(answer: answer, selection: $selection) }
                 default: WebResults(job: job, accent: accent, selection: $selection)
                 }
+                if let also = job.also { AlsoRow(query: job.query, also: also) }
                 RouteFooter(job: job)
             }
         }
@@ -135,6 +136,42 @@ private struct AppPicksView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// One of the person's own things the search might mean, under an answer from somewhere else:
+/// "In your calendar · Berlin wall fall · Fri, Dec 19". A click looks there instead.
+private struct AlsoRow: View {
+    let query: String
+    let also: AssistantStore.Also
+    @EnvironmentObject private var assistant: AssistantStore
+
+    private var place: (icon: String, text: String) {
+        switch also.route {
+        case .calendar: ("calendar", "In your calendar")
+        case .notes: ("note.text", "In your notes")
+        default: ("doc", "On your Mac")
+        }
+    }
+
+    var body: some View {
+        Button { assistant.run(query, route: also.route) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: place.icon).font(.system(size: 10.5, weight: .semibold))
+                Text(place.text).foregroundStyle(.white.opacity(0.5))
+                Text(also.title).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
+                if let detail = also.detail { Text(detail).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+                Spacer(minLength: 4)
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(0.07)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Look in your \(also.route == .files ? "files" : also.route.rawValue) instead")
     }
 }
 
