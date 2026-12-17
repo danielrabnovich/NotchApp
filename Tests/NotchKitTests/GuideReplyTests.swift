@@ -100,3 +100,45 @@ import Testing
         #expect(GuideReply.agent(raw) == nil)
     }
 }
+
+@Suite struct GuideFileTagTests {
+    @Test func renamesWithBracketsInNames() {
+        let reply = """
+        I'll rename these seven files.
+        [RENAME:~/Downloads/Filament 1 [abc123].opus:Filament 1.opus]
+        [RENAME:~/Downloads/02 - Filament (2) [x].opus:Filament 2.opus] [RENAME:~/Downloads/three.opus:Filament 3.opus]
+        """
+        #expect(GuideReply.fileTags(reply) == [
+            .rename("~/Downloads/Filament 1 [abc123].opus", to: "Filament 1.opus"),
+            .rename("~/Downloads/02 - Filament (2) [x].opus", to: "Filament 2.opus"),
+            .rename("~/Downloads/three.opus", to: "Filament 3.opus"),
+        ])
+        #expect(GuideReply.readable(reply, final: true) == "I'll rename these seven files.")
+        #expect(GuideReply.segments(reply, final: true).map(\.text) == ["I'll rename these seven files."])
+    }
+
+    @Test func findMoveAndFolder() {
+        let reply = "[FIND:~/Downloads:*.opus]\n[MKDIR:~/Music/Filament]\n[MOVE:~/Music/Filament:~/Downloads/a.opus|~/Downloads/b.opus]"
+        #expect(GuideReply.fileTags(reply) == [
+            .find(folder: "~/Downloads", pattern: "*.opus", age: nil),
+            .makeFolder("~/Music/Filament"),
+            .move(["~/Downloads/a.opus", "~/Downloads/b.opus"], into: "~/Music/Filament"),
+        ])
+        #expect(GuideReply.readable(reply, final: true).isEmpty)
+    }
+
+    @Test func halfATagIsNeverSaid() {
+        // Streaming: the name is still coming, and a "]" inside it isn't the end.
+        #expect(GuideReply.readable("Renaming them now.\n[RENAME:~/Downloads/Song [ab") == "Renaming them now.")
+        #expect(GuideReply.readable("Renaming them now.\n[RENAME:~/Downloads/Song [ab]") == "Renaming them now.")
+        #expect(GuideReply.readable("Renaming them now.\n[REN") == "Renaming them now.")
+        #expect(GuideReply.fileTags("[RENAME:~/Downloads/Song [ab").isEmpty)
+    }
+
+    @Test func pointTagsStillWork() {
+        let reply = "Here's Downloads [POINT:#4]. I'll rename them.\n[RENAME:~/Downloads/a.opus:Filament 1.opus]"
+        let s = GuideReply.segments(reply, final: true)
+        #expect(s.map(\.text) == ["Here's Downloads.", "I'll rename them."])
+        #expect(s[0].points == [.element(4)])
+    }
+}

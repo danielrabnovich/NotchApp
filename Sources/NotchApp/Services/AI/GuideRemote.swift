@@ -45,10 +45,13 @@ final class GuideRemote {
     private var earlier: [UUID: [String]] = [:]
 
     private func remember(_ run: Run, ended: String) {
+        keepInHistory(run.request, steps: run.log, ended: ended)
         let steps = run.log.suffix(6).joined(separator: "; ")
         earlier[run.request.conversation, default: []].append("They asked: “\(run.request.text)”. \(ended)\(steps.isEmpty ? "" : " Steps: \(steps).")")
         if earlier.count > 20, let oldest = earlier.keys.first { earlier[oldest] = nil }
     }
+    /// Phone conversation → its Guide chat in the history.
+    private var historyIDs: [UUID: UUID] = [:]
     private var escapeMonitor: Any?
     /// When Guide last pressed a key itself, so its own Escape doesn't stop the run.
     private var typedAt = Date.distantPast
@@ -495,7 +498,23 @@ final class GuideRemote {
         DebugHooks.log("Guide remote: \(kind.rawValue): \(say)")
     }
 
+    /// The run in the chat history, like Guide on the Mac: what was asked from the phone, the
+    /// steps taken, and how it ended (done, stopped or failed). Runs in one phone conversation
+    /// are one chat there.
+    private func keepInHistory(_ request: SyncRequest, steps: [String], ended: String) {
+        // Its own id: the phone's conversation may be a Mac chat carried on, which mustn't be replaced.
+        let id = historyIDs[request.conversation] ?? UUID()
+        historyIDs[request.conversation] = id
+        var lines = ChatStore.shared.history.first { $0.id == id }?.lines ?? []
+        let title = lines.first?.text ?? String(request.text.prefix(80))
+        lines.append(.init(user: true, text: request.text))
+        let done = steps.isEmpty ? "" : "\n\nSteps:\n" + steps.map { "• " + $0 }.joined(separator: "\n")
+        lines.append(.init(user: false, text: ended + done))
+        ChatStore.shared.record(id, title: title, lines: lines, kind: ChatStore.Saved.guide)
+    }
+
     private func finish(_ request: SyncRequest, kind: GuideStep.Kind, say: String) {
+        keepInHistory(request, steps: [], ended: "It couldn't start: \(say)")
         PhoneRequests.shared.guideUpdate(request, state: .failed, step: GuideStep(number: 0, kind: kind, say: say), text: say)
     }
 

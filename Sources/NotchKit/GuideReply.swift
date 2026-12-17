@@ -83,7 +83,7 @@ public enum GuideReply {
     /// back until something follows it, since a tag for it may still be on its way, and so is a
     /// tag that's only half there.
     public static func segments(_ raw: String, final: Bool) -> [GuideSegment] {
-        var text = raw
+        var text = withoutFileTags(raw, final: final)
         if !final, let open = text.lastIndex(of: "["), !text[open...].contains("]") {
             text = String(text[..<open])
         }
@@ -152,12 +152,13 @@ public enum GuideReply {
     }
 
     /// The reply as it reads, without tags.
-    public static func readable(_ raw: String) -> String {
-        var text = raw.replacing(tagPattern, with: "")
+    /// `final`: the whole reply is in (a file tag on its last line is then known to be whole).
+    public static func readable(_ raw: String, final: Bool = false) -> String {
+        var text = withoutFileTags(raw, final: final).replacing(tagPattern, with: "")
         // A tag still streaming in.
         if let open = text.lastIndex(of: "["), !text[open...].contains("]") {
             let tail = text[open...].uppercased().filter { !$0.isWhitespace }
-            if ["[POINT", "[CLICK", "[AGENT", "[NEXT", "[DONE"].contains(where: { tail.hasPrefix($0) || $0.hasPrefix(tail) }) { text = String(text[..<open]) }
+            if (["[POINT", "[CLICK", "[AGENT", "[NEXT", "[DONE"] + fileTagNames.map { "[" + $0 }).contains(where: { tail.hasPrefix($0) || $0.hasPrefix(tail) }) { text = String(text[..<open]) }
         }
         return tidy(text)
     }
@@ -168,6 +169,89 @@ public enum GuideReply {
             .replacing(/[*_`#>]+/, with: "")
             .replacing(/\s{2,}/, with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    // MARK: Files
+
+    /// What a reply asks to do with files: look in a folder (Guide lists it and asks again), or
+    /// change names and places, which only happens once they've OK'd the whole list.
+    public enum FileTag: Equatable, Sendable {
+        /// `[FIND:~/Downloads:*.opus:7d]`: the pattern and age are optional.
+        case find(folder: String, pattern: String?, age: String?)
+        /// `[RENAME:~/Downloads/old.opus:new name.opus]`
+        case rename(String, to: String)
+        /// `[MOVE:~/Desktop/Folder:~/Downloads/a.pdf|~/Downloads/b.pdf]`
+        case move([String], into: String)
+        /// `[MKDIR:~/Desktop/Folder]`
+        case makeFolder(String)
+
+        public var isFind: Bool { if case .find = self { true } else { false } }
+    }
+
+    static let fileTagNames = ["FIND", "RENAME", "MOVE", "MKDIR"]
+
+    /// The file tags in a reply, in order. File names may hold brackets ("Song [abc].opus"), so a
+    /// tag runs to the last "]" of its line, or to just before the next file tag on that line.
+    public static func fileTags(_ raw: String) -> [FileTag] {
+        raw.split(separator: "\n", omittingEmptySubsequences: true).flatMap { line in
+            fileTagSpans(in: line).compactMap { fileTag(name: $0.name, body: $0.body) }
+        }
+    }
+
+    /// Each file tag in a line: where it is, its name and what's inside it. A tag with no "]" yet
+    /// runs to the end of the line (`body` nil: it isn't finished).
+    private static func fileTagSpans(in line: Substring) -> [(range: Range<String.Index>, name: String, body: String?)] {
+        let starts = line.matches(of: /\[\s*(FIND|RENAME|MOVE|MKDIR)\s*:/.ignoresCase()).map { ($0.range, String($0.output.1).uppercased()) }
+        return starts.enumerated().map { i, start in
+            let end = i + 1 < starts.count ? starts[i + 1].0.lowerBound : line.endIndex
+            let inside = line[start.0.upperBound..<end]
+            guard let close = inside.lastIndex(of: "]") else { return (start.0.lowerBound..<end, start.1, nil) }
+            return (start.0.lowerBound..<line.index(after: close), start.1, String(inside[..<close]))
+        }
+    }
+
+    private static func fileTag(name: String, body: String?) -> FileTag? {
+        guard let body else { return nil }
+        let trim = { (s: Substring) in s.trimmingCharacters(in: .whitespaces) }
+        switch name {
+        case "FIND":
+            let parts = body.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false).map(trim)
+            guard let folder = parts.first, !folder.isEmpty else { return nil }
+            return .find(folder: folder, pattern: parts.count > 1 && !parts[1].isEmpty ? parts[1] : nil,
+                         age: parts.count > 2 && !parts[2].isEmpty ? parts[2] : nil)
+        case "RENAME":
+            let parts = body.split(separator: ":", maxSplits: 1).map(trim)
+            guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+            return .rename(parts[0], to: parts[1])
+        case "MOVE":
+            let parts = body.split(separator: ":", maxSplits: 1).map(trim)
+            guard parts.count == 2, !parts[0].isEmpty else { return nil }
+            let files = parts[1].split(separator: "|").map(trim).filter { !$0.isEmpty }
+            return files.isEmpty ? nil : .move(files, into: parts[0])
+        case "MKDIR":
+            let path = body.trimmingCharacters(in: .whitespaces)
+            return path.isEmpty ? nil : .makeFolder(path)
+        default:
+            return nil
+        }
+    }
+
+    /// The reply without its file tags, which aren't said or shown. While streaming, a file tag
+    /// on the last line is cut from its start (its file name may still be coming).
+    static func withoutFileTags(_ raw: String, final: Bool) -> String {
+        guard raw.range(of: #"\[\s*(FIND|RENAME|MOVE|MKDIR)\s*:"#, options: [.regularExpression, .caseInsensitive]) != nil else { return raw }
+        let lines = raw.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.enumerated().map { i, line in
+            var out = String(line)
+            for span in fileTagSpans(in: line).reversed() {
+                let unfinished = span.body == nil || (!final && i == lines.count - 1)
+                let lower = out.index(out.startIndex, offsetBy: line.distance(from: line.startIndex, to: span.range.lowerBound))
+                let upper = unfinished ? out.endIndex
+                    : out.index(out.startIndex, offsetBy: line.distance(from: line.startIndex, to: span.range.upperBound))
+                out.removeSubrange(lower..<upper)
+            }
+            return out
+        }.joined(separator: "\n")
     }
 
     nonisolated(unsafe) private static let tagPattern = /\[\s*(?:POINT\s*:[^\]\n]*|CLICK\s*:[^\]\n]*|AGENT\s*:[^\]]*|AGENT\s+(?:OPEN|STOP)\s*:\s*\d+|NEXT|DONE)\s*\]/.ignoresCase()

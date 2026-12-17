@@ -2,11 +2,10 @@ import AppKit
 import EventKit
 import SwiftUI
 
-/// Debug (`homeshot <dir>`): music's size and a call for HomeView to show instead of the live ones.
+/// Debug (`homeshot <dir>`): music's size and cards for HomeView to show instead of the live ones.
 struct HomeShot {
     enum Music: String, CaseIterable { case large, small, none }
     var music: Music
-    var call: MeetingMonitor.Call?
     /// Home's cards, instead of the ones in Settings.
     var cards: [HomeEntry]?
     /// Drawn in edit mode.
@@ -15,7 +14,7 @@ struct HomeShot {
 
 #if NOTCH_DEBUG
 /// Debug (`homeshot <dir>`): Home drawn offscreen in every state that changes its layout (music big,
-/// small or gone; a birthday, a call bar, a busy day, no weather) at two widths, one PNG each plus a
+/// small or gone; a birthday, a busy day, no weather) at two widths, one PNG each plus a
 /// contact sheet. Made-up events, birthdays and weather go in for each shot and the real ones are
 /// read again after, so a sheet from before a change can be diffed against one from after.
 @MainActor
@@ -23,7 +22,6 @@ enum HomeShots {
     struct Fixture {
         let name: String
         var birthdays: [Birthdays.Person] = []
-        var call = false
         var weather = true
         /// No rain in the next hours, so the days show under them.
         var dry = false
@@ -91,10 +89,7 @@ enum HomeShots {
             CalendarManager.shared.preview(events: shot.fixture.events(CalendarManager.shared.store, now))
             SystemMonitor.shared.preview(stats)
             BatteryMonitor.shared.preview(level: 82, charging: true)
-            let call = shot.fixture.call
-                ? MeetingMonitor.Call(app: "Zoom", bundleID: "us.zoom.xos", started: now.addingTimeInterval(-300), event: "Writers Meeting")
-                : nil
-            let view = NSHostingView(rootView: HomeView(shot: HomeShot(music: shot.music, call: call, cards: shot.fixture.cards ?? HomeEntry.defaults, editing: shot.fixture.editing))
+            let view = NSHostingView(rootView: HomeView(shot: HomeShot(music: shot.music, cards: shot.fixture.cards ?? HomeEntry.defaults, editing: shot.fixture.editing))
                 .frame(width: shot.size.width, height: shot.size.height)
                 .foregroundStyle(.white)
                 .background(Color.black)
@@ -195,13 +190,8 @@ enum HomeShots {
             [birthday(store, "Марина’s 42nd Birthday", now),
              event(store, "Writers Meeting", hour: hour(now), from: 0, hours: 1.5)]
         },
-        Fixture(name: "birthday-call", birthdays: [.init(id: "1", name: "Марина", turning: 42)], call: true) { store, now in
-            [birthday(store, "Марина’s 42nd Birthday", now),
-             event(store, "Writers Meeting", hour: hour(now), from: 0, hours: 1.5)]
-        },
         Fixture(name: "busy",
-                birthdays: [.init(id: "1", name: "Alexandria Konstantinopoulou", turning: 30), .init(id: "2", name: "Марина", turning: 42)],
-                call: true) { store, now in
+                birthdays: [.init(id: "1", name: "Alexandria Konstantinopoulou", turning: 30), .init(id: "2", name: "Марина", turning: 42)]) { store, now in
             [birthday(store, "Марина’s 42nd Birthday", now),
              event(store, "Quarterly planning with the extended leadership team", hour: hour(now), from: 0, hours: 1,
                    location: "Conference Room 4B, North Building, Floor 12"),
@@ -246,10 +236,7 @@ enum HomeShots {
                                               .init(card: .batteries, size: .small)]) { store, now in
             [event(store, "intern", hour: hour(now), from: 24, hours: 2)]
         },
-        Fixture(name: "stats-call", call: true, cards: [.init(card: .today), .init(card: .weather), .init(card: .stats)]) { store, now in
-            [event(store, "intern", hour: hour(now), from: 24, hours: 2)]
-        },
-        Fixture(name: "tiles-call", call: true, cards: [.init(card: .music), .init(card: .today), .init(card: .clock), .init(card: .stats)]) { store, now in
+        Fixture(name: "tiles-clock", cards: [.init(card: .music), .init(card: .today), .init(card: .clock), .init(card: .stats)]) { store, now in
             [event(store, "Writers Meeting", hour: hour(now), from: 0, hours: 1.5)]
         },
     ]

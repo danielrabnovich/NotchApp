@@ -1692,7 +1692,7 @@ private struct ChatsBrowser: View {
     private func row(_ chat: ChatStore.Saved) -> some View {
         HStack(alignment: .top, spacing: 10) {
             // Who started it, as Messages leads with a face: here, the blue of your question.
-            Image(systemName: "bubble.left.and.text.bubble.right.fill")
+            Image(systemName: chat.isGuide ? "cursorarrow.rays" : "bubble.left.and.text.bubble.right.fill")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)

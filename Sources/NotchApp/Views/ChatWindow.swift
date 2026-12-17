@@ -251,7 +251,7 @@ private struct ChatView: View {
                     Button {
                         chat.open(saved)
                     } label: {
-                        Text(saved.title.isEmpty ? "Untitled" : saved.title)
+                        Text((saved.isGuide ? "Guide: " : "") + (saved.title.isEmpty ? "Untitled" : saved.title))
                         Text(saved.updated.formatted(.relative(presentation: .named)))
                     }
                 }

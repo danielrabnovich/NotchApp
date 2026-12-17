@@ -208,6 +208,12 @@ enum DebugHooks {
                 GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
             }
         case "guidestop": GuideStore.shared.cancel()
+        case "guideblind": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " "), picture: false) // guide without the screenshot
+        case "guidefilesok": GuideStore.shared.confirmFiles()       // the OK on Guide's file list
+        case "guidefilescancel": GuideStore.shared.cancelFiles()
+        case "guidefilesundo": GuideStore.shared.undoFiles()
+        case "guidefiles": // guidefiles: the list Guide proposed, and where it stands
+            if let job = GuideStore.shared.fileJob { log("GUIDEFILES \(job.summary)\n\(job.transcript)") } else { log("GUIDEFILES none") }
         case "remote": // remote <goal>: a Guide run as if from the phone (needs iPhoneGuide on)
             GuideRemote.shared.start(SyncRequest(conversation: UUID(), mode: .guide, text: parts.dropFirst().joined(separator: " ")))
         case "remoteanswer": // remoteanswer approve|approveSafe|skip|didIt|reply|here|stop [text | x y]: answers the step waiting

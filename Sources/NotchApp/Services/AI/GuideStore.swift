@@ -26,6 +26,8 @@ final class GuideStore: ObservableObject {
         case answering
         /// A step of a walkthrough is out: waiting for them to do it (the step number).
         case waiting(Int)
+        /// File changes are laid out under the strip, waiting for an OK (or a Cancel).
+        case confirming
         case failed(String)
     }
 
@@ -43,6 +45,20 @@ final class GuideStore: ObservableObject {
 
     private struct Exchange { let question: String; let answer: String; let at: Date }
     private var history: [Exchange] = []
+
+    /// File changes from the last reply: proposed (waiting for an OK in `GuideFilePanel`), or done.
+    @Published private(set) var fileJob: GuideFileJob?
+    private var fileJobTimeout: DispatchWorkItem?
+
+    /// The conversation as it's kept in the chat history (follow-ups within a few minutes, and a
+    /// walkthrough's steps, are one conversation). Every question goes in as it's asked, and what
+    /// came of it (an answer, a refusal, an error, being stopped) as soon as that's known.
+    private var conversationID: UUID?
+    private var conversationTitle = ""
+    private var conversationLines: [ChatStore.Saved.Line] = []
+    private var conversationAt = Date.distantPast
+    /// A question is in the history without what came of it yet.
+    private var awaitingOutcome = false
 
     private var pressedAt = Date.distantPast
     /// A tap rather than a hold: listening carries on until a pause (or another press).
@@ -137,7 +153,8 @@ final class GuideStore: ObservableObject {
     }
 
     /// A question typed rather than said (and the debug hook's way in), about an area if given.
-    func ask(typed question: String, area: CGRect? = nil) {
+    /// `picture: false` (debug hooks only) leaves the screenshot out, as for a model that can't see.
+    func ask(typed question: String, area: CGRect? = nil, picture: Bool = true) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
         stopAll()
@@ -145,7 +162,7 @@ final class GuideStore: ObservableObject {
         reply = ""
         saying = ""
         self.area = area
-        sceneTask = Task { try await GuideScene.capture(picture: await Self.canSee(), area: area) }
+        sceneTask = Task { try await GuideScene.capture(picture: picture ? await Self.canSee() : false, area: area) }
         show(.thinking("Thinking"))
         work = Task { @MainActor in await ask(question) }
     }
@@ -173,6 +190,12 @@ final class GuideStore: ObservableObject {
 
     private func stopAll() {
         settling = false
+        if awaitingOutcome {
+            // Cut off (a new question, or Stop): what it had said so far, and that it stopped.
+            let said = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+            note(answer: said.isEmpty ? "(Stopped before answering.)" : said + " (stopped)")
+        }
+        if let job = fileJob, job.state == .proposed { closeFiles(cancelled: "Not done: Guide was stopped or asked something else, so nothing was changed.") }
         if goal != nil, Date().timeIntervalSince(lastStepAt) > 180 { endWalkthrough() }
         stopWatchingStep()
         work?.cancel()
@@ -362,6 +385,7 @@ final class GuideStore: ObservableObject {
     /// and says what they did.
     private func ask(_ question: String, stepDone: String? = nil) async {
         let cloud = Self.allowsCloud()
+        note(question: stepDone.map { "(\($0))" } ?? question)
         do {
             guard let sceneTask else { throw GuideScene.Failure(message: "Couldn't look at the screen.") }
             let scene = try await sceneTask.value
@@ -372,21 +396,31 @@ final class GuideStore: ObservableObject {
             let vision = scene.jpeg != nil
             let s = AppSettings.shared
             let system = Self.instructions(vision: vision, steps: s.guideSteps, clicks: s.guideClicks, agents: s.guideAgents)
-            let user = prompt(question, scene: scene, vision: vision, stepDone: stepDone)
+            var user = prompt(question, scene: scene, vision: vision, stepDone: stepDone)
             DebugHooks.log("Guide: \(scene.elements.count) controls, picture \(vision ? "\(Int(scene.imageSize.width))×\(Int(scene.imageSize.height))" : "none"): \(question)")
 
-            delivered = 0
-            replyDone = false
-            textOnlyClock = Date()
-            let answer = try await AITool.$current.withValue(.guide) {
-                try await OllamaClient.chatStream(system: system, user: user, images: scene.jpeg.map { [$0] } ?? [],
-                                                  temperature: 0.3, allowCloud: cloud) { soFar in
-                    await MainActor.run { GuideStore.shared.received(soFar, final: false) }
+            // A reply that asks to look in a folder ([FIND]) gets the listing and is asked again,
+            // a few times at most; the reply after that is the one that's said.
+            var answer = ""
+            for round in 0..<3 {
+                delivered = 0
+                replyDone = false
+                textOnlyClock = Date()
+                answer = try await AITool.$current.withValue(.guide) { [user] in
+                    try await OllamaClient.chatStream(system: system, user: user, images: scene.jpeg.map { [$0] } ?? [],
+                                                      temperature: 0.3, allowCloud: cloud) { soFar in
+                        await MainActor.run { GuideStore.shared.received(soFar, final: false) }
+                    }
                 }
+                guard !Task.isCancelled else { return }
+                let finds = GuideReply.fileTags(answer).filter(\.isFind)
+                guard !finds.isEmpty, round < 2 else { break }
+                user += "\n\nYou said: \(answer.prefix(600))\n" + (await lookInFolders(finds))
+                    + "\nNow answer them, using these exact paths. Don't FIND the same folder again."
             }
-            guard !Task.isCancelled else { return }
             // Settled before the last sentence goes to the voice, so the end of it knows to wait.
-            let flow = GuideReply.flow(answer)
+            let job = GuideFileJob.plan(GuideReply.fileTags(answer))
+            let flow = job == nil ? GuideReply.flow(answer) : .none
             if AppSettings.shared.guideSteps, flow == .next, step < Self.maxSteps {
                 if goal == nil { goal = question }
                 step += 1
@@ -397,7 +431,9 @@ final class GuideStore: ObservableObject {
                 awaitingStep = false
                 if flow != .next || step >= Self.maxSteps { goal = nil; step = 0 }
             }
+            if let job { proposeFiles(job) }
             received(answer, final: true)
+            note(answer: GuideReply.readable(answer, final: true) + (job.map { "\n\nProposed:\n" + $0.transcript } ?? ""))
             DebugHooks.log("Guide → \(answer.prefix(300))")
             if AppSettings.shared.guideAgents, let job = GuideReply.agent(answer) { startAgent(job) }
             for command in GuideReply.agentCommands(answer) { runAgentCommand(command) }
@@ -406,6 +442,7 @@ final class GuideStore: ObservableObject {
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
+            note(answer: "Guide couldn't answer: \(error.localizedDescription)")
             fail(error.localizedDescription, for: 6)
         }
     }
@@ -505,6 +542,13 @@ final class GuideStore: ObservableObject {
     /// The voice is done (or there is none): the reply stays up a little, then everything goes.
     private func voiceFinished() {
         guard phase == .answering, replyDone else { return }
+        if let job = fileJob, job.state == .proposed {
+            // Their turn: the list stays up until they OK or cancel it.
+            saying = ""
+            GuideOverlay.shared.hide()
+            show(.confirming)
+            return
+        }
         if awaitingStep {
             // Their turn: the step stays up, and so does the pointer, until they do it.
             show(.waiting(step))
@@ -524,6 +568,126 @@ final class GuideStore: ObservableObject {
         case .answering, .waiting: true
         default: false
         }
+    }
+
+    // MARK: - Files
+
+    /// Lists the folders a reply asked about, for the model (off the main thread: the first look
+    /// into Downloads or Documents can wait on the macOS privacy prompt).
+    private func lookInFolders(_ finds: [GuideReply.FileTag]) async -> String {
+        var out = ""
+        for case let .find(folder, pattern, age) in finds.prefix(4) {
+            show(.thinking("Looking in \((folder as NSString).lastPathComponent)"))
+            let listed = await Task.detached { () -> Result<[String], Error> in
+                Result { try GuideFiles.find(in: folder, pattern: pattern, age: age) }
+            }.value
+            switch listed {
+            case .success(let lines):
+                out += "FIND \(folder)\(pattern.map { " " + $0 } ?? "") listed "
+                    + (lines.isEmpty ? "nothing.\n" : "(newest first):\n" + lines.joined(separator: "\n") + "\n")
+                DebugHooks.log("Guide: FIND \(folder) \(pattern ?? "*") → \(lines.count)")
+            case .failure(let error):
+                let denied = (error as NSError).code == NSFileReadNoPermissionError
+                out += "FIND \(folder) didn't work: \(error.localizedDescription)"
+                    + (denied ? " Tell them to allow NotchApp in System Settings › Privacy & Security › Files & Folders." : "") + "\n"
+                DebugHooks.log("Guide: FIND \(folder) failed: \(error.localizedDescription)")
+            }
+        }
+        return out
+    }
+
+    /// They OK'd the list: the changes are made, and the panel shows what happened (with Undo).
+    func confirmFiles() {
+        guard let job = fileJob, job.state == .proposed else { return }
+        fileJobTimeout?.cancel()
+        let result = job.apply()
+        DebugHooks.log("Guide: files \(result)")
+        note(question: "(OK'd: \(job.actionTitle))", answer: result + "\n" + job.transcript)
+        GuideFilePanel.shared.finished(after: 20)
+        tell(result)
+    }
+
+    /// They didn't want it: nothing changes.
+    func cancelFiles() {
+        guard fileJob?.state == .proposed else { return }
+        closeFiles(cancelled: nil)
+        tell("Cancelled. Nothing was changed.")
+    }
+
+    /// Puts back what the last OK'd list changed.
+    func undoFiles() {
+        guard let job = fileJob, case .done = job.state else { return }
+        let result = job.undo()
+        DebugHooks.log("Guide: files \(result)")
+        note(question: "(Undo)", answer: result)
+        GuideFilePanel.shared.finished(after: 8)
+        tell(result)
+    }
+
+    /// Takes the list away. A list still waiting is cancelled, and the history says why.
+    private func closeFiles(cancelled why: String?) {
+        fileJobTimeout?.cancel()
+        if let job = fileJob, job.state == .proposed {
+            job.cancel()
+            note(question: why == nil ? "(Cancelled)" : nil, answer: why ?? "Cancelled. Nothing was changed.")
+        }
+        GuideFilePanel.shared.close()
+        fileJob = nil
+    }
+
+    /// Lays out a list for an OK; it's dropped (nothing changed) if left for 5 minutes.
+    private func proposeFiles(_ job: GuideFileJob) {
+        fileJob = job
+        GuideFilePanel.shared.show(job)
+        fileJobTimeout?.cancel()
+        let timeout = DispatchWorkItem { [weak self] in
+            guard let self, self.fileJob === job, job.state == .proposed else { return }
+            self.closeFiles(cancelled: "Not done: no OK within 5 minutes, so nothing was changed.")
+            self.hide()
+        }
+        fileJobTimeout = timeout
+        DispatchQueue.main.asyncAfter(deadline: .now() + 300, execute: timeout)
+    }
+
+    /// A short result on the strip (and said), which then goes.
+    private func tell(_ text: String) {
+        reply = text
+        saying = ""
+        replyDone = true
+        show(.answering)
+        if AppSettings.shared.guideVoice != .text { GuideVoice.shared.say(text) {} }
+        scheduleHide(after: 4)
+    }
+
+    // MARK: - History
+
+    /// A question going into the chat history: a new conversation, unless it follows on from one
+    /// a few minutes old (or is a walkthrough's next step).
+    private func note(question: String) {
+        if conversationID == nil || (goal == nil && Date().timeIntervalSince(conversationAt) > 300) {
+            conversationID = UUID()
+            conversationTitle = String(question.prefix(80))
+            conversationLines = []
+        }
+        conversationLines.append(.init(user: true, text: question))
+        awaitingOutcome = true
+        keepConversation()
+    }
+
+    /// What came of the last question (or of something they did, `question`, such as OK'ing a list).
+    private func note(question: String? = nil, answer: String) {
+        guard conversationID != nil else { return }
+        if let question { conversationLines.append(.init(user: true, text: question)) }
+        let text = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        conversationLines.append(.init(user: false, text: text.isEmpty ? "(No answer.)" : text))
+        awaitingOutcome = false
+        keepConversation()
+    }
+
+    private func keepConversation() {
+        guard let id = conversationID else { return }
+        conversationAt = Date()
+        ChatStore.shared.record(id, title: conversationTitle, lines: Array(conversationLines.suffix(200)), kind: ChatStore.Saved.guide)
     }
 
     // MARK: - Agents
@@ -752,9 +916,24 @@ final class GuideStore: ObservableObject {
         If nothing on screen is worth showing, end with [POINT:none].
 
         Example: "Click Displays in the sidebar [POINT:#18], and the resolution options are at the top."
-        \(steps ? Self.stepRules : "")\(clicks ? Self.clickRules : "")\(agents ? Self.agentRules : "")
+        \(Self.fileRules)\(steps ? Self.stepRules : "")\(clicks ? Self.clickRules : "")\(agents ? Self.agentRules : "")
         """
     }
+
+    static let fileRules = """
+
+        Files: you can look in their folders and rename or move files yourself, so never say you can't. \
+        Do it with these tags, each on a line of its own:
+        [FIND:~/Downloads:*.opus] lists a folder (the name pattern is optional; add :7d, :24h or :today for recent ones). \
+        When you need to see what's in a folder first, reply with only the FIND tag and nothing else: you'll be asked \
+        again with the list.
+        [RENAME:~/Downloads/old name.opus:new name.opus] renames a file (keep its extension).
+        [MKDIR:~/Desktop/New Folder] makes a folder. [MOVE:~/Desktop/New Folder:~/Downloads/a.pdf|~/Downloads/b.pdf] moves files into one.
+        Use the exact paths FIND gave you, and one tag per file. Paths start with ~/ (their home folder, not ~/Library). \
+        Nothing happens until they OK the list Guide shows them, so say in one short sentence what you'll do \
+        ("I'll rename these seven files to Filament 1 to 7."), then the tags. You can't delete files or replace one \
+        that's already there.
+        """
 
     static let agentRules = """
 

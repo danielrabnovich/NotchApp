@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import NotchKit
 import NotchSync
 import Testing
 @testable import NotchApp
@@ -183,5 +184,80 @@ struct GuideAppLookupTests {
         // A folder isn't a web address (it opens in Finder instead).
         #expect(GuideHands.webAddress("~/Desktop/Receipts") == nil)
         #expect(GuideHands.webAddress("file:///Users/x/Desktop") == nil)
+    }
+}
+
+/// Guide's file lists on the Mac (OK'd as a whole): in the same serialized suite, as they share
+/// `GuideFiles.home`.
+extension GuideFilesTests {
+    @MainActor @Test func renamesSevenOpusFilesAfterTheOK() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        for n in 1...7 { try file(home, "filament-episode-0\(n) [yt\(n)].opus", daysAgo: 0) }
+        try file(home, "Filament 7.opus", daysAgo: 0) // already taken: that one is skipped, never replaced
+        let tags = (1...7).map { GuideReply.FileTag.rename("~/Downloads/filament-episode-0\($0) [yt\($0)].opus", to: "Filament \($0)") }
+        let job = try #require(GuideFileJob.plan(tags))
+        #expect(job.changes.count == 7)
+        #expect(job.doable.count == 6)
+        #expect(job.changes[0].target.lastPathComponent == "Filament 1.opus") // the extension is kept
+        #expect(job.changes[6].problem == "Filament 7.opus is already there")
+        // Nothing changes before the OK.
+        #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent("Downloads/filament-episode-01 [yt1].opus").path))
+        #expect(job.actionTitle == "Rename 6 files")
+
+        let result = job.apply()
+        #expect(result == "Done: renamed 6 files in ~/Downloads. Skipped 1.")
+        let names = Set(try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent("Downloads").path))
+        #expect(names.isSuperset(of: (1...7).map { "Filament \($0).opus" }))
+        #expect(names.contains("filament-episode-07 [yt7].opus"))
+
+        #expect(job.undo() == "Undone. Everything is back as it was.")
+        let back = Set(try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent("Downloads").path))
+        #expect(back.isSuperset(of: (1...7).map { "filament-episode-0\($0) [yt\($0)].opus" }))
+        #expect(back.contains("Filament 7.opus"))
+    }
+
+    @MainActor @Test func refusesClashesEscapesAndOddNames() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try file(home, "a.opus", daysAgo: 0)
+        try file(home, "b.opus", daysAgo: 0)
+        let job = try #require(GuideFileJob.plan([
+            .rename("~/Downloads/a.opus", to: "Same.opus"),
+            .rename("~/Downloads/b.opus", to: "Same.opus"),        // two to one name
+            .rename("~/Downloads/a.opus", to: "Again.opus"),       // the same file twice
+            .rename("~/Downloads/gone.opus", to: "x.opus"),        // not there
+            .rename("~/Library/Mail", to: "x"),                    // ~/Library
+            .rename("/etc/hosts", to: "x"),                        // outside home
+            .rename("~/Downloads/b.opus", to: "../up.opus"),       // a path, not a name
+            .find(folder: "~/Downloads", pattern: nil, age: nil),  // not a change
+        ]))
+        #expect(job.changes.count == 7)
+        #expect(job.doable.count == 1)
+        #expect(job.changes[1].problem == "Another file above gets that name")
+        #expect(job.changes[2].problem == "Already changed above")
+        #expect(job.changes[3].problem == "It isn't there")
+        #expect(job.changes[4].problem?.contains("Library") == true)
+        #expect(job.changes[5].problem?.contains("outside the home folder") == true)
+        #expect(job.changes[6].problem != nil)
+        #expect(GuideFileJob.plan([.find(folder: "~/Downloads", pattern: nil, age: nil)]) == nil)
+    }
+
+    @MainActor @Test func movesIntoANewFolderAndCancelChangesNothing() throws {
+        let home = try makeHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+        try file(home, "a.opus", daysAgo: 0)
+        let tags: [GuideReply.FileTag] = [.makeFolder("~/Music/Filament"), .move(["~/Downloads/a.opus"], into: "~/Music/Filament")]
+        let cancelled = try #require(GuideFileJob.plan(tags))
+        cancelled.cancel()
+        #expect(cancelled.apply() == "Cancelled. Nothing was changed.")
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("Music").path))
+
+        let job = try #require(GuideFileJob.plan(tags))
+        #expect(job.apply() == "Done: moved 1 file in ~/Music/Filament.")
+        #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent("Music/Filament/a.opus").path))
+        job.undo()
+        #expect(FileManager.default.fileExists(atPath: home.appendingPathComponent("Downloads/a.opus").path))
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("Music/Filament").path))
     }
 }

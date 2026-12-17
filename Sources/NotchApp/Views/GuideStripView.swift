@@ -31,6 +31,12 @@ struct GuideStripView: View {
                     // The step stays up while it's their turn, led by its number.
                     (Text("Step \(step)  ").foregroundStyle(Color.accentColor) + Text(guide.reply).foregroundStyle(.white.opacity(0.95)))
                         .lineLimit(2).truncationMode(.tail).minimumScaleFactor(0.85)
+                case .confirming:
+                    // The reply stays up while the list under it waits for an OK.
+                    Text(guide.reply.isEmpty ? "Check the list below." : guide.reply).foregroundStyle(.white.opacity(0.95))
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
+                    Text("Nothing changes until you OK it below.").foregroundStyle(.white.opacity(0.5))
+                        .lineLimit(1)
                 case .failed(let message):
                     Text(message).foregroundStyle(.orange.opacity(0.9)).lineLimit(2).minimumScaleFactor(0.85)
                 case .idle:
@@ -102,6 +108,10 @@ struct GuideStripView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.85))
                 .symbolEffect(.pulse, options: .repeating)
+        case .confirming:
+            Image(systemName: "folder")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
         case .waiting:
             Image(systemName: "hand.tap")
                 .font(.system(size: 13, weight: .semibold))

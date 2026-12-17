@@ -6,7 +6,9 @@
 #   VERSION, BUILD       version (1.0.0) and build number (1)
 #   PUBLIC=1             a build for other people (scripts/release.sh sets it): no debug hooks,
 #                        and it must be signed with a Developer ID unless ALLOW_DEV_SIGNING=1
-#   SIGN_IDENTITY        the signing identity to use (default: Developer ID for PUBLIC, else the first found)
+#   SIGN_IDENTITY        the signing identity to use (default: the Developer ID when there is one,
+#                        else the first found). Releases are Developer ID, and macOS keeps privacy
+#                        grants per signature: a test build signed any other way loses them all.
 #   RELEASES_REPO        the GitHub repo (owner/name) the updater reads releases from
 #   TRUSTED_TEAMS        other signing team IDs this build accepts updates from (space separated):
 #                        how users move to a new team. See RELEASING.md.
@@ -14,7 +16,10 @@
 #                        embedded and the app is signed with the iCloud entitlements, which turns on
 #                        sync with the iPhone app. Without it, sync stays off (the build is otherwise
 #                        the same). Restricted entitlements without a profile stop the app at launch.
-#   ICLOUD_ENV           Development (default) or Production (default for PUBLIC=1). TestFlight
+#                        Default: with a Developer ID, ~/Library/Developer/NotchApp/
+#                        NotchApp_DeveloperID.provisionprofile when it's there (as releases use).
+#   ICLOUD_ENV           Development (default) or Production (default for PUBLIC=1 and for the
+#                        default Developer ID profile). TestFlight
 #                        iPhone builds use Production: a Mac build that syncs with one needs it too.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -159,7 +164,7 @@ DEVID=$(echo "$IDENTITIES" | grep -m1 -oE '"Developer ID Application[^"]*"' | tr
 ANY=$(echo "$IDENTITIES" | grep -m1 -oE '"(Apple Development|Developer ID Application)[^"]*"' | tr -d '"' || true)
 if [ -n "${SIGN_IDENTITY:-}" ]; then IDENTITY="$SIGN_IDENTITY"
 elif [ "$PUBLIC" = "1" ]; then IDENTITY="${DEVID:-}"
-else IDENTITY="${ANY:-}"; fi
+else IDENTITY="${DEVID:-${ANY:-}}"; fi
 if [ "$PUBLIC" = "1" ] && [[ "$IDENTITY" != "Developer ID Application"* ]]; then
   if [ "${ALLOW_DEV_SIGNING:-}" = "1" ] && [ -n "$ANY" ]; then
     IDENTITY="${IDENTITY:-$ANY}"
@@ -180,6 +185,13 @@ codesign --force --options runtime "${SIGN[@]}" "$APP/Contents/Resources/MediaAd
 codesign --force --options runtime "${SIGN[@]}" --identifier "$BUNDLE_ID.notch" "$APP/Contents/MacOS/notch"
 find "$APP/Contents/Resources" -name "*.dylib" ! -name MediaAdapter.dylib -exec codesign --force --options runtime "${SIGN[@]}" {} \;
 ENTITLEMENTS=Resources/NotchApp.entitlements
+# A Developer ID build gets the same profile and iCloud environment as a release, so it's the same
+# app to macOS and to the iPhone (ICLOUD_PROFILE= with nothing after it turns this off).
+DEVID_PROFILE="$HOME/Library/Developer/NotchApp/NotchApp_DeveloperID.provisionprofile"
+if [ -z "${ICLOUD_PROFILE+set}" ] && [[ "$IDENTITY" == "Developer ID Application"* ]] && [ -f "$DEVID_PROFILE" ]; then
+  ICLOUD_PROFILE="$DEVID_PROFILE"
+  ICLOUD_ENV="${ICLOUD_ENV:-Production}"
+fi
 if [ -n "${ICLOUD_PROFILE:-}" ]; then
   # The profile names the team and the app ID; the entitlements must match it exactly.
   security cms -D -i "$ICLOUD_PROFILE" > build/profile.plist

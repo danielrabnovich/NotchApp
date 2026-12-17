@@ -44,6 +44,12 @@ final class ChatStore: ObservableObject {
         var title: String
         var updated: Date
         var lines: [Line]
+        /// Where it was had: nil for the chat window, "guide" for Guide. (Optional, so files
+        /// written before it read as they are, and older builds skip it.)
+        var kind: String? = nil
+
+        var isGuide: Bool { kind == Self.guide }
+        static let guide = "guide"
     }
 
     /// Whether the saved history has been read (or found missing): until then it isn't written,
@@ -142,6 +148,17 @@ final class ChatStore: ObservableObject {
         keep()
     }
 
+    /// Keeps a conversation had somewhere else (Guide) in the history, at the top, as it is now:
+    /// called again with the same id as it goes on. The chat window's own conversation is untouched.
+    func record(_ id: UUID, title: String, lines: [Saved.Line], kind: String) {
+        let lines = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard !lines.isEmpty else { return }
+        history.removeAll { $0.id == id }
+        history.insert(Saved(id: id, title: title, updated: Date(), lines: lines, kind: kind), at: 0)
+        if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
+        writeHistory()
+    }
+
     func delete(_ saved: Saved) {
         history.removeAll { $0.id == saved.id }
         if conversationID == saved.id { conversationID = nil }
@@ -192,8 +209,10 @@ final class ChatStore: ObservableObject {
         guard lines.contains(where: { !$0.user }) else { return }
         let id = conversationID ?? UUID()
         conversationID = id
+        // A Guide conversation carried on in the window stays marked as one.
+        let kind = history.first { $0.id == id }?.kind
         history.removeAll { $0.id == id }
-        history.insert(Saved(id: id, title: title, updated: Date(), lines: lines), at: 0)
+        history.insert(Saved(id: id, title: title, updated: Date(), lines: lines, kind: kind), at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
         writeHistory()
     }

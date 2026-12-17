@@ -3,6 +3,7 @@ import SwiftUI
 struct OpenNotchView: View {
     @ObservedObject var viewModel: NotchViewModel
     @ObservedObject private var homeEditing = HomeEditing.shared
+    @ObservedObject private var meetings = MeetingMonitor.shared
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var battery: BatteryMonitor
     @EnvironmentObject private var activity: ActivityCenter
@@ -90,9 +91,14 @@ struct OpenNotchView: View {
         }
     }
 
-    /// The battery, the camera mirror and Settings, on the right of the notch.
+    /// The battery, the camera mirror and Settings, on the right of the notch. During a call the
+    /// call takes the battery's and mirror's place.
     private var statusItems: some View {
             HStack(spacing: 8) {
+                if settings.meetingMode, meetings.call != nil {
+                    CallBar()
+                        .transition(.blurReplace)
+                } else {
                 if battery.hasBattery {
                     HStack(spacing: 5) {
                         Text("\(battery.level)%")
@@ -113,6 +119,7 @@ struct OpenNotchView: View {
                     .buttonStyle(NotchIconButtonStyle(size: 24))
                     .help("Camera mirror")
                 }
+                }
                 Button {
                     SettingsWindowController.shared.show()
                 } label: {
@@ -123,6 +130,7 @@ struct OpenNotchView: View {
                 .accessibilityLabel("Settings")
                 .buttonStyle(NotchIconButtonStyle(size: 24))
             }
+            .animation(Motion.pane.animation, value: meetings.call != nil)
     }
 }
 
@@ -271,7 +279,6 @@ struct HomeView: View {
     /// card in the same place and the day takes the room. Decided on appearing, so pausing while you look doesn't
     /// reshuffle the page (starting playback does bring the player back).
     @State private var musicLarge = true
-    @ObservedObject private var meetings = MeetingMonitor.shared
     @ObservedObject private var weather = TodayWeather.shared
     @ObservedObject private var birthdays = Birthdays.shared
     @ObservedObject private var editing = HomeEditing.shared
@@ -280,7 +287,7 @@ struct HomeView: View {
     @State private var dragOffset: CGFloat = 0
     @ObservedObject private var devices = DeviceBatteries.shared
     @EnvironmentObject private var battery: BatteryMonitor
-    /// Debug (`homeshot`): music's size and a call, instead of what's going on.
+    /// Debug (`homeshot`): music's size and the cards, instead of what's going on.
     var shot: HomeShot?
     /// Settings' preview: music grows and shrinks with playback as it happens (nobody's reading it
     /// to be reshuffled), and the cards waiting for room go here rather than to the notch's edit bar.
@@ -289,12 +296,8 @@ struct HomeView: View {
     private var showsToday: Bool { settings.calendarEnabled || settings.tasksEnabled }
 
     var body: some View {
-        VStack(spacing: 8) {
-            if let call = shot?.call { CallBar(preview: call) }
-            else if shot == nil, settings.meetingMode, meetings.call != nil { CallBar() }
-            content
-        }
-        .animation(Motion.pane.animation, value: meetings.call != nil)
+        // A call shows in the top row (CallBar), so Home keeps its full height.
+        content
     }
 
     private var content: some View {
