@@ -19,13 +19,21 @@ enum RouteClassifier {
     /// guess this sure was right; below it, the model routes.
     static let threshold = 0.7
 
-    private static let model: NLModel? = {
+    nonisolated(unsafe) static let builtIn: NLModel? = {
         guard let url = Bundle.main.url(forResource: "RouterModel", withExtension: "mlmodelc") else { return nil }
         return try? NLModel(contentsOf: url)
     }()
 
+    /// The route from the model retrained with the person's corrections when there is one
+    /// (RoutingMemory), the needs-web score always from the built-in model.
+    @MainActor
     static func guess(_ query: String) -> Guess? {
-        guard let model else { return nil }
+        guard let base = builtIn.flatMap({ guess(query, model: $0) }) else { return nil }
+        guard let personal = RoutingMemory.shared.personalModel, let mine = guess(query, model: personal) else { return base }
+        return Guess(route: mine.route, confidence: mine.confidence, needsWeb: base.needsWeb)
+    }
+
+    nonisolated static func guess(_ query: String, model: NLModel) -> Guess? {
         let hypotheses = model.predictedLabelHypotheses(for: query.lowercased(), maximumCount: 20)
         var byRoute: [String: Double] = [:]
         for (label, p) in hypotheses { byRoute[label.hasPrefix("web") ? "web" : label, default: 0] += p }
@@ -37,6 +45,7 @@ enum RouteClassifier {
     /// What Search needs to go ahead without the model's routing call, when the guess is sure and the
     /// route needs nothing more from it. Files need the model's keywords, and weather a place and day
     /// that the plain-text reading must find too; those go to the model.
+    @MainActor
     static func understanding(_ query: String) -> (Router.Understanding, Guess)? {
         guard let guess = guess(query), guess.confidence >= threshold else { return nil }
         switch guess.route {

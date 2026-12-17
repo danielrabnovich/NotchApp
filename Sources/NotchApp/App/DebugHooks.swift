@@ -191,6 +191,20 @@ enum DebugHooks {
             }
         case "clear": AssistantStore.shared.clear()
         case "ask": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "))
+        case "routelearn": // routelearn <route> <query…>: as if that search had been sent there by hand
+            if let to = parts[safe: 1].flatMap(AssistantStore.Route.init(rawValue:)) {
+                let q = parts.dropFirst(2).joined(separator: " ")
+                Task { @MainActor in
+                    let routed = await Router.route(q, useAI: true)
+                    RoutingMemory.shared.record(q, from: routed.understanding.route, to: to)
+                }
+            }
+        case "routelearned": // routelearned: what's been learned, and the last retraining
+            Task { @MainActor in
+                let m = RoutingMemory.shared
+                DebugHooks.log("ROUTELEARNED \(m.learned.count): " + m.learned.map { "\($0.query) → \($0.route) ×\($0.count)" }.joined(separator: " | ")
+                               + " || \(m.lastTraining ?? "not retrained") || personal model: \(m.personalModel != nil)")
+            }
         case "edgebench": // edgebench <edge.json> <out.tsv>: full routing with made-up events, notes and files, nothing run
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/edge.json")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/edgebench.tsv")
@@ -198,7 +212,7 @@ enum DebugHooks {
         case "routebench": // routebench <bench.jsonl> <out.tsv>: classifier vs the model's routing, nothing run
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/bench.jsonl")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/routebench.tsv")
-            Task.detached { await RouteBench.run(input: input, output: output) }
+            Task { await RouteBench.run(input: input, output: output) }
         case "guide": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " ")) // guide <question>: as if said out loud
         case "guidearea": // guidearea x y w h <question>: as if that box (global, top-left points) were dragged first
             let n = parts.dropFirst().prefix(4).compactMap { Double($0) }
@@ -943,6 +957,7 @@ enum DebugSimulator {
 /// Debug (`routebench`): each benchmark question through the on-device classifier and the model's
 /// routing call (Search's model), with how long each took. Only routes: nothing is searched or run.
 enum RouteBench {
+    @MainActor
     static func run(input: URL, output: URL) async {
         let lines = ((try? String(contentsOf: input, encoding: .utf8)) ?? "").split(separator: "\n")
         var out = "q\twant\twant_fresh\tclassifier\tconfidence\tneeds_web\tclassifier_ms\tmodel\tmodel_ms\n"

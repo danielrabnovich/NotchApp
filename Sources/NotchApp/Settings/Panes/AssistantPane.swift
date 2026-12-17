@@ -131,6 +131,7 @@ struct AssistantPane: View {
             } footer: {
                 FooterText("Weather data by Open-Meteo.com.")
             }
+            LearnedRoutesSection()
             Section("Web") {
                 SecureField(text: $braveKey, prompt: Text("Optional")) {
                     RowLabel(title: "Brave Search API key",
@@ -497,3 +498,30 @@ private struct ModelRow: View {
         }
     }
 }
+
+/// What Search learned from searches sent somewhere else by hand, and a way to forget it.
+private struct LearnedRoutesSection: View {
+    @ObservedObject private var memory = RoutingMemory.shared
+    @State private var confirm = false
+
+    var body: some View {
+        Section {
+            LabeledContent {
+                Button("Forget") { confirm = true }
+                    .disabled(memory.learned.isEmpty)
+            } label: {
+                RowLabel(title: memory.learned.isEmpty ? "Nothing learned yet"
+                                : "Learned from \(memory.learned.count) \(memory.learned.count == 1 ? "search" : "searches")",
+                         subtitle: "When you open the other result under an answer, or pick “Search the web instead”, the same search goes there next time, and similar ones learn from it. Kept on this Mac.")
+            }
+            .confirmationDialog("Forget where you’ve sent searches?", isPresented: $confirm) {
+                Button("Forget", role: .destructive) { memory.forget() }
+            } message: {
+                Text("Search goes back to choosing on its own.")
+            }
+        } header: {
+            Text("Learning")
+        }
+    }
+}
+

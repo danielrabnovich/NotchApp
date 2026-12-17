@@ -74,6 +74,9 @@ cp build/MediaAdapter.dylib MediaAdapter/adapter.pl "$APP/Contents/Resources/"
 # The emoji picker's list (scripts/build-emoji.py makes it).
 cp Resources/Emoji.json "$APP/Contents/Resources/"
 cp -R Resources/RouterModel.mlmodelc "$APP/Contents/Resources/"
+# Its training questions and benchmark: RoutingMemory retrains it on this Mac with the person's corrections.
+cp scripts/routing/train.jsonl "$APP/Contents/Resources/RouterTraining.jsonl"
+cp scripts/routing/bench.jsonl "$APP/Contents/Resources/RouterBench.jsonl"
 # Licences of the code NotchApp ships with (Settings → About → Acknowledgements).
 cp Resources/Acknowledgements.md "$APP/Contents/Resources/"
 # Packages' resources (FluidAudio's): their code looks for them in the app's Resources.

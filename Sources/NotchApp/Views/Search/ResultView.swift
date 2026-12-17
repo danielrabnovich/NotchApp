@@ -78,7 +78,7 @@ struct ResultView: View {
                 case .recall?: if let answer = job.recall { RecallResults(answer: answer, selection: $selection) }
                 default: WebResults(job: job, accent: accent, selection: $selection)
                 }
-                if let also = job.also { AlsoRow(query: job.query, also: also) }
+                if let also = job.also { AlsoRow(job: job, also: also) }
                 RouteFooter(job: job)
             }
         }
@@ -142,7 +142,7 @@ private struct AppPicksView: View {
 /// One of the person's own things the search might mean, under an answer from somewhere else:
 /// "In your calendar · Berlin wall fall · Fri, Dec 19". A click looks there instead.
 private struct AlsoRow: View {
-    let query: String
+    let job: AssistantStore.Job
     let also: AssistantStore.Also
     @EnvironmentObject private var assistant: AssistantStore
 
@@ -155,7 +155,10 @@ private struct AlsoRow: View {
     }
 
     var body: some View {
-        Button { assistant.run(query, route: also.route) } label: {
+        Button {
+            RoutingMemory.shared.record(job.query, from: job.route, to: also.route)
+            assistant.run(job.query, route: also.route)
+        } label: {
             HStack(spacing: 6) {
                 Image(systemName: place.icon).font(.system(size: 10.5, weight: .semibold))
                 Text(place.text).foregroundStyle(.white.opacity(0.5))

@@ -829,7 +829,10 @@ final class AssistantStore: ObservableObject {
     func switchRoute() {
         guard let job = current, let route = job.route, route != .actions, route != .calendar, route != .write else { return }
         // Files ↔ web; a weather or screen answer switches to a full web search.
-        run(job.query, route: [.files, .weather, .screen, .help, .recall, .github, .deploys, .linear].contains(route) ? .web : .files)
+        let next: Route = [.files, .weather, .screen, .help, .recall, .github, .deploys, .linear].contains(route) ? .web : .files
+        // Typed and routed by Search (not an action, a chat follow-up or a forced route): learn from it.
+        if job.actionTitle == nil { RoutingMemory.shared.record(job.query, from: route, to: next) }
+        run(job.query, route: next)
     }
 
     func clear() {
@@ -999,7 +1002,17 @@ extension Router {
         let guess = RouteClassifier.guess(query)
         let decision = PersonalMatch.decide(query: query, hits: personal.map(\.0), guessed: guess?.route.rawValue)
         var how = "model"
-        if let kind = decision.primary {
+        if let learned = RoutingMemory.shared.route(for: query) {
+            // Sent there by hand before: there again.
+            understanding.route = learned
+            if learned == .files, useAI, let smart = await AITool.$current.withValue(.search, operation: { try? await understand(query) }) {
+                understanding.plan = smart.plan
+            } else if learned == .weather {
+                let plain = understandWithoutAI(query)
+                understanding.location = plain.location; understanding.dayOffset = plain.dayOffset
+            }
+            how = "learned"
+        } else if let kind = decision.primary {
             understanding.route = AssistantStore.Route(rawValue: kind.rawValue) ?? .web
             // Files still want the model's keywords and kinds to search with.
             if kind == .files, useAI, let smart = await AITool.$current.withValue(.search, operation: { try? await understand(query) }) {

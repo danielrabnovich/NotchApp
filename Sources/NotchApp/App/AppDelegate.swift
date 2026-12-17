@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Breaks.shared.start()
         PowerHistory.shared.start()
         LockScreenPlayer.shared.start()
+        RoutingMemory.shared.start()
         SelectionPill.shared.start()
         MediaController.shared.start()
         AudioOutputManager.shared.start()
