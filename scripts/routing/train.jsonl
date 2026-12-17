@@ -1,0 +1,1910 @@
+{"q": "is the apple store open on new years day", "label": "web_fresh"}
+{"q": "note with the account number for the electric bill", "label": "notes"}
+{"q": "summarize this meeting transcript", "label": "screen"}
+{"q": "flight status aa 100", "label": "web_fresh"}
+{"q": "any all-day events this week", "label": "calendar"}
+{"q": "how much rain are we getting", "label": "weather"}
+{"q": "what is a quasar", "label": "web_known"}
+{"q": "play my morning playlist", "label": "actions"}
+{"q": "what does this regex do", "label": "screen"}
+{"q": "do i have to be anywhere tonight", "label": "calendar"}
+{"q": "weather today in mumbai", "label": "weather"}
+{"q": "glass looks wrong", "label": "help"}
+{"q": "start screen recording", "label": "actions"}
+{"q": "who won the lakers game last night", "label": "web_fresh"}
+{"q": "what's a banner", "label": "help"}
+{"q": "show me running apps", "label": "actions"}
+{"q": "what do i have at noon", "label": "calendar"}
+{"q": "what did i write about the school meeting", "label": "notes"}
+{"q": "clear my completed todos", "label": "actions"}
+{"q": "todo clean the gutters", "label": "notes"}
+{"q": "what is osmosis", "label": "web_known"}
+{"q": "what meetings do i have with priya", "label": "calendar"}
+{"q": "locker combo gym", "label": "notes"}
+{"q": "weather athens", "label": "weather"}
+{"q": "weather mexico city", "label": "weather"}
+{"q": "what is the speed of earth rotation", "label": "web_known"}
+{"q": "github integration", "label": "help"}
+{"q": "make this shorter: i wanted to reach out to you today to let you know that we are currently experiencing some delays", "label": "screen"}
+{"q": "explain this math problem", "label": "screen"}
+{"q": "birthday party planning list", "label": "notes"}
+{"q": "what is the square root of 144", "label": "web_known"}
+{"q": "reminders about the car insurance", "label": "notes"}
+{"q": "version number", "label": "help"}
+{"q": "can you hide passwords from clipboard", "label": "help"}
+{"q": "liquid glass notch", "label": "help"}
+{"q": "python virtual environment", "label": "web_known"}
+{"q": "explain this stack trace", "label": "screen"}
+{"q": "open figma and slack", "label": "actions"}
+{"q": "is it foggy", "label": "weather"}
+{"q": "difference between affect and effect", "label": "web_known"}
+{"q": "weather orlando saturday", "label": "weather"}
+{"q": "will the wind die down tomorrow", "label": "weather"}
+{"q": "pomodoro 25", "label": "actions"}
+{"q": "man united score", "label": "web_fresh"}
+{"q": "scan of the check", "label": "files"}
+{"q": "too cold for a bike ride?", "label": "weather"}
+{"q": "why is this slow", "label": "screen"}
+{"q": "when is the all hands", "label": "calendar"}
+{"q": "things to do in tokyo list", "label": "notes"}
+{"q": "who won last nights debate", "label": "web_fresh"}
+{"q": "brightness slider", "label": "help"}
+{"q": "free afternoon this week", "label": "calendar"}
+{"q": "tsa wait times lax", "label": "web_fresh"}
+{"q": "focus mode", "label": "help"}
+{"q": "notes about school registration", "label": "notes"}
+{"q": "research paper on sleep", "label": "files"}
+{"q": "what is the treaty of versailles", "label": "web_known"}
+{"q": "airline confirmation code i jotted", "label": "notes"}
+{"q": "the keynote about onboarding", "label": "files"}
+{"q": "weather madison wi", "label": "weather"}
+{"q": "camping trip photos", "label": "files"}
+{"q": "what is my gym membership number", "label": "notes"}
+{"q": "what was the plumber's phone number i noted", "label": "notes"}
+{"q": "open spotify", "label": "actions"}
+{"q": "what does this dialog mean", "label": "screen"}
+{"q": "add \"email landlord\" to todos", "label": "actions"}
+{"q": "whats this error about", "label": "screen"}
+{"q": "pdf of the manual for the dishwasher", "label": "files"}
+{"q": "sourdough starter notes", "label": "notes"}
+{"q": "upcoming meetings with the client", "label": "calendar"}
+{"q": "will it be sunny this weekend", "label": "weather"}
+{"q": "turn on do not disturb", "label": "actions"}
+{"q": "who invented the telephone", "label": "web_known"}
+{"q": "what is the date of the next solar eclipse", "label": "web_fresh"}
+{"q": "weather calgary", "label": "weather"}
+{"q": "will it snow on christmas in chicago?", "label": "weather"}
+{"q": "reciept from apple store", "label": "files"}
+{"q": "python try except", "label": "web_known"}
+{"q": "weather tomorrow morning", "label": "weather"}
+{"q": "is this a good deal", "label": "screen"}
+{"q": "reset settings", "label": "help"}
+{"q": "refactor this function", "label": "screen"}
+{"q": "can you approve claude code prompts", "label": "help"}
+{"q": "connect github", "label": "help"}
+{"q": "last year's performance review", "label": "files"}
+{"q": "meta stock after earnings", "label": "web_fresh"}
+{"q": "weather this afternoon", "label": "weather"}
+{"q": "skip track from the notch", "label": "help"}
+{"q": "my old school photos", "label": "files"}
+{"q": "pdf of the concert tickets", "label": "files"}
+{"q": "logo.png", "label": "files"}
+{"q": "what is gravity", "label": "web_known"}
+{"q": "todo today", "label": "calendar"}
+{"q": "polish this: looking forward to hearing from you soon", "label": "screen"}
+{"q": "airpods pro 3 price", "label": "web_fresh"}
+{"q": "tropical storm tracker", "label": "weather"}
+{"q": "mitosis vs meiosis", "label": "web_known"}
+{"q": "what are cards", "label": "help"}
+{"q": "clipboard not saving copies", "label": "help"}
+{"q": "what did i save about the health insurance deductible", "label": "notes"}
+{"q": "weather dublin tomorrow", "label": "weather"}
+{"q": "what's the alarm code at mom's house", "label": "notes"}
+{"q": "excel pivot table basics", "label": "web_known"}
+{"q": "what's on my calendar tomorrow", "label": "actions"}
+{"q": "what was the confirmation number for the rental car", "label": "notes"}
+{"q": "swift 7 release", "label": "web_fresh"}
+{"q": "things to buy for the baby", "label": "notes"}
+{"q": "forecast for the weekend", "label": "weather"}
+{"q": "car vin note", "label": "notes"}
+{"q": "kids school pickup notes", "label": "notes"}
+{"q": "weather 94103", "label": "weather"}
+{"q": "remind me to call mom at 6", "label": "actions"}
+{"q": "python sort dictionary by value", "label": "web_known"}
+{"q": "remind me to stretch every hour", "label": "actions"}
+{"q": "the ip address i noted for the server", "label": "notes"}
+{"q": "is the app safe", "label": "help"}
+{"q": "auto hide", "label": "help"}
+{"q": "what is a metaphor", "label": "web_known"}
+{"q": "define this term", "label": "screen"}
+{"q": "will it frost tonight", "label": "weather"}
+{"q": "how do i update you", "label": "help"}
+{"q": "how to cut an onion", "label": "web_known"}
+{"q": "meeting with design team monday 9am for 1 hour", "label": "actions"}
+{"q": "gusts tonight", "label": "weather"}
+{"q": "what tasks are due in the next three days", "label": "calendar"}
+{"q": "best mattress 2026", "label": "web_fresh"}
+{"q": "the code for the bike lock", "label": "notes"}
+{"q": "weather next week", "label": "weather"}
+{"q": "why won't this compile", "label": "screen"}
+{"q": "how many teaspoons in a tablespoon", "label": "web_known"}
+{"q": "bills vs patriots final score", "label": "web_fresh"}
+{"q": "what meetings do i have next week", "label": "calendar"}
+{"q": "headshot", "label": "files"}
+{"q": "what breed is this dog", "label": "screen"}
+{"q": "animation speed", "label": "help"}
+{"q": "my business plan", "label": "files"}
+{"q": "what is a haploid cell", "label": "web_known"}
+{"q": "nvidia stock", "label": "web_fresh"}
+{"q": "tasks due tomorrow", "label": "calendar"}
+{"q": "organize this list alphabetically", "label": "screen"}
+{"q": "quarterly report", "label": "files"}
+{"q": "the video from the drone", "label": "files"}
+{"q": "tasks tagged home", "label": "notes"}
+{"q": "turn my goals for january into todo items", "label": "actions"}
+{"q": "precipitation chance tomorrow", "label": "weather"}
+{"q": "ocr", "label": "help"}
+{"q": "is the stock market open today", "label": "web_fresh"}
+{"q": "todo list for the trip to lisbon", "label": "notes"}
+{"q": "will it be nice on saturday", "label": "weather"}
+{"q": "does it work with spotify", "label": "help"}
+{"q": "is it going to be hot in las vegas this weekend", "label": "weather"}
+{"q": "whats the exchange rate for yen", "label": "web_fresh"}
+{"q": "photo of the dog at the beach", "label": "files"}
+{"q": "weather milwaukee tomorrow", "label": "weather"}
+{"q": "ethereum etf news", "label": "web_fresh"}
+{"q": "coffee order note", "label": "notes"}
+{"q": "what's this npm error", "label": "screen"}
+{"q": "which meetings can i skip today", "label": "calendar"}
+{"q": "which option is best here", "label": "screen"}
+{"q": "search images by description", "label": "help"}
+{"q": "pictures from graduation", "label": "files"}
+{"q": "is it windy outside", "label": "weather"}
+{"q": "clipbord history", "label": "help"}
+{"q": "checklist before leaving for the airport", "label": "notes"}
+{"q": "the powerpoint for the board meeting", "label": "files"}
+{"q": "game mode", "label": "help"}
+{"q": "allergy forecast", "label": "weather"}
+{"q": "when do i have focus time", "label": "calendar"}
+{"q": "move lunch with sam to 12:30", "label": "actions"}
+{"q": "what tasks are due tomorrow", "label": "notes"}
+{"q": "errands i wrote down for saturday", "label": "notes"}
+{"q": "nvidia earnings results", "label": "web_fresh"}
+{"q": "what time do i need to leave for my appointment", "label": "calendar"}
+{"q": "do i have time for a 30 minute call tomorrow?", "label": "calendar"}
+{"q": "what is the renaissance", "label": "web_known"}
+{"q": "what time is my train", "label": "calendar"}
+{"q": "weather christmas eve", "label": "weather"}
+{"q": "invoice from the plumber", "label": "files"}
+{"q": "gold vs silver price", "label": "web_fresh"}
+{"q": "current conditions", "label": "weather"}
+{"q": "tablespoons in a cup", "label": "web_known"}
+{"q": "quick note", "label": "help"}
+{"q": "hotel prices in paris christmas", "label": "web_fresh"}
+{"q": "my packing list for the ski trip", "label": "notes"}
+{"q": "voice", "label": "help"}
+{"q": "how many ml in a cup", "label": "web_known"}
+{"q": "who wrote this", "label": "screen"}
+{"q": "what's the joke here", "label": "screen"}
+{"q": "the audio file from the interview", "label": "files"}
+{"q": "volume to 100", "label": "actions"}
+{"q": "product roadmap deck", "label": "files"}
+{"q": "lok screen", "label": "actions"}
+{"q": "fix this formula", "label": "screen"}
+{"q": "what is a noun", "label": "web_known"}
+{"q": "what's left on my to do list", "label": "calendar"}
+{"q": "cvs hours sunday", "label": "web_fresh"}
+{"q": "what does this invoice total", "label": "screen"}
+{"q": "my college transcript", "label": "files"}
+{"q": "make this friendlier: hey, you didn't send the report, where is it", "label": "screen"}
+{"q": "weather baltimore", "label": "weather"}
+{"q": "the doc about onboarding process", "label": "files"}
+{"q": "invoice november", "label": "files"}
+{"q": "temperature in chicago", "label": "weather"}
+{"q": "will it rain this weekend", "label": "weather"}
+{"q": "slides on machine learning", "label": "files"}
+{"q": "weather buenos aires this week", "label": "weather"}
+{"q": "python enumerate", "label": "web_known"}
+{"q": "the hotel wifi code i noted", "label": "notes"}
+{"q": "who plays in the super bowl", "label": "web_fresh"}
+{"q": "weather philadelphia tomorrow", "label": "weather"}
+{"q": "japanese for cat", "label": "web_known"}
+{"q": "what is supply and demand", "label": "web_known"}
+{"q": "taxes", "label": "notes"}
+{"q": "the number i wrote for the pharmacy", "label": "notes"}
+{"q": "quit the app", "label": "help"}
+{"q": "new zelda game release", "label": "web_fresh"}
+{"q": "notes on the guitar chords i wrote down", "label": "notes"}
+{"q": "git tag version", "label": "web_known"}
+{"q": "who won the election", "label": "web_fresh"}
+{"q": "why is this formula returning #ref", "label": "screen"}
+{"q": "tickets for coldplay concert", "label": "web_fresh"}
+{"q": "dentist thursday", "label": "calendar"}
+{"q": "guide", "label": "help"}
+{"q": "that pdf about solar panels", "label": "files"}
+{"q": "difference between mean median mode", "label": "web_known"}
+{"q": "list i made for the garage cleanup", "label": "notes"}
+{"q": "what is an adverb", "label": "web_known"}
+{"q": "is this command safe to run", "label": "screen"}
+{"q": "git reset hard", "label": "web_known"}
+{"q": "thank you note draft", "label": "files"}
+{"q": "timer for tea 3 min", "label": "actions"}
+{"q": "whats the wifi status, turn it off pls", "label": "actions"}
+{"q": "action items from this", "label": "screen"}
+{"q": "hide all windows", "label": "actions"}
+{"q": "nasdaq today", "label": "web_fresh"}
+{"q": "force quit finder", "label": "actions"}
+{"q": "weather ottawa", "label": "weather"}
+{"q": "overdue tasks", "label": "calendar"}
+{"q": "what's due before end of day", "label": "calendar"}
+{"q": "w2", "label": "files"}
+{"q": "sleep", "label": "actions"}
+{"q": "who wrote the iliad", "label": "web_known"}
+{"q": "who was cleopatra", "label": "web_known"}
+{"q": "dow jones close", "label": "web_fresh"}
+{"q": "weekend weather lake tahoe", "label": "weather"}
+{"q": "compare these two options on screen", "label": "screen"}
+{"q": "what's on my calendar for december 23", "label": "calendar"}
+{"q": "explain this spreadsheet formula", "label": "screen"}
+{"q": "how does recall work", "label": "help"}
+{"q": "french word for library", "label": "web_known"}
+{"q": "mute mic", "label": "actions"}
+{"q": "what time does my meeting start", "label": "calendar"}
+{"q": "app froze", "label": "help"}
+{"q": "who is the ceo of openai now", "label": "web_fresh"}
+{"q": "whens the deadline for the report", "label": "calendar"}
+{"q": "that doc with all my passwords", "label": "files"}
+{"q": "weather in cleveland tomorrow", "label": "weather"}
+{"q": "delete all my data", "label": "help"}
+{"q": "mute mic please", "label": "actions"}
+{"q": "atomic number of carbon", "label": "web_known"}
+{"q": "sheet with employee hours", "label": "files"}
+{"q": "where are your settings", "label": "help"}
+{"q": "screenshot of the settings page", "label": "files"}
+{"q": "python list comprehension example", "label": "web_known"}
+{"q": "getting started", "label": "help"}
+{"q": "how do i test my usb-c cable", "label": "help"}
+{"q": "best gaming laptop to buy right now", "label": "web_fresh"}
+{"q": "travel receipts", "label": "files"}
+{"q": "the name of the restaurant my coworker recommended", "label": "notes"}
+{"q": "onboarding again", "label": "help"}
+{"q": "temperature in cairo today", "label": "weather"}
+{"q": "what's my last meeting today", "label": "calendar"}
+{"q": "take screenshot of whole screen", "label": "actions"}
+{"q": "dentist receipt", "label": "files"}
+{"q": "explain this graph", "label": "screen"}
+{"q": "when does the new avatar movie come out on streaming", "label": "web_fresh"}
+{"q": "folder of receipts for taxes", "label": "files"}
+{"q": "how cold will it get tonight", "label": "weather"}
+{"q": "fact check this", "label": "screen"}
+{"q": "frost warning", "label": "weather"}
+{"q": "long gaps in my calendar this week", "label": "calendar"}
+{"q": "what is dynamic glass", "label": "help"}
+{"q": "the file named final_final", "label": "files"}
+{"q": "why is the shelf empty", "label": "help"}
+{"q": "lyrics i jotted down", "label": "notes"}
+{"q": "mortgage statement", "label": "files"}
+{"q": "last month's electric bill", "label": "files"}
+{"q": "feedback", "label": "help"}
+{"q": "calendar today", "label": "calendar"}
+{"q": "privacy", "label": "help"}
+{"q": "weather st. louis", "label": "weather"}
+{"q": "what's the code for the mailbox", "label": "notes"}
+{"q": "what todos do i have for the trip", "label": "notes"}
+{"q": "stuff from the accountant", "label": "files"}
+{"q": "temperature helsinki", "label": "weather"}
+{"q": "how long is my lunch break tomorrow", "label": "calendar"}
+{"q": "shelf", "label": "help"}
+{"q": "what year did world war 2 end", "label": "web_known"}
+{"q": "how much free time do i have today", "label": "calendar"}
+{"q": "call with mark when", "label": "calendar"}
+{"q": "play", "label": "actions"}
+{"q": "nfl trade deadline news", "label": "web_fresh"}
+{"q": "umbrella needed tomorrow morning?", "label": "weather"}
+{"q": "how do i use guide", "label": "help"}
+{"q": "brooklyn weather tomorrow", "label": "weather"}
+{"q": "safe combination", "label": "notes"}
+{"q": "netflix password note", "label": "notes"}
+{"q": "what time is yoga", "label": "calendar"}
+{"q": "photo of my badge", "label": "files"}
+{"q": "write tests for this", "label": "screen"}
+{"q": "latest ios 27 beta features", "label": "web_fresh"}
+{"q": "excel sum if", "label": "web_known"}
+{"q": "excel vlookup syntax", "label": "web_known"}
+{"q": "top box office this weekend", "label": "web_fresh"}
+{"q": "tasks overdue", "label": "notes"}
+{"q": "who wrote the odyssey", "label": "web_known"}
+{"q": "temperature in moscow", "label": "weather"}
+{"q": "spreadsheet of contacts", "label": "files"}
+{"q": "what does ubiquitous mean", "label": "web_known"}
+{"q": "what time is the interview on thursday", "label": "calendar"}
+{"q": "plan wedding tasks", "label": "actions"}
+{"q": "the wifi password doc", "label": "files"}
+{"q": "check my answer here", "label": "screen"}
+{"q": "visa requirements for japan 2026 update", "label": "web_fresh"}
+{"q": "step by step for this problem", "label": "screen"}
+{"q": "whos the speaker of the house", "label": "web_fresh"}
+{"q": "oakland weather", "label": "weather"}
+{"q": "next event", "label": "calendar"}
+{"q": "the doc i was writing last night", "label": "files"}
+{"q": "what's the name of the hotel i saved for paris", "label": "notes"}
+{"q": "events this weekend", "label": "calendar"}
+{"q": "explain this man page", "label": "screen"}
+{"q": "notch size", "label": "help"}
+{"q": "find a photo of a dog", "label": "help"}
+{"q": "what timers do i have running", "label": "actions"}
+{"q": "how packed is tomorrow", "label": "calendar"}
+{"q": "passport scan", "label": "files"}
+{"q": "remind me in an hour", "label": "actions"}
+{"q": "add coffee with priya next thursday 10am at blue bottle", "label": "actions"}
+{"q": "screenshot to clipboard", "label": "actions"}
+{"q": "tasks for the q1 planning", "label": "notes"}
+{"q": "checklist for moving out", "label": "notes"}
+{"q": "when do the holidays start on my calendar", "label": "calendar"}
+{"q": "sunrise temperature tomorrow", "label": "weather"}
+{"q": "snow day tomorrow?", "label": "weather"}
+{"q": "what does this clause mean", "label": "screen"}
+{"q": "wireframes", "label": "files"}
+{"q": "weather san diego", "label": "weather"}
+{"q": "snow report whistler", "label": "weather"}
+{"q": "note about the wedding seating", "label": "notes"}
+{"q": "low tonight", "label": "weather"}
+{"q": "photo of the parking sign", "label": "files"}
+{"q": "wifi code guest network", "label": "notes"}
+{"q": "ps5 pro price drop", "label": "web_fresh"}
+{"q": "contract draft v2", "label": "files"}
+{"q": "disable do not disturb", "label": "actions"}
+{"q": "what time is the game tonight", "label": "web_fresh"}
+{"q": "fix grammar here", "label": "screen"}
+{"q": "my todo for fixing the bathroom fan", "label": "notes"}
+{"q": "my passport photo", "label": "files"}
+{"q": "roadmap", "label": "help"}
+{"q": "largest ocean", "label": "web_known"}
+{"q": "help with this homework question", "label": "screen"}
+{"q": "when is my vet appointment", "label": "calendar"}
+{"q": "when is the school pickup", "label": "calendar"}
+{"q": "disable hover", "label": "help"}
+{"q": "what does this warning mean", "label": "screen"}
+{"q": "increase brightness", "label": "actions"}
+{"q": "close all windows", "label": "actions"}
+{"q": "which todos mention dentist", "label": "notes"}
+{"q": "who was alexander the great", "label": "web_known"}
+{"q": "wind chill today", "label": "weather"}
+{"q": "solve this equation", "label": "screen"}
+{"q": "mount everest height", "label": "web_known"}
+{"q": "meeting notes tuesday", "label": "notes"}
+{"q": "weather map", "label": "weather"}
+{"q": "dedupe this list", "label": "screen"}
+{"q": "volume 0", "label": "actions"}
+{"q": "what does this swift error mean", "label": "screen"}
+{"q": "volume control", "label": "help"}
+{"q": "why did sales drop in this chart", "label": "screen"}
+{"q": "list of\u5bb6 chores for saturday", "label": "notes"}
+{"q": "make this into a table", "label": "screen"}
+{"q": "what meetings are left today", "label": "calendar"}
+{"q": "what are my priorities this week", "label": "calendar"}
+{"q": "weather tonight", "label": "weather"}
+{"q": "break this project into steps: launch newsletter", "label": "actions"}
+{"q": "is this email too rude", "label": "screen"}
+{"q": "what's the wifi password i saved in my notes", "label": "notes"}
+{"q": "weather salt lake city", "label": "weather"}
+{"q": "fall semester notes", "label": "files"}
+{"q": "make this more casual: please find attached the requested documents", "label": "screen"}
+{"q": "ideas for the podcast", "label": "notes"}
+{"q": "hover to open", "label": "help"}
+{"q": "conflicts in my calendar", "label": "calendar"}
+{"q": "todo buy light bulbs", "label": "notes"}
+{"q": "when's the next time i'm free for two hours", "label": "calendar"}
+{"q": "why is my cpu high, see this", "label": "screen"}
+{"q": "how do i take a screenshot with you", "label": "help"}
+{"q": "birth certificate scan", "label": "files"}
+{"q": "next appointment", "label": "calendar"}
+{"q": "what is the water cycle", "label": "web_known"}
+{"q": "lyrics", "label": "help"}
+{"q": "lease agreement", "label": "files"}
+{"q": "birthday reminders list", "label": "notes"}
+{"q": "recall", "label": "help"}
+{"q": "how hot is it in death valley", "label": "weather"}
+{"q": "family tree doc", "label": "files"}
+{"q": "what is a sonata", "label": "web_known"}
+{"q": "kids school forms", "label": "files"}
+{"q": "resume for the google job", "label": "files"}
+{"q": "who was the first person on the moon", "label": "web_known"}
+{"q": "command k", "label": "help"}
+{"q": "tasks about the thesis", "label": "notes"}
+{"q": "weather raleigh weekend", "label": "weather"}
+{"q": "what was the name of that book my sister recommended, i noted it", "label": "notes"}
+{"q": "where did i save the tax docs", "label": "files"}
+{"q": "can i pin clipboard items", "label": "help"}
+{"q": "s&p 500 today", "label": "web_fresh"}
+{"q": "pin for the storage unit", "label": "notes"}
+{"q": "git pull vs fetch", "label": "web_known"}
+{"q": "home depot open now", "label": "web_fresh"}
+{"q": "what does dna stand for", "label": "web_known"}
+{"q": "license", "label": "help"}
+{"q": "black ice warning", "label": "weather"}
+{"q": "backup my data", "label": "help"}
+{"q": "new reminder", "label": "actions"}
+{"q": "what does this symbol mean", "label": "screen"}
+{"q": "what's this segfault", "label": "screen"}
+{"q": "uninstall", "label": "help"}
+{"q": "will it storm tonight", "label": "weather"}
+{"q": "my notes on the budget meeting", "label": "notes"}
+{"q": "concert video from saturday", "label": "files"}
+{"q": "umbrella london", "label": "weather"}
+{"q": "screen recording from the demo", "label": "files"}
+{"q": "spotify wrapped 2026", "label": "web_fresh"}
+{"q": "how many feet in a mile", "label": "web_known"}
+{"q": "list of things i want to learn", "label": "notes"}
+{"q": "what did i write about the thermostat settings", "label": "notes"}
+{"q": "birthday list gift ideas for tom", "label": "notes"}
+{"q": "cvs vs walgreens hours today", "label": "web_fresh"}
+{"q": "best espresso machine this year", "label": "web_fresh"}
+{"q": "who won the nobel prize in physics this year", "label": "web_fresh"}
+{"q": "what is the french revolution", "label": "web_known"}
+{"q": "export my data", "label": "help"}
+{"q": "rain gear tomorrow", "label": "weather"}
+{"q": "excel absolute reference", "label": "web_known"}
+{"q": "launch terminal", "label": "actions"}
+{"q": "what is the greenhouse effect", "label": "web_known"}
+{"q": "the roman empire fall date", "label": "web_known"}
+{"q": "shuffle my playlist", "label": "actions"}
+{"q": "what did i note about the contractor quote", "label": "notes"}
+{"q": "next full moon date", "label": "web_fresh"}
+{"q": "what did i write down about the dentist appointment", "label": "notes"}
+{"q": "when is the product review", "label": "calendar"}
+{"q": "next meeting", "label": "calendar"}
+{"q": "how hot will it be on saturday", "label": "weather"}
+{"q": "git stash pop", "label": "web_known"}
+{"q": "max brightness", "label": "actions"}
+{"q": "show my reminders", "label": "actions"}
+{"q": "identify this song", "label": "screen"}
+{"q": "latin for water", "label": "web_known"}
+{"q": "gate code", "label": "notes"}
+{"q": "reset everything", "label": "help"}
+{"q": "season 2 release date of the bear", "label": "web_fresh"}
+{"q": "define photosynthesis", "label": "web_known"}
+{"q": "list of errands", "label": "notes"}
+{"q": "summarize this terms of service", "label": "screen"}
+{"q": "vercel deploys", "label": "help"}
+{"q": "what did i write about the new project idea", "label": "notes"}
+{"q": "wifi password for the office guest", "label": "notes"}
+{"q": "list of names for the cat", "label": "notes"}
+{"q": "which tasks are due soon", "label": "calendar"}
+{"q": "summarize this thread", "label": "screen"}
+{"q": "show battery percent", "label": "help"}
+{"q": "is this answer correct", "label": "screen"}
+{"q": "rearrange cards", "label": "help"}
+{"q": "what is inflation", "label": "web_known"}
+{"q": "is the post office open today", "label": "web_fresh"}
+{"q": "tempature today", "label": "weather"}
+{"q": "pharmacy open late near me", "label": "web_fresh"}
+{"q": "remind me tomorrow morning to water plants", "label": "actions"}
+{"q": "best hiking boots 2026 reviews", "label": "web_fresh"}
+{"q": "what do i have this weekend", "label": "calendar"}
+{"q": "weather dallas today", "label": "weather"}
+{"q": "what time does target close today", "label": "web_fresh"}
+{"q": "key takeaways from this page", "label": "screen"}
+{"q": "smallest country in the world", "label": "web_known"}
+{"q": "spotify login note", "label": "notes"}
+{"q": "what's tomorrow", "label": "calendar"}
+{"q": "what is a limerick", "label": "web_known"}
+{"q": "chats", "label": "help"}
+{"q": "sleep display", "label": "actions"}
+{"q": "when do i meet with the investors", "label": "calendar"}
+{"q": "is it going to snow tomorrow in boston", "label": "weather"}
+{"q": "latest news", "label": "web_fresh"}
+{"q": "do i have any calls today", "label": "calendar"}
+{"q": "connect to bluetooth speaker", "label": "actions"}
+{"q": "turn this into a checklist", "label": "screen"}
+{"q": "what is guide", "label": "help"}
+{"q": "what is recall", "label": "help"}
+{"q": "do you collect data", "label": "help"}
+{"q": "deadlines next week", "label": "calendar"}
+{"q": "datavault", "label": "help"}
+{"q": "command line", "label": "help"}
+{"q": "turn on stage manager", "label": "actions"}
+{"q": "todo call the bank", "label": "notes"}
+{"q": "weather indianapolis", "label": "weather"}
+{"q": "passwrod for the nas i noted", "label": "notes"}
+{"q": "app can't be opened", "label": "help"}
+{"q": "move dentist appointment to next tuesday", "label": "actions"}
+{"q": "apple watch series 12 rumors", "label": "web_fresh"}
+{"q": "translate this to japanese", "label": "screen"}
+{"q": "fix this bug", "label": "screen"}
+{"q": "chrome latest version", "label": "web_fresh"}
+{"q": "big news this morning", "label": "web_fresh"}
+{"q": "linear issues", "label": "help"}
+{"q": "champions league draw", "label": "web_fresh"}
+{"q": "how many degrees is it outside", "label": "weather"}
+{"q": "why can't i open this file", "label": "screen"}
+{"q": "search screenshots", "label": "help"}
+{"q": "summarize this comment section", "label": "screen"}
+{"q": "calendar", "label": "help"}
+{"q": "weather kyoto", "label": "weather"}
+{"q": "add dinner with mom saturday 7pm", "label": "actions"}
+{"q": "disconnect airpods", "label": "actions"}
+{"q": "what's on today", "label": "calendar"}
+{"q": "dynamic glass", "label": "help"}
+{"q": "visa stock", "label": "web_fresh"}
+{"q": "screenshot of that tweet", "label": "files"}
+{"q": "anything scheduled for saturday", "label": "calendar"}
+{"q": "optimize this query", "label": "screen"}
+{"q": "iphone companion", "label": "help"}
+{"q": "german word for thank you", "label": "web_known"}
+{"q": "best laptops 2026", "label": "web_fresh"}
+{"q": "rephrase this sentence", "label": "screen"}
+{"q": "photos of the damaged package", "label": "files"}
+{"q": "screenshot of the code", "label": "files"}
+{"q": "when is the next team lunch", "label": "calendar"}
+{"q": "ethereum price usd", "label": "web_fresh"}
+{"q": "the pitch deck", "label": "files"}
+{"q": "trip checklist", "label": "notes"}
+{"q": "meetings this afternoon", "label": "calendar"}
+{"q": "who built the pyramids", "label": "web_known"}
+{"q": "the alarm code at the office", "label": "notes"}
+{"q": "weather in fahrenheit", "label": "weather"}
+{"q": "create a note called meeting recap", "label": "actions"}
+{"q": "what's the pin i noted for the garage keypad", "label": "notes"}
+{"q": "clip search", "label": "help"}
+{"q": "class syllabus", "label": "files"}
+{"q": "tmrw weather", "label": "weather"}
+{"q": "cheap gas near me", "label": "web_fresh"}
+{"q": "notes about the interview questions", "label": "notes"}
+{"q": "how to make a roux", "label": "web_known"}
+{"q": "show desktop", "label": "actions"}
+{"q": "holiday gift list", "label": "notes"}
+{"q": "what's coming up", "label": "calendar"}
+{"q": "weather sacramento", "label": "weather"}
+{"q": "laliga results yesterday", "label": "web_fresh"}
+{"q": "take a screenshot", "label": "actions"}
+{"q": "what's overdue", "label": "calendar"}
+{"q": "clean up desktop", "label": "actions"}
+{"q": "reminder to renew passport", "label": "notes"}
+{"q": "who discovered america", "label": "web_known"}
+{"q": "when should i start getting ready for the meeting", "label": "calendar"}
+{"q": "add milk to my shopping list", "label": "actions"}
+{"q": "how 2 set timer", "label": "help"}
+{"q": "la weather today", "label": "weather"}
+{"q": "what is a haiku", "label": "web_known"}
+{"q": "shcedule for tomorrow", "label": "calendar"}
+{"q": "what is a light year", "label": "web_known"}
+{"q": "edit home", "label": "help"}
+{"q": "glances", "label": "help"}
+{"q": "japan airlines deals january", "label": "web_fresh"}
+{"q": "recipe notes for chili", "label": "notes"}
+{"q": "what does this chart show", "label": "screen"}
+{"q": "weather london tomorrow", "label": "weather"}
+{"q": "deepest point in the ocean", "label": "web_known"}
+{"q": "snow totals minneapolis", "label": "weather"}
+{"q": "which tasks do i have about taxes", "label": "notes"}
+{"q": "weather barcelona", "label": "weather"}
+{"q": "the pdf about the visa application", "label": "files"}
+{"q": "switch to dark appearance", "label": "actions"}
+{"q": "how to cook salmon in oven", "label": "web_known"}
+{"q": "todos for the website redesign", "label": "notes"}
+{"q": "who painted the mona lisa", "label": "web_known"}
+{"q": "how do i search my files with you", "label": "help"}
+{"q": "snow in denver this weekend?", "label": "weather"}
+{"q": "cooking class recipes pdf", "label": "files"}
+{"q": "do i have anything friday", "label": "actions"}
+{"q": "whats my next meeting about", "label": "calendar"}
+{"q": "clipboard history shortcut", "label": "help"}
+{"q": "brightness 50%", "label": "actions"}
+{"q": "repeat this song", "label": "actions"}
+{"q": "what's this function doing", "label": "screen"}
+{"q": "weather today", "label": "weather"}
+{"q": "enable focus work", "label": "actions"}
+{"q": "latest version of xcode", "label": "web_fresh"}
+{"q": "high cpu when idle", "label": "help"}
+{"q": "who vs whom", "label": "web_known"}
+{"q": "weather forecast edinburgh weekend", "label": "weather"}
+{"q": "record my screen", "label": "actions"}
+{"q": "notch not appearing on external display", "label": "help"}
+{"q": "how much is a tesla model y", "label": "web_fresh"}
+{"q": "the week ahead", "label": "calendar"}
+{"q": "photo of the kitchen renovation", "label": "files"}
+{"q": "book draft chapter 3", "label": "files"}
+{"q": "hail tonight?", "label": "weather"}
+{"q": "nairobi weather", "label": "weather"}
+{"q": "turn off wifi", "label": "actions"}
+{"q": "share a file", "label": "help"}
+{"q": "weather auckland", "label": "weather"}
+{"q": "why do leaves change color", "label": "web_known"}
+{"q": "how do i connect linear", "label": "help"}
+{"q": "explain this system alert", "label": "screen"}
+{"q": "mlb winter meetings news", "label": "web_fresh"}
+{"q": "etymology of this word", "label": "screen"}
+{"q": "that contract mike sent over email", "label": "files"}
+{"q": "speed of light", "label": "web_known"}
+{"q": "when does the workshop start", "label": "calendar"}
+{"q": "convert this to typescript", "label": "screen"}
+{"q": "quick look", "label": "help"}
+{"q": "current price of gold", "label": "web_fresh"}
+{"q": "am i free this weekend", "label": "calendar"}
+{"q": "git branch delete", "label": "web_known"}
+{"q": "tax todo", "label": "notes"}
+{"q": "should i click this", "label": "screen"}
+{"q": "is the golden gate bridge open", "label": "web_fresh"}
+{"q": "what's the next thing on my calendar", "label": "calendar"}
+{"q": "gta 6 release date", "label": "web_fresh"}
+{"q": "iphone 17 vs 18 which to buy", "label": "web_fresh"}
+{"q": "play lofi beats", "label": "actions"}
+{"q": "how many liters in a gallon", "label": "web_known"}
+{"q": "schedule call with jenna thursday at 4pm", "label": "actions"}
+{"q": "the one with the signed nda", "label": "files"}
+{"q": "weather taipei", "label": "weather"}
+{"q": "how to uninstall notchapp", "label": "help"}
+{"q": "what is the capital of turkey", "label": "web_known"}
+{"q": "essay about climate", "label": "files"}
+{"q": "what did i schedule for sunday", "label": "calendar"}
+{"q": "what's coming next", "label": "help"}
+{"q": "screenshot of selected area", "label": "actions"}
+{"q": "weather tucson tomorrow", "label": "weather"}
+{"q": "notchdebug", "label": "help"}
+{"q": "how do you make butter", "label": "web_known"}
+{"q": "excel freeze top row", "label": "web_known"}
+{"q": "where are my chats saved", "label": "help"}
+{"q": "show my next meeting", "label": "help"}
+{"q": "screeshot", "label": "actions"}
+{"q": "things to ask the doctor list", "label": "notes"}
+{"q": "expand on this", "label": "screen"}
+{"q": "visual search", "label": "help"}
+{"q": "recipe for lasagna", "label": "files"}
+{"q": "job offer letter", "label": "files"}
+{"q": "why is the sky blue", "label": "web_known"}
+{"q": "what is democracy", "label": "web_known"}
+{"q": "my budget notes", "label": "notes"}
+{"q": "camera roll from italy", "label": "files"}
+{"q": "how to convert binary to decimal", "label": "web_known"}
+{"q": "start screensaver", "label": "actions"}
+{"q": "airplane mode", "label": "actions"}
+{"q": "what should i wear today weather", "label": "weather"}
+{"q": "car registration", "label": "files"}
+{"q": "receipt for the flight to denver", "label": "files"}
+{"q": "what is this extension", "label": "screen"}
+{"q": "copy of my vaccination record", "label": "files"}
+{"q": "note about vitamin dosage", "label": "notes"}
+{"q": "rewrite this in simpler words: the aforementioned stipulations shall apply", "label": "screen"}
+{"q": "weather los angeles weekend", "label": "weather"}
+{"q": "my to do list", "label": "calendar"}
+{"q": "turn off notifications", "label": "help"}
+{"q": "my schedule", "label": "calendar"}
+{"q": "what does this map show", "label": "screen"}
+{"q": "what is the formula for area of a circle", "label": "web_known"}
+{"q": "book a haircut next wed 2pm", "label": "actions"}
+{"q": "screenshot not working", "label": "help"}
+{"q": "meeting room booking today", "label": "calendar"}
+{"q": "mortgage rates this week", "label": "web_fresh"}
+{"q": "when am i free tomorrow", "label": "calendar"}
+{"q": "paystub", "label": "files"}
+{"q": "oscars 2027 nominations date", "label": "web_fresh"}
+{"q": "will it rain in kansas city today", "label": "weather"}
+{"q": "note about the allergy meds", "label": "notes"}
+{"q": "anything from the lawyer", "label": "files"}
+{"q": "paraphrase this", "label": "screen"}
+{"q": "what's on the calendar for the 30th", "label": "calendar"}
+{"q": "that invoice from the contractor", "label": "files"}
+{"q": "cloud cover tonight", "label": "weather"}
+{"q": "tasks left for the product launch", "label": "notes"}
+{"q": "screenshot of the error message from yesterday", "label": "files"}
+{"q": "resumee", "label": "files"}
+{"q": "jacket weather?", "label": "weather"}
+{"q": "vacuum filter model number note", "label": "notes"}
+{"q": "chart from the analytics report", "label": "files"}
+{"q": "write a better title for this", "label": "screen"}
+{"q": "how's thursday looking", "label": "calendar"}
+{"q": "pause", "label": "actions"}
+{"q": "fullscreen apps", "label": "help"}
+{"q": "meeting with the design team", "label": "calendar"}
+{"q": "what is an exponent", "label": "web_known"}
+{"q": "answer this quiz question", "label": "screen"}
+{"q": "voice memo from the meeting with sarah", "label": "files"}
+{"q": "approve from my phone", "label": "help"}
+{"q": "who was napoleon", "label": "web_known"}
+{"q": "open recent files", "label": "help"}
+{"q": "hourly forecast", "label": "weather"}
+{"q": "is this python correct", "label": "screen"}
+{"q": "notes about the new phone plan", "label": "notes"}
+{"q": "singapore weather", "label": "weather"}
+{"q": "pollen count today", "label": "weather"}
+{"q": "temperature in celsius madrid", "label": "weather"}
+{"q": "list of apps to try", "label": "notes"}
+{"q": "play taylor swift", "label": "actions"}
+{"q": "note about mom's birthday gift ideas", "label": "notes"}
+{"q": "who won the ballon dor", "label": "web_fresh"}
+{"q": "final report", "label": "files"}
+{"q": "what is a recession", "label": "web_known"}
+{"q": "lottery winning numbers last night", "label": "web_fresh"}
+{"q": "move my standup to 10:30", "label": "actions"}
+{"q": "weather in amsterdam", "label": "weather"}
+{"q": "reminders for today", "label": "calendar"}
+{"q": "lunch with sam friday 1pm", "label": "actions"}
+{"q": "what did i save about the lease renewal", "label": "notes"}
+{"q": "shut down at 11pm", "label": "actions"}
+{"q": "what is the price of eggs now", "label": "web_fresh"}
+{"q": "new year's eve events near me", "label": "web_fresh"}
+{"q": "phone approval", "label": "help"}
+{"q": "rain tmrw?", "label": "weather"}
+{"q": "git ignore file", "label": "web_known"}
+{"q": "pics from sam's wedding", "label": "files"}
+{"q": "agent notifications", "label": "help"}
+{"q": "draft a reply to this", "label": "screen"}
+{"q": "who was marie curie", "label": "web_known"}
+{"q": "how do i make a note", "label": "help"}
+{"q": "what time is my massage", "label": "calendar"}
+{"q": "air temperature", "label": "weather"}
+{"q": "note on the router admin password", "label": "notes"}
+{"q": "push tomorrow's call to thursday", "label": "actions"}
+{"q": "new macbook pro release", "label": "web_fresh"}
+{"q": "what's the main point of this essay", "label": "screen"}
+{"q": "what's on my reading list", "label": "notes"}
+{"q": "can you read my screen", "label": "help"}
+{"q": "how to poach an egg", "label": "web_known"}
+{"q": "notes", "label": "help"}
+{"q": "pause music", "label": "actions"}
+{"q": "define sonder", "label": "web_known"}
+{"q": "wedding photos", "label": "files"}
+{"q": "quit slack", "label": "actions"}
+{"q": "anything on my calendar tonight", "label": "calendar"}
+{"q": "when's the quarterly planning meeting", "label": "calendar"}
+{"q": "open time tomorrow afternoon", "label": "calendar"}
+{"q": "nintendo switch 2 restock", "label": "web_fresh"}
+{"q": "bitcoin all time high", "label": "web_fresh"}
+{"q": "my cv in pdf", "label": "files"}
+{"q": "photo from the hike last weekend", "label": "files"}
+{"q": "summarize this video", "label": "screen"}
+{"q": "tallest mountain", "label": "web_known"}
+{"q": "downloads", "label": "help"}
+{"q": "current time in tokyo and exchange rate", "label": "web_fresh"}
+{"q": "new marvel movie release dates", "label": "web_fresh"}
+{"q": "todo: renew car registration", "label": "notes"}
+{"q": "is best buy open on christmas day", "label": "web_fresh"}
+{"q": "wifi password at jake's", "label": "notes"}
+{"q": "download from yesterday", "label": "files"}
+{"q": "copy text from image", "label": "help"}
+{"q": "quit chrome", "label": "actions"}
+{"q": "lock", "label": "actions"}
+{"q": "git clone a specific branch", "label": "web_known"}
+{"q": "flash banner prompt difference", "label": "help"}
+{"q": "what do i have on january 2", "label": "calendar"}
+{"q": "text from screenshot", "label": "help"}
+{"q": "current tasks", "label": "calendar"}
+{"q": "what did i note about the flight delay", "label": "notes"}
+{"q": "budget.xlsx", "label": "files"}
+{"q": "wher r the settings", "label": "help"}
+{"q": "any meetings on christmas day", "label": "calendar"}
+{"q": "is there room in my calendar for a workout tomorrow", "label": "calendar"}
+{"q": "how should i respond to this", "label": "screen"}
+{"q": "temperature tonight in denver", "label": "weather"}
+{"q": "marriage certificate", "label": "files"}
+{"q": "best vpn right now", "label": "web_fresh"}
+{"q": "am i free thursday at 2", "label": "calendar"}
+{"q": "what is stoicism", "label": "web_known"}
+{"q": "recal", "label": "help"}
+{"q": "note: locker 214 code", "label": "notes"}
+{"q": "best smart watch 2026", "label": "web_fresh"}
+{"q": "tl;dr this page", "label": "screen"}
+{"q": "is this a fair price", "label": "screen"}
+{"q": "sceenshot from this morning", "label": "files"}
+{"q": "what time is dinner with mom", "label": "calendar"}
+{"q": "am i available wednesday at 11", "label": "calendar"}
+{"q": "disable low power mode", "label": "actions"}
+{"q": "list of things to fix before selling the house", "label": "notes"}
+{"q": "my notes about the fitness class schedule", "label": "notes"}
+{"q": "how many calories is this", "label": "screen"}
+{"q": "current us president approval rating", "label": "web_fresh"}
+{"q": "what's new in the latest version", "label": "help"}
+{"q": "the movie i screen recorded", "label": "files"}
+{"q": "tasks about the car", "label": "notes"}
+{"q": "cloudkit sync not working", "label": "help"}
+{"q": "remind me to take out trash tonight 8pm", "label": "actions"}
+{"q": "ethereum price prediction this week", "label": "web_fresh"}
+{"q": "git log oneline", "label": "web_known"}
+{"q": "which restaurants did i save to try", "label": "notes"}
+{"q": "pro version", "label": "help"}
+{"q": "garage door code", "label": "notes"}
+{"q": "open notch on click", "label": "help"}
+{"q": "how many days until my next vacation", "label": "calendar"}
+{"q": "temp in phoenix right now", "label": "weather"}
+{"q": "amazon prime day dates", "label": "web_fresh"}
+{"q": "where to watch the game tonight", "label": "web_fresh"}
+{"q": "amd stock", "label": "web_fresh"}
+{"q": "project folder for the client website", "label": "files"}
+{"q": "is this cover letter good", "label": "screen"}
+{"q": "iphone app", "label": "help"}
+{"q": "where is my data stored", "label": "help"}
+{"q": "will it be warm enough for shorts", "label": "weather"}
+{"q": "does this sound passive aggressive", "label": "screen"}
+{"q": "my notes on the garden layout", "label": "notes"}
+{"q": "presentation about marketing strategy", "label": "files"}
+{"q": "how to fold fitted sheet", "label": "web_known"}
+{"q": "what is a leap second", "label": "web_known"}
+{"q": "iphone clipboard", "label": "help"}
+{"q": "what is a prompt in the notch", "label": "help"}
+{"q": "did i write anything about the car warranty", "label": "notes"}
+{"q": "what is a participle", "label": "web_known"}
+{"q": "voice note about the idea", "label": "files"}
+{"q": "black friday deals still available", "label": "web_fresh"}
+{"q": "health insurance policy pdf", "label": "files"}
+{"q": "thunderstorm warning near me", "label": "weather"}
+{"q": "whats on my plate today", "label": "calendar"}
+{"q": "is this sql query correct", "label": "screen"}
+{"q": "kilometers to miles formula", "label": "web_known"}
+{"q": "upcoming tasks about the tax return", "label": "notes"}
+{"q": "what is an isotope", "label": "web_known"}
+{"q": "what meetings are recurring this week", "label": "calendar"}
+{"q": "rome vs athens ancient", "label": "web_known"}
+{"q": "what tone is this email", "label": "screen"}
+{"q": "anything on thursday", "label": "calendar"}
+{"q": "is costco open on christmas eve", "label": "web_fresh"}
+{"q": "improve this resume bullet: worked on website redesign", "label": "screen"}
+{"q": "explain this git error", "label": "screen"}
+{"q": "launch at login", "label": "help"}
+{"q": "free time this afternoon", "label": "calendar"}
+{"q": "tasks about the car loan", "label": "notes"}
+{"q": "simplify this paragraph", "label": "screen"}
+{"q": "airpods battery", "label": "help"}
+{"q": "recipe i saved for banana bread", "label": "notes"}
+{"q": "set sleep timer for music 30 minutes", "label": "actions"}
+{"q": "menu bar icon", "label": "help"}
+{"q": "mortgage notes", "label": "notes"}
+{"q": "battery", "label": "help"}
+{"q": "anything urgent due today", "label": "calendar"}
+{"q": "read my notes from yesterday", "label": "actions"}
+{"q": "mets trade rumors", "label": "web_fresh"}
+{"q": "property tax bill", "label": "files"}
+{"q": "remaining tasks for today", "label": "calendar"}
+{"q": "macos latest version number", "label": "web_fresh"}
+{"q": "my next three meetings", "label": "calendar"}
+{"q": "explain this diagram", "label": "screen"}
+{"q": "resume music", "label": "actions"}
+{"q": "set a timer for 25 minutes", "label": "actions"}
+{"q": "what song is playing, skip it", "label": "actions"}
+{"q": "turn off keyboard light", "label": "actions"}
+{"q": "how to calculate percentage increase", "label": "web_known"}
+{"q": "to-do about calling insurance", "label": "notes"}
+{"q": "rewrite this as a tweet: we just launched our new dashboard with faster load times", "label": "screen"}
+{"q": "who wrote hamlet", "label": "web_known"}
+{"q": "free times next week", "label": "calendar"}
+{"q": "unmute mic", "label": "actions"}
+{"q": "notch doesnt show up", "label": "help"}
+{"q": "what's the derivative here", "label": "screen"}
+{"q": "presentation from the conference", "label": "files"}
+{"q": "what time is the retro", "label": "calendar"}
+{"q": "what is the lifespan of a red blood cell", "label": "web_known"}
+{"q": "current mortgage refinance rates", "label": "web_fresh"}
+{"q": "fatal: not a git repository what does this mean", "label": "screen"}
+{"q": "wifi", "label": "notes"}
+{"q": "open notes", "label": "actions"}
+{"q": "screen recording of the tutorial", "label": "files"}
+{"q": "latest java version", "label": "web_fresh"}
+{"q": "screenshot of my order confirmation", "label": "files"}
+{"q": "what's left on my to-do list today", "label": "notes"}
+{"q": "weather 7 day", "label": "weather"}
+{"q": "super bowl 2027 location", "label": "web_fresh"}
+{"q": "my todo items tagged work", "label": "notes"}
+{"q": "humidity today", "label": "weather"}
+{"q": "sketch of the app idea", "label": "files"}
+{"q": "nba standings", "label": "web_fresh"}
+{"q": "best restaurants near me open now", "label": "web_fresh"}
+{"q": "capital of brazil", "label": "web_known"}
+{"q": "explain this line", "label": "screen"}
+{"q": "note on the bike repair", "label": "notes"}
+{"q": "my notes on the book", "label": "files"}
+{"q": "wifi off", "label": "actions"}
+{"q": "python f-string format", "label": "web_known"}
+{"q": "mic off", "label": "actions"}
+{"q": "what does this crash report say", "label": "screen"}
+{"q": "new iphone price", "label": "web_fresh"}
+{"q": "hotel confirmation for lisbon", "label": "files"}
+{"q": "latest screenshot", "label": "files"}
+{"q": "todo: email landlord", "label": "notes"}
+{"q": "how do i use shelff", "label": "help"}
+{"q": "solana price", "label": "web_fresh"}
+{"q": "cape town forecast", "label": "weather"}
+{"q": "python latest version", "label": "web_fresh"}
+{"q": "which macos versions are supported", "label": "help"}
+{"q": "brr how cold is it", "label": "weather"}
+{"q": "is walmart open thanksgiving", "label": "web_fresh"}
+{"q": "connect to wifi", "label": "actions"}
+{"q": "quit all apps", "label": "actions"}
+{"q": "plan a trip to lisbon into tasks", "label": "actions"}
+{"q": "latest windows 11 update", "label": "web_fresh"}
+{"q": "like this song", "label": "actions"}
+{"q": "uv index tomorrow", "label": "weather"}
+{"q": "gatekeeper warning", "label": "help"}
+{"q": "what are glances", "label": "help"}
+{"q": "explain the abstract here", "label": "screen"}
+{"q": "shorten this email", "label": "screen"}
+{"q": "weather delhi", "label": "weather"}
+{"q": "paste clipboard history", "label": "actions"}
+{"q": "chipotle hours near me", "label": "web_fresh"}
+{"q": "translate this into french", "label": "screen"}
+{"q": "whats open on christmas day near me", "label": "web_fresh"}
+{"q": "which element has symbol au", "label": "web_known"}
+{"q": "weather albuquerque", "label": "weather"}
+{"q": "rain at 5pm?", "label": "weather"}
+{"q": "who is the richest person in the world right now", "label": "web_fresh"}
+{"q": "mph to km/h", "label": "web_known"}
+{"q": "socket", "label": "help"}
+{"q": "largest desert", "label": "web_known"}
+{"q": "change glass style", "label": "help"}
+{"q": "what's the time complexity of this", "label": "screen"}
+{"q": "what's the high today", "label": "weather"}
+{"q": "my thesis", "label": "files"}
+{"q": "quit zoom", "label": "actions"}
+{"q": "screen recording permission", "label": "help"}
+{"q": "that recording of grandma's birthday", "label": "files"}
+{"q": "how long does clipboard history keep items", "label": "help"}
+{"q": "sync with iphone", "label": "help"}
+{"q": "scan of my signature", "label": "files"}
+{"q": "resume final v3", "label": "files"}
+{"q": "do i have a free evening this week", "label": "calendar"}
+{"q": "create event \"q1 planning\" next monday 10am to noon", "label": "actions"}
+{"q": "weather new orleans", "label": "weather"}
+{"q": "champions league results", "label": "web_fresh"}
+{"q": "new event", "label": "actions"}
+{"q": "note about my goals for 2027", "label": "notes"}
+{"q": "what is photosynthesis", "label": "web_known"}
+{"q": "what is dna", "label": "web_known"}
+{"q": "what font is this", "label": "screen"}
+{"q": "air quality today", "label": "weather"}
+{"q": "what is entropy", "label": "web_known"}
+{"q": "note on how to reset the router", "label": "notes"}
+{"q": "my todo for friday", "label": "notes"}
+{"q": "due today", "label": "calendar"}
+{"q": "set volume to 30", "label": "actions"}
+{"q": "airbnb door code denver", "label": "notes"}
+{"q": "explain this contract clause", "label": "screen"}
+{"q": "the photo i took of the sunset", "label": "files"}
+{"q": "quit music", "label": "actions"}
+{"q": "how busy is my week", "label": "calendar"}
+{"q": "screen capture of the zoom call", "label": "files"}
+{"q": "respond to this review politely", "label": "screen"}
+{"q": "korean for hello", "label": "web_known"}
+{"q": "why is cpu usage high", "label": "help"}
+{"q": "iphone 18 release date", "label": "web_fresh"}
+{"q": "the thing i noted about the vet appointment", "label": "notes"}
+{"q": "the logo in svg", "label": "files"}
+{"q": "open airdrop", "label": "actions"}
+{"q": "cold front coming?", "label": "weather"}
+{"q": "dress for the weather today", "label": "weather"}
+{"q": "play next in queue", "label": "actions"}
+{"q": "what's happening this week", "label": "calendar"}
+{"q": "what's the schedule for monday", "label": "calendar"}
+{"q": "help me plan a surprise party", "label": "actions"}
+{"q": "create tasks for the kitchen remodel", "label": "actions"}
+{"q": "add three tasks: laundry, dishes, vacuum", "label": "actions"}
+{"q": "days off next week", "label": "calendar"}
+{"q": "semicolon usage", "label": "web_known"}
+{"q": "music controls in the notch", "label": "help"}
+{"q": "weather thursday night", "label": "weather"}
+{"q": "weather cincinnati", "label": "weather"}
+{"q": "heat wave this week", "label": "weather"}
+{"q": "printable boarding pass", "label": "files"}
+{"q": "write down: wifi password is on the fridge", "label": "actions"}
+{"q": "invoice for the website redesign", "label": "files"}
+{"q": "the video of my presentation practice", "label": "files"}
+{"q": "the code i saved for the parking garage", "label": "notes"}
+{"q": "meaning of carpe diem", "label": "web_known"}
+{"q": "what is the boiling point of nitrogen", "label": "web_known"}
+{"q": "oxford comma", "label": "web_known"}
+{"q": "turn off mic", "label": "actions"}
+{"q": "what time is the team sync", "label": "calendar"}
+{"q": "the deck for investors", "label": "files"}
+{"q": "pin an item", "label": "help"}
+{"q": "what's wrong with this sentence", "label": "screen"}
+{"q": "hide slack", "label": "actions"}
+{"q": "feels like temperature", "label": "weather"}
+{"q": "summarize this doc", "label": "screen"}
+{"q": "the picture of my driver's license", "label": "files"}
+{"q": "change the shortcut", "label": "help"}
+{"q": "disneyland ticket prices 2027", "label": "web_fresh"}
+{"q": "xbox next gen release date", "label": "web_fresh"}
+{"q": "jot down idea for app onboarding", "label": "actions"}
+{"q": "amazon stock", "label": "web_fresh"}
+{"q": "python for loop range", "label": "web_known"}
+{"q": "who is the current prime minister of the uk", "label": "web_fresh"}
+{"q": "dim screen", "label": "actions"}
+{"q": "what did i write about my resume", "label": "notes"}
+{"q": "photos of mom", "label": "files"}
+{"q": "screen recording of the bug", "label": "files"}
+{"q": "claude code permission prompt", "label": "help"}
+{"q": "is this website safe", "label": "screen"}
+{"q": "what do i have on monday morning", "label": "calendar"}
+{"q": "ask a question about my screen", "label": "help"}
+{"q": "app is slow", "label": "help"}
+{"q": "what is this price worth", "label": "screen"}
+{"q": "what do i have going on this week", "label": "calendar"}
+{"q": "cheap hotels in vegas this weekend", "label": "web_fresh"}
+{"q": "the serial number i wrote for the laptop", "label": "notes"}
+{"q": "what's my schedule like on the 29th", "label": "calendar"}
+{"q": "make this sound more confident: i think maybe we could try this approach", "label": "screen"}
+{"q": "am i free for lunch on wednesday", "label": "calendar"}
+{"q": "bucket list", "label": "notes"}
+{"q": "what's on my schedule january 5th", "label": "calendar"}
+{"q": "whats the weather like in tokyo", "label": "weather"}
+{"q": "cancel my 3pm meeting", "label": "actions"}
+{"q": "birthday party pics", "label": "files"}
+{"q": "volume down", "label": "actions"}
+{"q": "how many days in a leap year", "label": "web_known"}
+{"q": "where did i note the parking spot number", "label": "notes"}
+{"q": "steps for setting up the printer i wrote", "label": "notes"}
+{"q": "invoice 1042", "label": "files"}
+{"q": "is it a good day for a run weather", "label": "weather"}
+{"q": "screenshot of the tracking number", "label": "files"}
+{"q": "what permissions do you need", "label": "help"}
+{"q": "does it sync via icloud", "label": "help"}
+{"q": "current unemployment rate", "label": "web_fresh"}
+{"q": "paste previous item", "label": "help"}
+{"q": "uses too much memory", "label": "help"}
+{"q": "bitcoin halving date", "label": "web_fresh"}
+{"q": "what do i have scheduled for the new year", "label": "calendar"}
+{"q": "voice commands", "label": "help"}
+{"q": "remind me in 20 minutes to check the oven", "label": "actions"}
+{"q": "invoice template", "label": "files"}
+{"q": "countdown 5 minutes", "label": "actions"}
+{"q": "do i need a coat in toronto", "label": "weather"}
+{"q": "remind me", "label": "actions"}
+{"q": "can u add gym to my calendar tmrw 6am", "label": "actions"}
+{"q": "whats going on here", "label": "screen"}
+{"q": "subjunctive mood examples", "label": "web_known"}
+{"q": "flight delays at jfk", "label": "web_fresh"}
+{"q": "clean up these notes", "label": "screen"}
+{"q": "how long until my next meeting", "label": "calendar"}
+{"q": "what does the cable test show", "label": "help"}
+{"q": "mute sound", "label": "actions"}
+{"q": "weather hong kong", "label": "weather"}
+{"q": "what does this sign say", "label": "screen"}
+{"q": "reply to this slack message", "label": "screen"}
+{"q": "tornado watch", "label": "weather"}
+{"q": "shopping list for ikea", "label": "notes"}
+{"q": "weather prague", "label": "weather"}
+{"q": "what did i write about the landlord", "label": "notes"}
+{"q": "notch cli", "label": "help"}
+{"q": "jot a note: ideas for dad's birthday", "label": "actions"}
+{"q": "explain this docker error", "label": "screen"}
+{"q": "brent crude oil price", "label": "web_fresh"}
+{"q": "what's this popup asking", "label": "screen"}
+{"q": "chinese word for water", "label": "web_known"}
+{"q": "check my availability friday", "label": "calendar"}
+{"q": "weather pittsburgh", "label": "weather"}
+{"q": "who won the golden globes", "label": "web_fresh"}
+{"q": "what is this", "label": "screen"}
+{"q": "lock screen", "label": "actions"}
+{"q": "do not disturb", "label": "help"}
+{"q": "show ci status", "label": "help"}
+{"q": "current covid cases near me", "label": "web_fresh"}
+{"q": "medical bill", "label": "files"}
+{"q": "what does this command do", "label": "screen"}
+{"q": "when's my next free hour", "label": "calendar"}
+{"q": "the form for the dmv", "label": "files"}
+{"q": "the code for the front desk door", "label": "notes"}
+{"q": "insurance card photo", "label": "files"}
+{"q": "open last closed app", "label": "actions"}
+{"q": "open calendar", "label": "actions"}
+{"q": "is it cold in stockholm now", "label": "weather"}
+{"q": "weather anchorage", "label": "weather"}
+{"q": "explain this tweet", "label": "screen"}
+{"q": "permissions", "label": "help"}
+{"q": "excel remove duplicates", "label": "web_known"}
+{"q": "fahrenheit to celsius", "label": "web_known"}
+{"q": "weather ski conditions vail", "label": "weather"}
+{"q": "2.0", "label": "help"}
+{"q": "weather beijing air quality", "label": "weather"}
+{"q": "cancel lunch tomorrow", "label": "actions"}
+{"q": "anything before 10am tomorrow", "label": "calendar"}
+{"q": "what's on tonight", "label": "calendar"}
+{"q": "screenshot of the flight price", "label": "files"}
+{"q": "my budget for next year", "label": "files"}
+{"q": "notch opens by accident", "label": "help"}
+{"q": "extract text from screenshot", "label": "help"}
+{"q": "what is the answer to number 4", "label": "screen"}
+{"q": "recurring meetings", "label": "calendar"}
+{"q": "how to customize home screen", "label": "help"}
+{"q": "keycode for the lockbox", "label": "notes"}
+{"q": "what color is this", "label": "screen"}
+{"q": "what's the combination for the shed", "label": "notes"}
+{"q": "appearance settings", "label": "help"}
+{"q": "podcast recording interview with jon", "label": "files"}
+{"q": "what's this paper about", "label": "screen"}
+{"q": "tasks related to the wedding", "label": "notes"}
+{"q": "best tv to buy 2026", "label": "web_fresh"}
+{"q": "safe code at the lake house", "label": "notes"}
+{"q": "why is everyone upset about this", "label": "screen"}
+{"q": "is it free", "label": "help"}
+{"q": "plan my website redesign into tasks", "label": "actions"}
+{"q": "gold price per ounce", "label": "web_fresh"}
+{"q": "weather melbourne tomorrow", "label": "weather"}
+{"q": "christmas list", "label": "files"}
+{"q": "set alarm for 7am", "label": "actions"}
+{"q": "silence notifications", "label": "actions"}
+{"q": "what did i jot down about the plumber", "label": "notes"}
+{"q": "should i accept this", "label": "screen"}
+{"q": "what is a prime number", "label": "web_known"}
+{"q": "release notes", "label": "help"}
+{"q": "turn on keyboard backlight", "label": "actions"}
+{"q": "note", "label": "actions"}
+{"q": "tomorrow's forecast", "label": "weather"}
+{"q": "cv", "label": "files"}
+{"q": "tesla stock price today", "label": "web_fresh"}
+{"q": "what is this port doing", "label": "screen"}
+{"q": "go back 15 seconds", "label": "actions"}
+{"q": "best budget phone 2026", "label": "web_fresh"}
+{"q": "meeting minutes from the board", "label": "files"}
+{"q": "open todos for the weekend", "label": "notes"}
+{"q": "when is standup", "label": "calendar"}
+{"q": "current inflation rate", "label": "web_fresh"}
+{"q": "what is a sentence fragment", "label": "web_known"}
+{"q": "when is the sprint planning", "label": "calendar"}
+{"q": "should i bring a jacket today", "label": "weather"}
+{"q": "rain forecast seattle", "label": "weather"}
+{"q": "the poster i designed", "label": "files"}
+{"q": "is tomorrow morning clear", "label": "calendar"}
+{"q": "new to-do finish slides by friday", "label": "actions"}
+{"q": "what's this file", "label": "screen"}
+{"q": "what is a tsunami", "label": "web_known"}
+{"q": "what's the global shortcut to open you", "label": "help"}
+{"q": "turn off animations", "label": "help"}
+{"q": "how to caramelize onions", "label": "web_known"}
+{"q": "open activity monitor", "label": "actions"}
+{"q": "what's the outlier in this data", "label": "screen"}
+{"q": "rewrite this to sound less angry: this is the third time ive asked", "label": "screen"}
+{"q": "list of passwords to change", "label": "notes"}
+{"q": "things due today", "label": "calendar"}
+{"q": "nfl scores sunday", "label": "web_fresh"}
+{"q": "delete reminder about dentist", "label": "actions"}
+{"q": "summarize these reviews", "label": "screen"}
+{"q": "todo list for packing", "label": "actions"}
+{"q": "weather charlotte nc", "label": "weather"}
+{"q": "write this in pirate speak: where is the meeting", "label": "screen"}
+{"q": "weather boise", "label": "weather"}
+{"q": "flights this month", "label": "calendar"}
+{"q": "paris weather", "label": "weather"}
+{"q": "git merge conflict resolve", "label": "web_known"}
+{"q": "clear clipboard history", "label": "help"}
+{"q": "mute microphone during call", "label": "actions"}
+{"q": "help me answer this", "label": "screen"}
+{"q": "too loud", "label": "actions"}
+{"q": "what is the pythagorean theorem", "label": "web_known"}
+{"q": "dodgers roster changes", "label": "web_fresh"}
+{"q": "whats due monday", "label": "calendar"}
+{"q": "tasks due by friday", "label": "calendar"}
+{"q": "hurricane forecast florida", "label": "weather"}
+{"q": "2024 taxes folder", "label": "files"}
+{"q": "whos hosting the oscars", "label": "web_fresh"}
+{"q": "price", "label": "help"}
+{"q": "my notes about python decorators", "label": "notes"}
+{"q": "tips and tricks", "label": "help"}
+{"q": "search", "label": "help"}
+{"q": "translate this menu", "label": "screen"}
+{"q": "how to tell if an egg is fresh", "label": "web_known"}
+{"q": "the image with the blue background", "label": "files"}
+{"q": "search my notes", "label": "help"}
+{"q": "invite alex to my 3pm", "label": "actions"}
+{"q": "now playing wrong song", "label": "help"}
+{"q": "fix the typos here", "label": "screen"}
+{"q": "rain radar", "label": "weather"}
+{"q": "list of podcasts to check out", "label": "notes"}
+{"q": "what are the noble gases", "label": "web_known"}
+{"q": "is this source reliable", "label": "screen"}
+{"q": "start on boot", "label": "help"}
+{"q": "what is the plural of cactus", "label": "web_known"}
+{"q": "am i double booked anywhere", "label": "calendar"}
+{"q": "apple music controls", "label": "help"}
+{"q": "what's happening on the 21st", "label": "calendar"}
+{"q": "start a timer for my laundry", "label": "actions"}
+{"q": "image in clipboard", "label": "help"}
+{"q": "what's the difference between the shelf and clipboard", "label": "help"}
+{"q": "how do i reverse a list in python", "label": "web_known"}
+{"q": "when will it snow", "label": "weather"}
+{"q": "join home-5g", "label": "actions"}
+{"q": "passport number i saved", "label": "notes"}
+{"q": "push to talk", "label": "help"}
+{"q": "what does this table mean", "label": "screen"}
+{"q": "developer id", "label": "help"}
+{"q": "what's the plan for today", "label": "calendar"}
+{"q": "wake me up at 6:30", "label": "actions"}
+{"q": "stock photos for the website", "label": "files"}
+{"q": "open tasks about the apartment", "label": "notes"}
+{"q": "quarterly sales deck", "label": "files"}
+{"q": "which display shows the notch", "label": "help"}
+{"q": "what's up next", "label": "calendar"}
+{"q": "how does a refrigerator work", "label": "web_known"}
+{"q": "russian word for friend", "label": "web_known"}
+{"q": "explain this json", "label": "screen"}
+{"q": "when's my next 1 on 1", "label": "calendar"}
+{"q": "git rebase vs merge", "label": "web_known"}
+{"q": "when's my next day off", "label": "calendar"}
+{"q": "repeat reminder weekly: team report", "label": "actions"}
+{"q": "explain this like i'm five", "label": "screen"}
+{"q": "explain this meme", "label": "screen"}
+{"q": "list of books to read in 2027", "label": "notes"}
+{"q": "reminder: pay rent on the 1st", "label": "actions"}
+{"q": "screenshot window only", "label": "actions"}
+{"q": "what is the difference between baking soda and baking powder", "label": "web_known"}
+{"q": "lakers schedule", "label": "web_fresh"}
+{"q": "weather honolulu", "label": "weather"}
+{"q": "is this a scam email", "label": "screen"}
+{"q": "shared apartment chores list", "label": "notes"}
+{"q": "what does this word mean here", "label": "screen"}
+{"q": "user research notes", "label": "files"}
+{"q": "what's on my list for this afternoon", "label": "calendar"}
+{"q": "tennis australian open schedule 2027", "label": "web_fresh"}
+{"q": "anything due friday", "label": "calendar"}
+{"q": "contact support", "label": "help"}
+{"q": "screnshot shortcut", "label": "help"}
+{"q": "weather sydney", "label": "weather"}
+{"q": "wether forcast weekend", "label": "weather"}
+{"q": "how to send a crash report", "label": "help"}
+{"q": "reminders", "label": "help"}
+{"q": "photo of the license plate", "label": "files"}
+{"q": "who is the author of 1984", "label": "web_known"}
+{"q": "what does this log say", "label": "screen"}
+{"q": "newsletter draft", "label": "files"}
+{"q": "what is the latest version of node", "label": "web_fresh"}
+{"q": "what should i pack for the conference", "label": "notes"}
+{"q": "all my todos with the word invoice", "label": "notes"}
+{"q": "answer this text", "label": "screen"}
+{"q": "how long to boil an egg", "label": "web_known"}
+{"q": "every monday 9am standup event", "label": "actions"}
+{"q": "reply to this email", "label": "screen"}
+{"q": "wnba free agency", "label": "web_fresh"}
+{"q": "list the todos in this", "label": "screen"}
+{"q": "renewal dates note", "label": "notes"}
+{"q": "costco list", "label": "notes"}
+{"q": "phone number for the electrician i saved", "label": "notes"}
+{"q": "contract with the photographer", "label": "files"}
+{"q": "photos of the apartment before move out", "label": "files"}
+{"q": "git undo last commit", "label": "web_known"}
+{"q": "rent prices in austin this year", "label": "web_fresh"}
+{"q": "my shopping list for thanksgiving", "label": "notes"}
+{"q": "search clipboard", "label": "help"}
+{"q": "the spreadsheet with q3 numbers", "label": "files"}
+{"q": "excel conditional formatting", "label": "web_known"}
+{"q": "forecast for friday", "label": "weather"}
+{"q": "latest bank statement pdf", "label": "files"}
+{"q": "tomorrow's agenda", "label": "calendar"}
+{"q": "medical records", "label": "files"}
+{"q": "whats this headline mean", "label": "screen"}
+{"q": "when is it going to rain", "label": "weather"}
+{"q": "spanish for good morning", "label": "web_known"}
+{"q": "restart in 10 minutes", "label": "actions"}
+{"q": "note about wine i liked", "label": "notes"}
+{"q": "windows 12 release date", "label": "web_fresh"}
+{"q": "uefa euro qualifying results", "label": "web_fresh"}
+{"q": "add birthday party for leo on march 3", "label": "actions"}
+{"q": "what are the primary colors", "label": "web_known"}
+{"q": "weather buffalo lake effect snow", "label": "weather"}
+{"q": "fog this morning", "label": "weather"}
+{"q": "what's my day like friday", "label": "calendar"}
+{"q": "does this work on intel", "label": "help"}
+{"q": "flight to nyc jan 5 7:45am", "label": "actions"}
+{"q": "mood board", "label": "files"}
+{"q": "make this more formal: hey thanks for the help", "label": "screen"}
+{"q": "what is the cold war", "label": "web_known"}
+{"q": "best pizza near me", "label": "web_fresh"}
+{"q": "make it brighter", "label": "actions"}
+{"q": "rainfall this week", "label": "weather"}
+{"q": "list of movies to watch", "label": "notes"}
+{"q": "how do i open clipboard history", "label": "help"}
+{"q": "what are the pros and cons here", "label": "screen"}
+{"q": "my notes on investing", "label": "notes"}
+{"q": "who painted starry night", "label": "web_known"}
+{"q": "is this claim true", "label": "screen"}
+{"q": "the scan from the printer", "label": "files"}
+{"q": "tsla", "label": "web_fresh"}
+{"q": "marathon world record latest", "label": "web_fresh"}
+{"q": "is this proof correct", "label": "screen"}
+{"q": "need sunscreen today? uv index", "label": "weather"}
+{"q": "weather in lisbon next week", "label": "weather"}
+{"q": "the invoice from acme", "label": "files"}
+{"q": "cancel everything tomorrow", "label": "actions"}
+{"q": "clips from the game", "label": "files"}
+{"q": "am i booked monday at 10", "label": "calendar"}
+{"q": "does it have an mcp server", "label": "help"}
+{"q": "focus mode on for 2 hours", "label": "actions"}
+{"q": "why is this failing", "label": "screen"}
+{"q": "add comments to this code", "label": "screen"}
+{"q": "raining now?", "label": "weather"}
+{"q": "open zoom", "label": "actions"}
+{"q": "what do i have to do this week", "label": "calendar"}
+{"q": "latest linux kernel", "label": "web_fresh"}
+{"q": "paste as plain text", "label": "help"}
+{"q": "what's the combination for my bike lock again", "label": "notes"}
+{"q": "wifi pw cabin", "label": "notes"}
+{"q": "who was julius caesar", "label": "web_known"}
+{"q": "what is the periodic table", "label": "web_known"}
+{"q": "weather seoul tomorrow", "label": "weather"}
+{"q": "zoom meeting passcode i saved", "label": "notes"}
+{"q": "scaled display issue", "label": "help"}
+{"q": "sunset time and weather", "label": "weather"}
+{"q": "who is leading the nba mvp race", "label": "web_fresh"}
+{"q": "could you start a 15 minute focus timer", "label": "actions"}
+{"q": "glass flickers in mission control", "label": "help"}
+{"q": "multiple displays", "label": "help"}
+{"q": "guide chats", "label": "help"}
+{"q": "how many meetings do i have today", "label": "calendar"}
+{"q": "whats the temp", "label": "weather"}
+{"q": "what's my library card number", "label": "notes"}
+{"q": "explain this stock chart", "label": "screen"}
+{"q": "did the fed cut rates", "label": "web_fresh"}
+{"q": "file search", "label": "help"}
+{"q": "which planet is the hottest", "label": "web_known"}
+{"q": "weather at 3pm", "label": "weather"}
+{"q": "my sleep notes", "label": "notes"}
+{"q": "flights to lisbon next week cheap", "label": "web_fresh"}
+{"q": "weather vancouver bc", "label": "weather"}
+{"q": "when does my last meeting end today", "label": "calendar"}
+{"q": "excel index match", "label": "web_known"}
+{"q": "what does \u2318k do", "label": "help"}
+{"q": "packing list camping", "label": "notes"}
+{"q": "weather today atlanta", "label": "weather"}
+{"q": "dark mode off", "label": "actions"}
+{"q": "am i busy next tuesday", "label": "calendar"}
+{"q": "meal plan notes this week", "label": "notes"}
+{"q": "longest river in the world", "label": "web_known"}
+{"q": "stop all timers", "label": "actions"}
+{"q": "what were the ideas i listed for the logo", "label": "notes"}
+{"q": "first snow of the year", "label": "weather"}
+{"q": "how to season cast iron", "label": "web_known"}
+{"q": "weather for sunday", "label": "weather"}
+{"q": "which day this week is lightest", "label": "calendar"}
+{"q": "what is the largest mammal", "label": "web_known"}
+{"q": "flood warning near me", "label": "weather"}
+{"q": "whats the diffrence between stalactite and stalagmite", "label": "web_known"}
+{"q": "give me context for this news", "label": "screen"}
+{"q": "celsius to kelvin", "label": "web_known"}
+{"q": "will it be cloudy tomorrow", "label": "weather"}
+{"q": "which note has the airbnb address", "label": "notes"}
+{"q": "timer 45 sec", "label": "actions"}
+{"q": "summarize this pdf in 3 bullets", "label": "screen"}
+{"q": "what is the meaning of schadenfreude", "label": "web_known"}
+{"q": "boots or sneakers weather", "label": "weather"}
+{"q": "tbsp to ml", "label": "web_known"}
+{"q": "screenshots from last week", "label": "files"}
+{"q": "new window", "label": "actions"}
+{"q": "todays meetings", "label": "calendar"}
+{"q": "agenda", "label": "calendar"}
+{"q": "what is the shelf for", "label": "help"}
+{"q": "how much is a ps5 right now", "label": "web_fresh"}
+{"q": "anything about the kitchen remodel", "label": "files"}
+{"q": "weather for hiking tomorrow", "label": "weather"}
+{"q": "mute", "label": "actions"}
+{"q": "latest android version", "label": "web_fresh"}
+{"q": "moon visible weather", "label": "weather"}
+{"q": "usd to gbp", "label": "web_fresh"}
+{"q": "how to make vinaigrette", "label": "web_known"}
+{"q": "how's the weather in bangkok", "label": "weather"}
+{"q": "weather oslo", "label": "weather"}
+{"q": "python json load", "label": "web_known"}
+{"q": "how do you pronounce quinoa", "label": "web_known"}
+{"q": "is it raining in portland", "label": "weather"}
+{"q": "coffee shops open now near me", "label": "web_fresh"}
+{"q": "ancient greek philosophers", "label": "web_known"}
+{"q": "take a screenshot in 5 seconds", "label": "actions"}
+{"q": "weather omaha", "label": "weather"}
+{"q": "notes from the meeting with dana", "label": "notes"}
+{"q": "am i free at 3pm", "label": "calendar"}
+{"q": "tickets for the concert", "label": "files"}
+{"q": "funeral program", "label": "files"}
+{"q": "capital of canada", "label": "web_known"}
+{"q": "why isn't recall working", "label": "help"}
+{"q": "remove all events on dec 25", "label": "actions"}
+{"q": "upcoming deadlines", "label": "calendar"}
+{"q": "flight confirmation", "label": "files"}
+{"q": "who discovered penicillin", "label": "web_known"}
+{"q": "login for the utility portal note", "label": "notes"}
+{"q": "what is the mohs scale", "label": "web_known"}
+{"q": "add a glance to home", "label": "help"}
+{"q": "slides for thursday's talk", "label": "files"}
+{"q": "who is the current governor of california", "label": "web_fresh"}
+{"q": "next track", "label": "actions"}
+{"q": "old resume", "label": "files"}
+{"q": "workout plan pdf", "label": "files"}
+{"q": "where do screenshots go", "label": "help"}
+{"q": "toggle night shift", "label": "actions"}
+{"q": "keyboard shortcuts list", "label": "help"}
+{"q": "weather berlin this week", "label": "weather"}
+{"q": "what are my tasks for the marathon training", "label": "notes"}
+{"q": "apple vision pro 2 release", "label": "web_fresh"}
+{"q": "enable low power mode", "label": "actions"}
+{"q": "check for updates", "label": "help"}
+{"q": "show welcome screen", "label": "help"}
+{"q": "weather miami saturday", "label": "weather"}
+{"q": "whats on my todo list today", "label": "actions"}
+{"q": "top trending songs right now", "label": "web_fresh"}
+{"q": "chance of snow tonight", "label": "weather"}
+{"q": "world cup 2026 final result", "label": "web_fresh"}
+{"q": "photos of the new couch", "label": "files"}
+{"q": "describe this image", "label": "screen"}
+{"q": "read the text in this image", "label": "screen"}
+{"q": "sp500 futures", "label": "web_fresh"}
+{"q": "fed interest rate decision today", "label": "web_fresh"}
+{"q": "is it summer there yet", "label": "weather"}
+{"q": "gift card number note", "label": "notes"}
+{"q": "is this legit", "label": "screen"}
+{"q": "claude code", "label": "help"}
+{"q": "add event: team offsite jan 14 all day", "label": "actions"}
+{"q": "explain this code", "label": "screen"}
+{"q": "what did i put in my notes about the visa", "label": "notes"}
+{"q": "changelog", "label": "help"}
+{"q": "notes from monday standup", "label": "files"}
+{"q": "turn wifi back on", "label": "actions"}
+{"q": "are you notarized", "label": "help"}
+{"q": "f1 championship standings", "label": "web_fresh"}
+{"q": "new reminder buy stamps", "label": "actions"}
+{"q": "cable test", "label": "help"}
+{"q": "quick note groceries eggs bread coffee", "label": "actions"}
+{"q": "new year's day store hours", "label": "web_fresh"}
+{"q": "shortcuts", "label": "help"}
+{"q": "reply yes to this email politely", "label": "screen"}
+{"q": "what's my day look like", "label": "calendar"}
+{"q": "battery drain", "label": "help"}
+{"q": "pr status in the notch", "label": "help"}
+{"q": "summarize this article", "label": "screen"}
+{"q": "what's this dish", "label": "screen"}
+{"q": "upcoming events", "label": "calendar"}
+{"q": "skip forward 30 seconds", "label": "actions"}
+{"q": "what does this error mean", "label": "screen"}
+{"q": "is this code right?", "label": "screen"}
+{"q": "convert this to swift", "label": "screen"}
+{"q": "what plant is this", "label": "screen"}
+{"q": "guide from iphone", "label": "help"}
+{"q": "lunch plans thursday", "label": "calendar"}
+{"q": "dentist on the 14th at 3pm", "label": "actions"}
+{"q": "free for coffee thursday morning", "label": "calendar"}
+{"q": "vacation itinerary", "label": "files"}
+{"q": "empty trash", "label": "actions"}
+{"q": "capitol of new zeland", "label": "web_known"}
+{"q": "what's this notification about", "label": "screen"}
+{"q": "when is my one on one", "label": "calendar"}
+{"q": "start a stopwatch", "label": "actions"}
+{"q": "request a feature", "label": "help"}
+{"q": "what are the layers of the atmosphere", "label": "web_known"}
+{"q": "how many seconds in a day", "label": "web_known"}
+{"q": "is it too hot to walk the dog", "label": "weather"}
+{"q": "chicago bulls score", "label": "web_fresh"}
+{"q": "app crashed", "label": "help"}
+{"q": "git commit amend message", "label": "web_known"}
+{"q": "recent downloads", "label": "help"}
+{"q": "latest ios version", "label": "web_fresh"}
+{"q": "what's the meaning of this phrase", "label": "screen"}
+{"q": "when is my haircut", "label": "calendar"}
+{"q": "free tuesday?", "label": "calendar"}
+{"q": "write a reply to this tweet", "label": "screen"}
+{"q": "what was that password hint i wrote", "label": "notes"}
+{"q": "reply to this message and decline", "label": "screen"}
+{"q": "nofications settings", "label": "help"}
+{"q": "what's scheduled for next month", "label": "calendar"}
+{"q": "apple earnings date", "label": "web_fresh"}
+{"q": "chat history", "label": "help"}
+{"q": "open finder", "label": "actions"}
+{"q": "when is the next nba all star game", "label": "web_fresh"}
+{"q": "how much is gas in california today", "label": "web_fresh"}
+{"q": "nfl playoff picture", "label": "web_fresh"}
+{"q": "notch on a mac without a notch", "label": "help"}
+{"q": "what is on the docket today", "label": "calendar"}
+{"q": "stock market news", "label": "web_fresh"}
+{"q": "stop the music", "label": "actions"}
+{"q": "python dict get default", "label": "web_known"}
+{"q": "quit everything except safari", "label": "actions"}
+{"q": "do i have any meetings before lunch", "label": "calendar"}
+{"q": "current mortgage rates 30 year", "label": "web_fresh"}
+{"q": "when is my flight", "label": "calendar"}
+{"q": "wehn does the next iphone come out", "label": "web_fresh"}
+{"q": "hey set volume to half", "label": "actions"}
+{"q": "play some jazz", "label": "actions"}
+{"q": "what's due today", "label": "calendar"}
+{"q": "how many tasks are due this week", "label": "calendar"}
+{"q": "locker code", "label": "notes"}
+{"q": "cancel dentist", "label": "actions"}
+{"q": "invoce from freelancer", "label": "files"}
+{"q": "notch closes too fast", "label": "help"}
+{"q": "does this make sense", "label": "screen"}
+{"q": "how do i make the notch smaller", "label": "help"}
+{"q": "calendar friday", "label": "calendar"}
+{"q": "wind forecast for sailing", "label": "weather"}
+{"q": "the zip john sent me", "label": "files"}
+{"q": "what's scheduled after lunch", "label": "calendar"}
+{"q": "how many items does clipboard keep", "label": "help"}
+{"q": "pls remind me to send the invoice monday", "label": "actions"}
+{"q": "weather fargo", "label": "weather"}
+{"q": "wehter today", "label": "weather"}
+{"q": "dew point", "label": "weather"}
+{"q": "talk to you", "label": "help"}
+{"q": "10 day forecast", "label": "weather"}
+{"q": "sweden vs norway score", "label": "web_fresh"}
+{"q": "summarize this recipe", "label": "screen"}
+{"q": "xrp price", "label": "web_fresh"}
+{"q": "first meeting tomorrow", "label": "calendar"}
+{"q": "what are the seven wonders of the ancient world", "label": "web_known"}
+{"q": "my workout plan note", "label": "notes"}
+{"q": "what are they asking here", "label": "screen"}
+{"q": "how do vaccines work", "label": "web_known"}
+{"q": "what is the difference between weather and climate", "label": "web_known"}
+{"q": "who is the us secretary of state", "label": "web_fresh"}
+{"q": "what's on for christmas eve", "label": "calendar"}
+{"q": "when is my doctor appointment next week", "label": "calendar"}
+{"q": "current fed chair", "label": "web_fresh"}
+{"q": "is my data encrypted", "label": "help"}
+{"q": "what's the door code for sam's place", "label": "notes"}
+{"q": "explain this timeline", "label": "screen"}
+{"q": "what's the earliest i can meet tomorrow", "label": "calendar"}
+{"q": "pending tasks", "label": "calendar"}
+{"q": "best electric car 2026 range", "label": "web_fresh"}
+{"q": "my notes about learning spanish", "label": "notes"}
+{"q": "where do i get help", "label": "help"}
+{"q": "when is the demo", "label": "calendar"}
+{"q": "drag a file onto the shelf", "label": "help"}
+{"q": "how to sear a steak", "label": "web_known"}
+{"q": "what happened in the news today", "label": "web_fresh"}
+{"q": "cheap flights to miami this weekend", "label": "web_fresh"}
+{"q": "sushi places open late near me", "label": "web_fresh"}
+{"q": "why does this say permission denied", "label": "screen"}
+{"q": "what's in this photo", "label": "screen"}
+{"q": "turn this into bullet points", "label": "screen"}
+{"q": "e-marker", "label": "help"}
+{"q": "organize study plan for finals", "label": "actions"}
+{"q": "college application essay", "label": "files"}
+{"q": "translate this", "label": "screen"}
+{"q": "what is existentialism", "label": "web_known"}
+{"q": "meeting recording from thursday", "label": "files"}
+{"q": "list of gift ideas for anniversary", "label": "notes"}
+{"q": "keep the notch open", "label": "help"}
+{"q": "upcoming video game releases january 2027", "label": "web_fresh"}
+{"q": "light mode", "label": "actions"}
+{"q": "who won dancing with the stars", "label": "web_fresh"}
+{"q": "what's the trend in this chart", "label": "screen"}
+{"q": "the thing i wrote about mortgage rates", "label": "notes"}
+{"q": "chemistry homework", "label": "files"}
+{"q": "usps holiday hours", "label": "web_fresh"}
+{"q": "notes on the house hunting", "label": "notes"}
+{"q": "what is a chromosome", "label": "web_known"}
+{"q": "unfinished todos about the car", "label": "notes"}
+{"q": "expense report october", "label": "files"}
+{"q": "what do i need to buy for the party", "label": "notes"}
+{"q": "turn on true tone", "label": "actions"}
+{"q": "define ephemeral", "label": "web_known"}
+{"q": "due this month", "label": "calendar"}
+{"q": "gate code for apartment building", "label": "notes"}
+{"q": "lower the volume a little", "label": "actions"}
+{"q": "stubhub tickets knicks", "label": "web_fresh"}
+{"q": "the spreadsheet for tracking expenses", "label": "files"}
+{"q": "powerball jackpot", "label": "web_fresh"}
+{"q": "find my note about taxes", "label": "actions"}
+{"q": "what does this setting do", "label": "screen"}
+{"q": "what does this graph's y axis show", "label": "screen"}
+{"q": "rain today", "label": "weather"}
+{"q": "who composed the four seasons", "label": "web_known"}
+{"q": "the picture of the whiteboard", "label": "files"}
+{"q": "proposal for the henderson project", "label": "files"}
+{"q": "rewrite this more professionally: i cant come to the meeting tmrw", "label": "screen"}
+{"q": "note: ask maria about invoice", "label": "actions"}
+{"q": "the folder called archive", "label": "files"}
+{"q": "am i in any meetings at 4", "label": "calendar"}
+{"q": "what did i write about the apartment tour", "label": "notes"}
+{"q": "oil prices today", "label": "web_fresh"}
+{"q": "beach weather sunday", "label": "weather"}
+{"q": "stop recording", "label": "actions"}
+{"q": "wear a scarf today", "label": "weather"}
+{"q": "italian for goodbye", "label": "web_known"}
+{"q": "python string split", "label": "web_known"}
+{"q": "how to close the notch", "label": "help"}
+{"q": "format this as markdown", "label": "screen"}
+{"q": "copy last screenshot", "label": "actions"}
+{"q": "when's my dentist appointment", "label": "calendar"}
+{"q": "amazon outage today", "label": "web_fresh"}
+{"q": "weather new years eve nyc", "label": "weather"}
+{"q": "clipboard history is empty", "label": "help"}
+{"q": "what version am i on", "label": "help"}
+{"q": "barbecue weather this weekend?", "label": "weather"}
+{"q": "samsung galaxy s27 release date", "label": "web_fresh"}
+{"q": "give me a headline for this article", "label": "screen"}
+{"q": "reschedule conflicts this week", "label": "calendar"}
+{"q": "sort this", "label": "screen"}
+{"q": "what did i write about the job interview", "label": "notes"}
+{"q": "find the photo of me and dad at the lake", "label": "files"}
+{"q": "add \"buy birthday card\" to reminders for saturday", "label": "actions"}
+{"q": "what's this process", "label": "screen"}
+{"q": "birthdays this week", "label": "calendar"}
+{"q": "what do i need to finish before the holidays", "label": "calendar"}
+{"q": "is it gonna rain on my commute", "label": "weather"}
+{"q": "is this loop right", "label": "screen"}
+{"q": "family reunion pics 2023", "label": "files"}
+{"q": "dogecoin price right now", "label": "web_fresh"}
+{"q": "recording of the call with the bank", "label": "files"}
+{"q": "what time is my call with sarah", "label": "calendar"}
+{"q": "weather nashville", "label": "weather"}
+{"q": "what's on my grocery list for tacos", "label": "notes"}
+{"q": "zip two lists python", "label": "web_known"}
+{"q": "done tasks from last week", "label": "notes"}
+{"q": "weather vienna weekend", "label": "weather"}
+{"q": "make this less wordy", "label": "screen"}
+{"q": "suggest a subject line for this email", "label": "screen"}
+{"q": "past tense of swim", "label": "web_known"}
+{"q": "what's my morning like tomorrow", "label": "calendar"}
+{"q": "reminder about returning the drill", "label": "notes"}
+{"q": "local news near me", "label": "web_fresh"}
+{"q": "report a bug", "label": "help"}
+{"q": "open slots wednesday", "label": "calendar"}
+{"q": "will it rain tomorrow", "label": "weather"}
+{"q": "how to cook rice on stove", "label": "web_known"}
+{"q": "do i have anything on friday afternoon", "label": "calendar"}
+{"q": "tesla cybertruck recall", "label": "web_fresh"}
+{"q": "open todos", "label": "notes"}
+{"q": "auto appearance", "label": "actions"}
+{"q": "weather montreal", "label": "weather"}
+{"q": "read this aloud", "label": "screen"}
+{"q": "photo of the receipt for the laptop", "label": "files"}
+{"q": "add up the numbers here", "label": "screen"}
+{"q": "how do i set a timer", "label": "help"}
+{"q": "drag and drop", "label": "help"}
+{"q": "why is the ocean salty", "label": "web_known"}
+{"q": "where's the contract with the landlord", "label": "files"}
+{"q": "unmute", "label": "actions"}
+{"q": "decrease brightness", "label": "actions"}
+{"q": "complete reminder buy stamps", "label": "actions"}
+{"q": "toggle hotspot", "label": "actions"}
+{"q": "best noise cancelling headphones this year", "label": "web_fresh"}
+{"q": "cheapest flights nyc to tokyo january", "label": "web_fresh"}
+{"q": "open vscode", "label": "actions"}
+{"q": "dog vaccination records", "label": "files"}
+{"q": "meetings today", "label": "calendar"}
+{"q": "sublease paperwork", "label": "files"}
+{"q": "barometric pressure today", "label": "weather"}
+{"q": "can you move files for me", "label": "help"}
+{"q": "latest chatgpt model", "label": "web_fresh"}
+{"q": "agenda for tomorrow's meeting", "label": "files"}
+{"q": "what's on at 6pm", "label": "calendar"}
+{"q": "wind speed right now", "label": "weather"}
+{"q": "meaning of ad hoc", "label": "web_known"}
+{"q": "how many continents are there", "label": "web_known"}
+{"q": "when is the next webinar i signed up for", "label": "calendar"}
+{"q": "my portfolio pdf", "label": "files"}
+{"q": "what is the difference between a virus and bacteria", "label": "web_known"}
+{"q": "what appointments do i have this month", "label": "calendar"}
+{"q": "hide menu bar icon", "label": "help"}
+{"q": "when is the board meeting", "label": "calendar"}
+{"q": "how many ounces in a pound", "label": "web_known"}
+{"q": "tipping point meaning", "label": "web_known"}
+{"q": "difference between its and it's", "label": "web_known"}
+{"q": "what's my evening look like", "label": "calendar"}
+{"q": "your data", "label": "help"}
+{"q": "premier league table", "label": "web_fresh"}
+{"q": "latest taylor swift album", "label": "web_fresh"}
+{"q": "turn bluetooth on", "label": "actions"}
+{"q": "weather nyc", "label": "weather"}
+{"q": "what is the golden ratio", "label": "web_known"}
+{"q": "tom brady news", "label": "web_fresh"}
+{"q": "sauce hollandaise recipe", "label": "web_known"}
+{"q": "the app store screenshots", "label": "files"}
+{"q": "tasks about the garden", "label": "notes"}
+{"q": "turn it up", "label": "actions"}
+{"q": "swahili for welcome", "label": "web_known"}
+{"q": "the pdf i downloaded this morning", "label": "files"}
+{"q": "voice recording of the song idea", "label": "files"}
+{"q": "art project photos", "label": "files"}
+{"q": "home inspection report", "label": "files"}
+{"q": "am i free on the 28th", "label": "calendar"}
+{"q": "translate to german: good morning, how are you", "label": "screen"}
+{"q": "pointer", "label": "help"}
+{"q": "memory spike", "label": "help"}
+{"q": "reschedule my 2pm to 4pm", "label": "actions"}
+{"q": "what is the ph of water", "label": "web_known"}
+{"q": "what language is this", "label": "screen"}
+{"q": "the combination i saved for the suitcase", "label": "notes"}
+{"q": "ideas list for the startup", "label": "notes"}
+{"q": "my notes on the kitchen remodel", "label": "notes"}
+{"q": "meetings tomorrow", "label": "calendar"}
+{"q": "my todo list for the move", "label": "notes"}
+{"q": "taylor swift tour dates 2027", "label": "web_fresh"}
+{"q": "folder with logo designs", "label": "files"}
+{"q": "upcoming trips", "label": "calendar"}
+{"q": "any events tomorrow night", "label": "calendar"}
+{"q": "the pdf with the warranty info", "label": "files"}
+{"q": "what time is my 1:1 with jake", "label": "calendar"}
+{"q": "drop zone", "label": "help"}
+{"q": "uber stock news", "label": "web_fresh"}
+{"q": "what causes tides", "label": "web_known"}
+{"q": "weather detroit", "label": "weather"}
+{"q": "when will it stop raining", "label": "weather"}
+{"q": "closest open urgent care", "label": "web_fresh"}
+{"q": "tasks due next monday", "label": "calendar"}
+{"q": "why do you need accessibility permission", "label": "help"}
+{"q": "mic on", "label": "actions"}
+{"q": "how to make pancakes from scratch", "label": "web_known"}
+{"q": "is it humid in houston", "label": "weather"}
+{"q": "note from the doctor's visit", "label": "notes"}
+{"q": "snow forecast aspen", "label": "weather"}
+{"q": "music not showing", "label": "help"}
+{"q": "new restaurants opening near me", "label": "web_fresh"}
+{"q": "what does cc mean in email", "label": "web_known"}
+{"q": "best airfare deals december", "label": "web_fresh"}
+{"q": "weather in reykjavik", "label": "weather"}
+{"q": "notes from the doctor appointment", "label": "files"}
+{"q": "the todo about booking flights", "label": "notes"}
+{"q": "grocery list", "label": "files"}
+{"q": "start a 10 min timer", "label": "actions"}
+{"q": "movie recs from alex", "label": "notes"}
+{"q": "gloves weather", "label": "weather"}
+{"q": "is there anything i'm forgetting this week?", "label": "calendar"}
+{"q": "can you turn the volume up a bit", "label": "actions"}
+{"q": "does recall send my data anywhere", "label": "help"}
+{"q": "starbucks holiday hours", "label": "web_fresh"}
+{"q": "do i need a hat today", "label": "weather"}
+{"q": "what's after this meeting", "label": "calendar"}
+{"q": "docs from the lawyer meeting", "label": "files"}
+{"q": "codex", "label": "help"}
+{"q": "trump news today", "label": "web_fresh"}
+{"q": "excel text to columns", "label": "web_known"}
+{"q": "how does guide point at things", "label": "help"}
+{"q": "spreadsheet for the wedding guest list", "label": "files"}
+{"q": "what did i name the tax folder", "label": "files"}
+{"q": "will schools close for snow", "label": "weather"}
+{"q": "what is this error code", "label": "screen"}
+{"q": "ufc fight tonight results", "label": "web_fresh"}
+{"q": "weather washington dc tomorrow", "label": "weather"}
+{"q": "what does this acronym stand for", "label": "screen"}
+{"q": "is it freezing tonight", "label": "weather"}
+{"q": "portuguese for please", "label": "web_known"}
+{"q": "open clipboard", "label": "actions"}
+{"q": "gas prices near me", "label": "web_fresh"}
+{"q": "who's on my calendar tomorrow", "label": "calendar"}
+{"q": "best ev tax credit 2026 status", "label": "web_fresh"}
+{"q": "photos of the cat", "label": "files"}
+{"q": "make a checklist for moving apartment", "label": "actions"}
+{"q": "what is gdp", "label": "web_known"}
+{"q": "audio of the lecture", "label": "files"}
+{"q": "frequent flyer number", "label": "notes"}
+{"q": "interview recording with the candidate", "label": "files"}
+{"q": "translate this to spanish", "label": "screen"}
+{"q": "maui forecast this week", "label": "weather"}
+{"q": "put mac to sleep", "label": "actions"}
+{"q": "what's new", "label": "help"}
+{"q": "list of songs for the playlist", "label": "notes"}
+{"q": "am i free monday evening", "label": "calendar"}
+{"q": "my thoughts about quitting coffee", "label": "notes"}
+{"q": "the pdf mark sent", "label": "files"}
+{"q": "dentist", "label": "notes"}
+{"q": "solve this", "label": "screen"}
+{"q": "who was the first president of the united states", "label": "web_known"}
+{"q": "how do airplanes stay in the air", "label": "web_known"}
+{"q": "what was the promo code i wrote down", "label": "notes"}
+{"q": "notes about the lawyer call", "label": "notes"}
+{"q": "open downloads folder", "label": "actions"}
+{"q": "clear skies tonight stargazing", "label": "weather"}
+{"q": "excel countif", "label": "web_known"}
+{"q": "what is a flash", "label": "help"}
+{"q": "what is the tropic of cancer", "label": "web_known"}
+{"q": "block off friday afternoon", "label": "actions"}
+{"q": "make this rhyme: roses are red", "label": "screen"}
+{"q": "do i have a gap before my 3pm", "label": "calendar"}
+{"q": "set timer", "label": "actions"}
+{"q": "whats on thrusday", "label": "calendar"}
+{"q": "the budget spreadsheet from jan", "label": "files"}
+{"q": "trip itinerary notes rome", "label": "notes"}
+{"q": "christmas card photo", "label": "files"}
+{"q": "photos from japan trip", "label": "files"}
+{"q": "recall not finding anything", "label": "help"}
+{"q": "make these notes into an email", "label": "screen"}
+{"q": "am i free at 5", "label": "calendar"}
+{"q": "how many hours of meetings this week", "label": "calendar"}
+{"q": "extract the text from this screenshot", "label": "screen"}
+{"q": "what is the magna carta", "label": "web_known"}
+{"q": "notes about the tax accountant", "label": "notes"}
+{"q": "what is a sonnet", "label": "web_known"}
+{"q": "previous song", "label": "actions"}
+{"q": "forget this wifi network", "label": "actions"}
+{"q": "is the eiffel tower open today", "label": "web_fresh"}
+{"q": "employee handbook", "label": "files"}
+{"q": "continue this paragraph", "label": "screen"}
+{"q": "google stock price", "label": "web_fresh"}
+{"q": "does the clipboard sync between devices", "label": "help"}
+{"q": "log out", "label": "actions"}
+{"q": "airdrop from the shelf", "label": "help"}
+{"q": "fibonacci sequence", "label": "web_known"}
+{"q": "when's my performance review", "label": "calendar"}
+{"q": "weather san jose", "label": "weather"}
+{"q": "append to my note \"reading list\": dune", "label": "actions"}
+{"q": "proofread this", "label": "screen"}
+{"q": "design mockups for the landing page", "label": "files"}
+{"q": "is it open source", "label": "help"}
+{"q": "new note", "label": "actions"}
+{"q": "deadlines this week", "label": "calendar"}
+{"q": "weather tel aviv", "label": "weather"}
+{"q": "what time is my first call", "label": "calendar"}
+{"q": "how to thicken a sauce", "label": "web_known"}
+{"q": "weather rome next week", "label": "weather"}
+{"q": "what is this app using memory", "label": "screen"}
+{"q": "list of chores for the kids", "label": "notes"}
+{"q": "latest react version", "label": "web_fresh"}
+{"q": "make this bio sound better: i'm a developer who likes coffee", "label": "screen"}
+{"q": "ice on roads tonight", "label": "weather"}
+{"q": "weather istanbul", "label": "weather"}
+{"q": "rent receipts", "label": "files"}
+{"q": "cancel timer", "label": "actions"}
+{"q": "notifications", "label": "help"}
+{"q": "mark \"call bank\" as done", "label": "actions"}
+{"q": "cover letter draft", "label": "files"}
+{"q": "explain this terminal output", "label": "screen"}
+{"q": "delete event gym saturday", "label": "actions"}
+{"q": "tasks for tomorrow", "label": "calendar"}
+{"q": "note about the broken faucet", "label": "notes"}
+{"q": "add event", "label": "actions"}
+{"q": "do i need an umbrella", "label": "weather"}
+{"q": "groceries list", "label": "notes"}
+{"q": "what is the mantle of the earth", "label": "web_known"}
+{"q": "my calendar for next wednesday", "label": "calendar"}
+{"q": "what is a gerund", "label": "web_known"}
+{"q": "my to-do for tomorrow morning", "label": "notes"}
+{"q": "free between 1 and 3 today", "label": "calendar"}
+{"q": "how many hearts does an octopus have", "label": "web_known"}
+{"q": "data export from last week", "label": "files"}
+{"q": "new netflix shows this week", "label": "web_fresh"}
+{"q": "what are my todos for monday", "label": "notes"}
+{"q": "airdrop", "label": "help"}
+{"q": "upcoming reminders", "label": "calendar"}
+{"q": "excel if and formula", "label": "web_known"}
+{"q": "red sox free agent signings", "label": "web_fresh"}
+{"q": "ideas for dad's 60th", "label": "notes"}
+{"q": "set a 10 minute timer how", "label": "help"}
+{"q": "which days am i free next week", "label": "calendar"}
+{"q": "slides from the kickoff", "label": "files"}
+{"q": "book free slot thursday", "label": "calendar"}
+{"q": "dollar to euro rate", "label": "web_fresh"}
+{"q": "what do i have after 4pm", "label": "calendar"}
+{"q": "trader joes hours today", "label": "web_fresh"}
+{"q": "open safari", "label": "actions"}
+{"q": "is it going to be sunny in santa barbara", "label": "weather"}
+{"q": "ohio state score", "label": "web_fresh"}
+{"q": "weather", "label": "help"}
+{"q": "do i have a meeting at 9am tomorrow", "label": "calendar"}
+{"q": "what is the speed of sound", "label": "web_known"}
+{"q": "how windy is it in san francisco", "label": "weather"}
+{"q": "what is an oxymoron", "label": "web_known"}
+{"q": "the lease renewal", "label": "files"}
+{"q": "am i free right now", "label": "calendar"}
+{"q": "meeting at 2", "label": "calendar"}
+{"q": "python lambda function", "label": "web_known"}
+{"q": "tutorial", "label": "help"}
+{"q": "license plate number note", "label": "notes"}
+{"q": "how many tasks are open for the move", "label": "notes"}
+{"q": "forecast austin", "label": "weather"}
+{"q": "new movies in theaters this weekend", "label": "web_fresh"}
+{"q": "who am i meeting with tomorrow", "label": "calendar"}
+{"q": "how do i change the hotkey", "label": "help"}
+{"q": "how many players on a soccer team", "label": "web_known"}
+{"q": "break down launching my podcast into steps", "label": "actions"}
+{"q": "weekly schedule", "label": "calendar"}
+{"q": "how does a battery work", "label": "web_known"}
+{"q": "weather dubai", "label": "weather"}
+{"q": "how do magnets work", "label": "web_known"}
+{"q": "add todo: renew passport", "label": "actions"}
+{"q": "open sytem settings", "label": "actions"}
+{"q": "how to cook pasta al dente", "label": "web_known"}
+{"q": "how long does it take light from the sun to reach earth", "label": "web_known"}
+{"q": "chance of rain this afternoon", "label": "weather"}
+{"q": "play podcast", "label": "actions"}
+{"q": "hide in fullscreen", "label": "help"}
+{"q": "how to cook quinoa", "label": "web_known"}
+{"q": "my agenda for friday", "label": "calendar"}
+{"q": "house floor plan", "label": "files"}
+{"q": "what is the plague of justinian", "label": "web_known"}
+{"q": "do i have plans tonight", "label": "calendar"}
+{"q": "guide renamed my file, can i undo it", "label": "help"}
+{"q": "how to make sourdough starter", "label": "web_known"}
+{"q": "what is a black hole", "label": "web_known"}
+{"q": "notes about the dog's medication", "label": "notes"}
+{"q": "sales numbers from last quarter", "label": "files"}
+{"q": "mac mini m5 release", "label": "web_fresh"}
+{"q": "photo of the whiteboard from the offsite", "label": "files"}
+{"q":"plan my kitchen remodel","label":"actions"}
+{"q":"plan a birthday party for saturday","label":"actions"}
+{"q":"plan out my trip to japan next month","label":"actions"}
+{"q":"break down my thesis into steps","label":"actions"}
+{"q":"plan the product launch next week","label":"actions"}
+{"q":"help me plan moving apartments","label":"actions"}
+{"q":"make a packing list for the camping trip","label":"actions"}
+{"q":"plan my week","label":"actions"}

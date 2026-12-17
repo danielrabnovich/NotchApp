@@ -612,7 +612,13 @@ final class AssistantStore: ObservableObject {
                 throw Finished()
             }
             var understanding = Router.understandWithoutAI(trimmed)
-            if useAI, let smart = try? await Router.understand(trimmed) { understanding = smart }
+            // The on-device classifier routes the clear cases at once; the model routes the rest.
+            if chosen == nil, let (sure, guess) = RouteClassifier.understanding(trimmed) {
+                understanding = sure
+                DebugHooks.log("RouteClassifier: \(trimmed) → \(guess.route.rawValue) \(String(format: "%.2f", guess.confidence)) needsWeb=\(String(format: "%.2f", guess.needsWeb))")
+            } else if useAI, let smart = try? await Router.understand(trimmed) {
+                understanding = smart
+            }
             understanding.dayOffset = Router.weekendAdjusted(trimmed, dayOffset: understanding.dayOffset)
             var route = chosen ?? understanding.route
             if route == .screen, !AppSettings.shared.screenQuestions { route = .web }

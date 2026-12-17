@@ -190,6 +190,10 @@ enum DebugHooks {
             }
         case "clear": AssistantStore.shared.clear()
         case "ask": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "))
+        case "routebench": // routebench <bench.jsonl> <out.tsv>: classifier vs the model's routing, nothing run
+            let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/bench.jsonl")
+            let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/routebench.tsv")
+            Task.detached { await RouteBench.run(input: input, output: output) }
         case "guide": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " ")) // guide <question>: as if said out loud
         case "guidearea": // guidearea x y w h <question>: as if that box (global, top-left points) were dragged first
             let n = parts.dropFirst().prefix(4).compactMap { Double($0) }
@@ -929,3 +933,30 @@ enum DebugSimulator {
     }
 }
 #endif
+
+#if NOTCH_DEBUG
+/// Debug (`routebench`): each benchmark question through the on-device classifier and the model's
+/// routing call (Search's model), with how long each took. Only routes: nothing is searched or run.
+enum RouteBench {
+    static func run(input: URL, output: URL) async {
+        let lines = ((try? String(contentsOf: input, encoding: .utf8)) ?? "").split(separator: "\n")
+        var out = "q\twant\twant_fresh\tclassifier\tconfidence\tneeds_web\tclassifier_ms\tmodel\tmodel_ms\n"
+        for line in lines {
+            guard let row = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let q = row["q"] as? String else { continue }
+            let t0 = Date()
+            let guess = RouteClassifier.guess(q)
+            let classifierMS = Date().timeIntervalSince(t0) * 1000
+            let t1 = Date()
+            let model = await AITool.$current.withValue(.search) { try? await Router.understand(q) }
+            let modelMS = Date().timeIntervalSince(t1) * 1000
+            out += [q, row["route"] as? String ?? "", "\(row["fresh"] as? Bool ?? false)", guess?.route.rawValue ?? "-",
+                    String(format: "%.2f", guess?.confidence ?? 0), String(format: "%.2f", guess?.needsWeb ?? 0),
+                    String(format: "%.2f", classifierMS), model?.route.rawValue ?? "-", String(format: "%.0f", modelMS)].joined(separator: "\t") + "\n"
+        }
+        try? out.write(to: output, atomically: true, encoding: .utf8)
+        DebugHooks.log("ROUTEBENCH done: \(lines.count) questions → \(output.path)")
+    }
+}
+#endif
+

@@ -73,6 +73,7 @@ cp build/MediaAdapter.dylib MediaAdapter/adapter.pl "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # The emoji picker's list (scripts/build-emoji.py makes it).
 cp Resources/Emoji.json "$APP/Contents/Resources/"
+cp -R Resources/RouterModel.mlmodelc "$APP/Contents/Resources/"
 # Licences of the code NotchApp ships with (Settings → About → Acknowledgements).
 cp Resources/Acknowledgements.md "$APP/Contents/Resources/"
 # Packages' resources (FluidAudio's): their code looks for them in the app's Resources.

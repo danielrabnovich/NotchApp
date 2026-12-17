@@ -1,0 +1,56 @@
+{"q":"is PiB a pebibyte","route":"web","fresh":false}
+{"q":"what does idempotent mean","route":"web","fresh":false}
+{"q":"capital of australia","route":"web","fresh":false}
+{"q":"how do i undo the last commit in git","route":"web","fresh":false}
+{"q":"what's the difference between affect and effect","route":"web","fresh":false}
+{"q":"when did the berlin wall fall","route":"web","fresh":false}
+{"q":"how many bones in the human body","route":"web","fresh":false}
+{"q":"what is a klick in military slang","route":"web","fresh":false}
+{"q":"boiling point of water in fahrenheit","route":"web","fresh":false}
+{"q":"who wrote pride and prejudice","route":"web","fresh":false}
+{"q":"translate good morning to spanish","route":"web","fresh":false}
+{"q":"how does a heat pump work","route":"web","fresh":false}
+{"q":"what's a good substitute for buttermilk","route":"web","fresh":false}
+{"q":"python list comprehension syntax","route":"web","fresh":false}
+{"q":"who won the world series this year","route":"web","fresh":true}
+{"q":"bitcoin price","route":"web","fresh":true}
+{"q":"latest macos version","route":"web","fresh":true}
+{"q":"is trader joe's open on christmas eve","route":"web","fresh":true}
+{"q":"news about the fed rate decision","route":"web","fresh":true}
+{"q":"lakers score last night","route":"web","fresh":true}
+{"q":"best noise cancelling headphones 2026","route":"web","fresh":true}
+{"q":"what's new in ios 27","route":"web","fresh":true}
+{"q":"flights from sfo to tokyo in march","route":"web","fresh":true}
+{"q":"thai restaurants near me open now","route":"web","fresh":true}
+{"q":"weather tomorrow","route":"weather","fresh":false}
+{"q":"will it rain this weekend in seattle","route":"weather","fresh":false}
+{"q":"how cold is it outside","route":"weather","fresh":false}
+{"q":"do i need an umbrella today","route":"weather","fresh":false}
+{"q":"my resume","route":"files","fresh":false}
+{"q":"the lego case study for marketing","route":"files","fresh":false}
+{"q":"screenshot of the receipt","route":"files","fresh":false}
+{"q":"slides from chapter 8","route":"files","fresh":false}
+{"q":"the pdf sarah sent last week","route":"files","fresh":false}
+{"q":"photo of the lighthouse at sunset","route":"files","fresh":false}
+{"q":"tax return 2025","route":"files","fresh":false}
+{"q":"remind me to call mom at 5","route":"actions","fresh":false}
+{"q":"set a timer for 10 minutes","route":"actions","fresh":false}
+{"q":"lunch with sam friday at 1","route":"actions","fresh":false}
+{"q":"skip this song","route":"actions","fresh":false}
+{"q":"turn on dark mode","route":"actions","fresh":false}
+{"q":"plan my move next month","route":"actions","fresh":false}
+{"q":"what's on my calendar today","route":"calendar","fresh":false}
+{"q":"am i free friday at 3","route":"calendar","fresh":false}
+{"q":"when is my dentist appointment","route":"calendar","fresh":false}
+{"q":"what do i have this week","route":"calendar","fresh":false}
+{"q":"what's the door code i saved","route":"notes","fresh":false}
+{"q":"what did i note about the palette","route":"notes","fresh":false}
+{"q":"my tasks about the launch","route":"notes","fresh":false}
+{"q":"explain this error","route":"screen","fresh":false}
+{"q":"summarize this page","route":"screen","fresh":false}
+{"q":"what's the answer to this question","route":"screen","fresh":false}
+{"q":"help me reply to this email","route":"screen","fresh":false}
+{"q":"what can you do","route":"help","fresh":false}
+{"q":"where do i change the hover delay","route":"help","fresh":false}
+{"q":"how do i keep screenshots","route":"help","fresh":false}
+{"q":"why can't you see my screen","route":"help","fresh":false}
