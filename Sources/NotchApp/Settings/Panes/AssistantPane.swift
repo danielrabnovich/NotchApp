@@ -190,6 +190,7 @@ struct ModelsPane: View {
             } footer: {
                 FooterText(intelligenceFooter)
             }
+            UnslothSection()
             if usesOllama, assistant.pullingModel != nil || assistant.pullError != nil || assistant.justPulled != nil {
                 Section { DownloadActivity() }
             }
@@ -337,7 +338,7 @@ private struct WhoThinksRow: View {
 
     var body: some View {
         let route = s.route(for: tool)
-        let reach = Reach(route.provider)
+        let reach = s.runsOnThisMac(route.provider) ? Reach.device : Reach(route.provider)
         Button { SettingsRouter.shared.pane = tool.pane } label: {
             HStack(spacing: 10) {
                 SettingsIcon(pane: tool.pane, size: 24)
@@ -354,7 +355,7 @@ private struct WhoThinksRow: View {
                                 .background(Capsule().fill(reach.tint.opacity(0.15)))
                         }
                     }
-                    Text(route.provider.destination)
+                    Text(s.destination(of: route.provider))
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)

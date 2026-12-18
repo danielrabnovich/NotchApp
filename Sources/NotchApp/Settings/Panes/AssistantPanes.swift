@@ -143,7 +143,7 @@ struct ModelCard: View {
     private var own: Bool { s.hasOwnModel(tool) }
 
     var body: some View {
-        let reach = Reach(route.provider)
+        let reach = s.runsOnThisMac(route.provider) ? Reach.device : Reach(route.provider)
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 SettingsIcon(pane: tool.pane, size: 34)
@@ -153,7 +153,7 @@ struct ModelCard: View {
                     Text(s.modelName(for: tool))
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
-                    Label(route.provider.destination, systemImage: reach.symbol)
+                    Label(s.destination(of: route.provider), systemImage: reach.symbol)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(reach.tint)
                         .labelStyle(TightLabel())

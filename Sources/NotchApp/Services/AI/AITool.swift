@@ -50,12 +50,12 @@ extension AppSettings {
     /// The model a feature uses: its own if one is picked (and allowed), else the default.
     func route(for tool: AITool?) -> ToolModel {
         guard let tool else { return ToolModel(provider: aiProvider) }
-        if let own = toolModels[tool.rawValue].flatMap(ToolModel.init(encoded:)), !tool.onDeviceOnly || !own.provider.isCloud {
+        if let own = toolModels[tool.rawValue].flatMap(ToolModel.init(encoded:)), !tool.onDeviceOnly || runsOnThisMac(own.provider) {
             return own
         }
         // On the default, work that must stay on this Mac runs on Ollama when the default is in
         // the cloud (as the model client does): Recall always, Guide unless the screen may be sent.
-        if aiProvider.isCloud, tool.onDeviceOnly || (tool == .guide && !cloudScreenQuestions) {
+        if !runsOnThisMac(aiProvider), tool.onDeviceOnly || (tool == .guide && !cloudScreenQuestions) {
             return ToolModel(provider: .local)
         }
         return ToolModel(provider: aiProvider)
@@ -64,7 +64,20 @@ extension AppSettings {
     /// Whether the feature has a model of its own (rather than the default).
     func hasOwnModel(_ tool: AITool) -> Bool {
         guard let own = toolModels[tool.rawValue].flatMap(ToolModel.init(encoded:)) else { return false }
-        return !tool.onDeviceOnly || !own.provider.isCloud
+        return !tool.onDeviceOnly || runsOnThisMac(own.provider)
+    }
+
+    /// Where its requests go, for the line under a feature's model.
+    func destination(of provider: AIProvider) -> String {
+        runsOnThisMac(provider) ? "Stays on this Mac" : provider.destination
+    }
+
+    /// Whether `provider` runs on this Mac: Apple's model, Ollama, or an OpenAI- or
+    /// Anthropic-compatible server at a local address (Unsloth's llama.cpp, LM Studio).
+    func runsOnThisMac(_ provider: AIProvider) -> Bool {
+        if !provider.isCloud { return true }
+        guard [.custom, .customAnthropic].contains(provider), let url = URL(string: cloudBaseURL(for: provider)) else { return false }
+        return CloudLLM.isLocal(url)
     }
 
     func setModel(_ choice: ToolModel?, for tool: AITool) {
@@ -98,6 +111,7 @@ extension AppSettings {
             let plain = title.components(separatedBy: " (").first ?? title
             return "Claude Code · " + (model.isEmpty ? "its default" : plain)
         case .codex: return "Codex" + (model.isEmpty ? "" : " · \(model)")
+        case .custom where s.cloudBaseURL(for: .custom) == UnslothServer.baseURL: return "Unsloth · \(model)"
         default: return route.provider.shortTitle + (model.isEmpty ? "" : " · \(model)")
         }
     }

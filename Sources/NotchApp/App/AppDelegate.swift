@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PowerHistory.shared.start()
         LockScreenPlayer.shared.start()
         RoutingMemory.shared.start()
+        UnslothServer.shared.startIfUsed()
         SelectionPill.shared.start()
         MediaController.shared.start()
         AudioOutputManager.shared.start()
@@ -198,6 +199,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         MediaController.shared.stop()
+        UnslothServer.shared.stop()
         AudioMixer.shared.stop()
         KeepAwake.shared.stop(announce: false)
         LidSleep.restoreNow()
