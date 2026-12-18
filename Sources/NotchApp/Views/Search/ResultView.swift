@@ -197,6 +197,7 @@ struct RouteFooter: View {
         case .deploys?: ("triangle.fill", VercelService.shared.connection.user.map { "Vercel, as \($0)" } ?? "Vercel")
         case .linear?: ("circle.lefthalf.filled", LinearService.shared.connection.user.map { "Linear, as \($0)" } ?? "Linear")
         case .write?: ("character.bubble", "Written by \(!AppSettings.shared.aiProvider.isCloud ? "the model on this Mac" : AppSettings.shared.aiProvider.shortName)")
+        case .web? where job.fromKnowledge: ("sparkle", "From \(AppSettings.shared.route(for: .search).provider.shortName), no web search")
         default: ("globe", "Searched the web")
         }
     }
@@ -235,6 +236,11 @@ struct RouteFooter: View {
                     Haptics.tap()
                 }
                 .buttonStyle(NotchPillButtonStyle(height: 20))
+            } else if job.fromKnowledge, job.state == .done {
+                Button("Search the web") { assistant.run(job.query, route: .web) }
+                    .buttonStyle(NotchPillButtonStyle(height: 20))
+                    .padding(.leading, (job.followUpTitle == nil) && !ChatStore.canContinue(job) ? 4 : 0)
+                    .help("Check this with a web search and sources")
             } else if job.route != .calendar, job.actionTitle == nil {
                 Button(job.route == .web || job.route == .notes ? "Search my files instead" : "Search the web instead") {
                     assistant.switchRoute()

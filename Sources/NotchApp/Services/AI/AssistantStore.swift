@@ -206,6 +206,8 @@ final class AssistantStore: ObservableObject {
         /// One of the person's own things the search might mean, shown beside the answer
         /// ("In your calendar: Berlin wall fall · Fri, Dec 19"), to open with a click.
         var also: Also?
+        /// Answered from what the model knows, without searching the web (KnownAnswer).
+        var fromKnowledge = false
         let startedAt = Date()
 
         var isRunning: Bool { if case .running = state { true } else { false } }
@@ -641,7 +643,26 @@ final class AssistantStore: ObservableObject {
                 update(id) { $0.files = hits; $0.confident = confident; $0.state = .done; $0.findingMore = more != nil }
                 pendingMore = more
             case .web:
-                let (answer, sources) = try await WebSearcher.answer(trimmed, searchQuery: understanding.webQuery, useAI: useAI,
+                // A question the model knows the answer to is answered at once; it searches when unsure.
+                var webQuery = understanding.webQuery
+                if chosen == nil, useAI, KnownAnswer.allowed, let needsWeb = understanding.needsWeb, needsWeb < KnownAnswer.needsWebBelow {
+                    await progress("Thinking")
+                    let outcome = try await KnownAnswer.answer(trimmed, conversation: conversation) { soFar in
+                        await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar; $0.fromKnowledge = true } }
+                    }
+                    try Task.checkCancellation()
+                    switch outcome {
+                    case .answer(let text):
+                        update(id) { $0.answer = text; $0.fromKnowledge = true; $0.state = .done }
+                        DebugHooks.log("KnownAnswer: \(trimmed) answered (needsWeb \(String(format: "%.2f", needsWeb))): \(text.prefix(160).replacingOccurrences(of: "\n", with: " / "))")
+                        throw Finished()
+                    case .search(let query):
+                        DebugHooks.log("KnownAnswer: \(trimmed) → searching '\(query)'")
+                        update(id) { $0.answer = nil; $0.fromKnowledge = false }
+                        webQuery = query
+                    }
+                }
+                let (answer, sources) = try await WebSearcher.answer(trimmed, searchQuery: webQuery, useAI: useAI,
                                                                      conversation: conversation, progress: progress) { soFar, sources in
                     await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar; $0.sources = sources } }
                 }
@@ -903,6 +924,8 @@ enum Router {
         var plan: FileFinder.Plan
         var location: String?
         var dayOffset: Int
+        /// How likely a web question needs the live web (RouteClassifier), when it was asked.
+        var needsWeb: Double? = nil
     }
 
     static func understand(_ query: String) async throws -> Understanding {
@@ -1027,6 +1050,7 @@ extension Router {
         } else {
             how = "keywords"
         }
+        understanding.needsWeb = guess?.needsWeb
         var also: AssistantStore.Also?
         if let hit = decision.also, let item = personal.first(where: { $0.0 == hit })?.1,
            let route = AssistantStore.Route(rawValue: hit.kind.rawValue), route != understanding.route {
