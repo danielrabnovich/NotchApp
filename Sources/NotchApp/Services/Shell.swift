@@ -36,6 +36,32 @@ enum Shell {
         return Result(code: p.terminationStatus, out: String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// Like `run`, keeping what the tool wrote to standard error (an AppleScript's error number).
+    static func runWithError(_ path: String, _ args: [String], timeout: TimeInterval = 60) async -> (code: Int32, out: String, err: String) {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let p = Process()
+                p.executableURL = URL(fileURLWithPath: path)
+                p.arguments = args
+                let out = Pipe(), err = Pipe()
+                p.standardOutput = out
+                p.standardError = err
+                do { try p.run() } catch { return continuation.resume(returning: (-1, "", "couldn't start")) }
+                let killer = DispatchWorkItem { if p.isRunning { p.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
+                // Both at once: a full pipe on one side would otherwise hold up the other.
+                var errData = Data()
+                let reading = DispatchGroup()
+                DispatchQueue.global().async(group: reading) { errData = err.fileHandleForReading.readDataToEndOfFile() }
+                let data = out.fileHandleForReading.readDataToEndOfFile()
+                reading.wait()
+                p.waitUntilExit()
+                killer.cancel()
+                continuation.resume(returning: (p.terminationStatus, String(data: data, encoding: .utf8) ?? "", String(data: errData, encoding: .utf8) ?? ""))
+            }
+        }
+    }
+
     /// Runs a shell command as root after the standard macOS password prompt.
     static func runAsAdmin(_ command: String, prompt: String? = nil) async -> Bool {
         func quoted(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }

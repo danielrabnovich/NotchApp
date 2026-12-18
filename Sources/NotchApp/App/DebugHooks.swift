@@ -215,6 +215,33 @@ enum DebugHooks {
                 }
             }
         case "spares": log("SPARES waiting \(CLIAgent.Spares.shared.waiting)")
+        case "parts": // parts <bom file>: buys it (PartsShopper), as Search would
+            if parts.count >= 2, let bom = try? String(contentsOfFile: parts[1], encoding: .utf8) {
+                Task { @MainActor in PartsShopper.shared.start(bom) }
+            }
+        case "partsbom": // partsbom <file>: how the list reads, nothing bought
+            if parts.count >= 2, let bom = try? String(contentsOfFile: parts[1], encoding: .utf8) {
+                for l in BOM.parse(bom) { log("BOM \(l.qty) × \(l.mpn ?? "-") | \(l.about)") }
+                Task { @MainActor in log("BOM request: \(String(describing: PartsShopper.request(from: bom)).prefix(40))") }
+            }
+        case "partscart": // partscart <digikey|mouser|lcsc>: what the shop window reads in that cart
+            if parts.count >= 2, let site = PartsShopper.Site(rawValue: parts[1]) {
+                Task { @MainActor in await PartsShopper.shared.logCart(site) }
+            }
+        case "partsonly": // partsonly digikey,mouser (or "all")
+            Task { @MainActor in
+                PartsShopper.onlySites = parts.count < 2 || parts[1] == "all" ? nil
+                    : Set(parts[1].split(separator: ",").compactMap { PartsShopper.Site(rawValue: String($0)) })
+            }
+        case "partsstop": Task { @MainActor in PartsShopper.shared.stop() }
+        case "partsgo": Task { @MainActor in PartsShopper.shared.carryOn() }
+        case "partsstate":
+            Task { @MainActor in
+                let s = PartsShopper.shared
+                log("PARTS \(s.phase) · \(s.status) · reader \(s.readerName)")
+                for p in s.parts { log("PARTS  \(p.qty)× \(p.title): \(p.state) buy \(p.buySite?.name ?? "-") \(p.buyQty) $\(p.buyTotal) offers \(p.offers.values.map { "\($0.site.name) \($0.breaks.first.map { "\($0.qty)@\($0.price)" } ?? "")" })") }
+                for p in s.plan { log("PARTS  plan \(p.site.name): \(p.count) parts $\(p.parts) + $\(p.shipping)") }
+            }
         case "knownbench": // knownbench <known.jsonl> <out.tsv>: KnownAnswer on each question with the current model, nothing searched
             if parts.count >= 3 {
                 let input = URL(fileURLWithPath: parts[1]), output = URL(fileURLWithPath: parts[2])

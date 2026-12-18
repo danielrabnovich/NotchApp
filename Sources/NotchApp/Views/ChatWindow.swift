@@ -463,6 +463,7 @@ private struct MessageRow: View {
         case .github: ("arrow.triangle.pull", "GitHub")
         case .deploys: ("triangle.fill", "Vercel")
         case .linear: ("circle.lefthalf.filled", "Linear")
+        case .parts: ("cart", "Parts")
         }
         // A quiet chip: the route's colour on the icon, the words softer, so it labels the reply
         // without shouting over it.

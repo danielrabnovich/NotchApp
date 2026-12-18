@@ -309,7 +309,7 @@ enum GuideHands {
         return URL(string: "https://" + text)
     }
 
-    private static func element(at point: CGPoint, pid: pid_t) -> AXUIElement? {
+    static func element(at point: CGPoint, pid: pid_t) -> AXUIElement? {
         var hit: AXUIElement?
         let app = AXUIElementCreateApplication(pid)
         guard AXUIElementCopyElementAtPosition(app, Float(point.x), Float(point.y), &hit) == .success else { return nil }

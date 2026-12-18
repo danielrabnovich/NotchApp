@@ -12,6 +12,8 @@ struct ResultView: View {
         switch job.state {
         case _ where job.meeting != nil:
             MeetingResults(job: job, id: job.meeting!, accent: accent)
+        case .done where job.route == .parts:
+            PartsResults()
         case .running where job.route == .web && !(job.answer ?? "").isEmpty:
             // The answer streams in as it's written.
             WebResults(job: job, accent: accent, selection: $selection)

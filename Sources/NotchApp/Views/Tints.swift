@@ -21,6 +21,7 @@ extension AssistantStore.Route {
         case .github: Color(red: 0.3, green: 0.8, blue: 0.45)
         case .deploys: .white
         case .linear: Color(red: 0.45, green: 0.5, blue: 0.95)
+        case .parts: Color(red: 1, green: 0.62, blue: 0.25)
         }
     }
 
@@ -41,6 +42,7 @@ extension AssistantStore.Route {
         case .github: "arrow.triangle.pull"
         case .deploys: "triangle.fill"
         case .linear: "circle.lefthalf.filled"
+        case .parts: "cart"
         }
     }
 }

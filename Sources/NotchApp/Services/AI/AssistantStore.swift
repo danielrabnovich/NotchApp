@@ -8,7 +8,7 @@ import SwiftUI
 final class AssistantStore: ObservableObject {
     static let shared = AssistantStore()
 
-    enum Route: String { case files, web, weather, actions, calendar, notes, screen, write, app, help, recall, github, deploys, linear }
+    enum Route: String { case files, web, weather, actions, calendar, notes, screen, write, app, help, recall, github, deploys, linear, parts }
 
     /// Text work for the model from the command bar.
     enum Writing {
@@ -492,6 +492,20 @@ final class AssistantStore: ObservableObject {
                 return
             }
         }
+        // A parts list, or "buy these parts" with one copied: shopped for in a browser window.
+        if forced == nil, let request = PartsShopper.request(from: trimmed) {
+            task?.cancel()
+            var job = Job(query: trimmed, route: .parts)
+            switch request {
+            case .list(let bom):
+                PartsShopper.shared.start(bom)
+                job.state = .done
+            case .noList:
+                job.state = .failed("Copy your parts list first (rows from a spreadsheet, or a part number and quantity on each line), then ask again. Or paste it here.")
+            }
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = job }
+            return
+        }
         task?.cancel()
         // "What's the answer to this question": look at the screen now, before anything on it changes.
         // With a captured window ("Ask about this"), every question is about it.
@@ -706,7 +720,7 @@ final class AssistantStore: ObservableObject {
                 try await answerHelp(trimmed, id: id, useAI: useAI, progress: progress)
             case .recall:
                 try await answerRecall(trimmed, id: id, progress: progress)
-            case .write, .app, .github, .deploys, .linear:
+            case .write, .app, .github, .deploys, .linear, .parts:
                 break // writing jobs run through write(_:), app and GitHub ones above (run() is handed them by route)
             case .weather:
                 await progress("Checking the forecast")
