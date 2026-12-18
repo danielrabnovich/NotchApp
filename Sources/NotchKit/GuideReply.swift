@@ -31,6 +31,8 @@ public struct GuideSegment: Equatable, Sendable {
 ///
 /// `[CLICK:#12]` is Guide pressing control 12 for them (only ever a numbered control).
 ///
+/// `[DO: the goal]` has Guide do the whole task itself on the Mac, a step at a time; it isn't said.
+///
 /// In a walkthrough, `[NEXT]` at the end means there's another step once they've done this one, and
 /// `[DONE]` that the task is finished; neither is said or shown.
 public enum GuideReply {
@@ -70,6 +72,13 @@ public enum GuideReply {
             if !task.isEmpty { return (title, task) }
         }
         return ("", inner)
+    }
+
+    /// The task the reply has Guide do itself on the Mac (`[DO: goal]`), if it does.
+    public static func doIt(_ raw: String) -> String? {
+        guard let match = raw.firstMatch(of: /\[\s*DO\s*:([^\]]*)\]/.ignoresCase()) else { return nil }
+        let goal = String(match.output.1).trimmingCharacters(in: .whitespacesAndNewlines)
+        return goal.isEmpty ? nil : goal
     }
 
     /// Whether the reply hands them a step to do (`[NEXT]`), finishes the task (`[DONE]`), or neither.
@@ -158,7 +167,7 @@ public enum GuideReply {
         // A tag still streaming in.
         if let open = text.lastIndex(of: "["), !text[open...].contains("]") {
             let tail = text[open...].uppercased().filter { !$0.isWhitespace }
-            if (["[POINT", "[CLICK", "[AGENT", "[NEXT", "[DONE"] + fileTagNames.map { "[" + $0 }).contains(where: { tail.hasPrefix($0) || $0.hasPrefix(tail) }) { text = String(text[..<open]) }
+            if (["[POINT", "[CLICK", "[AGENT", "[NEXT", "[DONE", "[DO"] + fileTagNames.map { "[" + $0 }).contains(where: { tail.hasPrefix($0) || $0.hasPrefix(tail) }) { text = String(text[..<open]) }
         }
         return tidy(text)
     }
@@ -254,7 +263,7 @@ public enum GuideReply {
         }.joined(separator: "\n")
     }
 
-    nonisolated(unsafe) private static let tagPattern = /\[\s*(?:POINT\s*:[^\]\n]*|CLICK\s*:[^\]\n]*|AGENT\s*:[^\]]*|AGENT\s+(?:OPEN|STOP)\s*:\s*\d+|NEXT|DONE)\s*\]/.ignoresCase()
+    nonisolated(unsafe) private static let tagPattern = /\[\s*(?:POINT\s*:[^\]\n]*|CLICK\s*:[^\]\n]*|AGENT\s*:[^\]]*|DO\s*:[^\]]*|AGENT\s+(?:OPEN|STOP)\s*:\s*\d+|NEXT|DONE)\s*\]/.ignoresCase()
     nonisolated(unsafe) private static let flowPattern = /\[\s*(NEXT|DONE)\s*\]/.ignoresCase()
     private static let base: UInt32 = 0xF0000
     private static let enders: Set<Character> = [".", "!", "?", "…", "\n"]

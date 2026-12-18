@@ -36,7 +36,15 @@ final class GuideRemote {
         var found: [String] = []
         /// The step the phone shows now.
         var shown: GuideStep?
-        init(request: SyncRequest) { self.request = request }
+        /// The page's text from the last READ, for the model's next turn only.
+        var page: String?
+        /// Asked for on the Mac (by voice or typed to Guide), not from the phone: steps show under
+        /// the notch, and only risky ones wait for a yes.
+        let onMac: Bool
+        init(request: SyncRequest, onMac: Bool = false) {
+            self.request = request
+            self.onMac = onMac
+        }
     }
 
     private var runs: [UUID: Run] = [:]
@@ -80,6 +88,69 @@ final class GuideRemote {
         watchEscape()
         DebugHooks.log("Guide remote: start “\(request.text.prefix(120))”")
         run.task = Task { [weak self] in await self?.go(run) }
+    }
+
+    // MARK: On the Mac
+
+    /// The conversation Mac runs share for a few minutes, so "now do the same for the other one" follows on.
+    private var macConversation = (id: UUID(), at: Date.distantPast)
+
+    /// Guide doing a task on this Mac for them, asked by voice or typed: each step runs as it's chosen,
+    /// and one that sends, buys, deletes or can't be undone waits for them to say yes.
+    func startOnMac(goal: String) {
+        guard AXIsProcessTrusted() else {
+            GuideStore.shared.runEnded("NotchApp needs Accessibility to work your Mac's controls: System Settings › Privacy & Security › Accessibility.", ok: false)
+            return
+        }
+        guard runs.isEmpty else {
+            GuideStore.shared.runEnded("Guide is already doing something. Stop that first.", ok: false)
+            return
+        }
+        if Date().timeIntervalSince(macConversation.at) > 600 { macConversation.id = UUID() }
+        macConversation.at = Date()
+        let request = SyncRequest(conversation: macConversation.id, mode: .guide, text: goal)
+        let run = Run(request: request, onMac: true)
+        runs[request.id] = run
+        watchEscape()
+        DebugHooks.log("Guide mac: start “\(goal.prefix(160))”")
+        run.task = Task { [weak self] in await self?.go(run) }
+    }
+
+    var isRunningOnMac: Bool { runs.values.contains { $0.onMac } }
+
+    /// Their answer on the Mac to the step that's waiting (a button, or what they said).
+    func answerOnMac(_ decision: GuideAnswer.Decision, text: String? = nil) {
+        guard let run = runs.values.first(where: \.onMac) else { return }
+        DebugHooks.log("Guide mac: \(decision.rawValue)\(text.map { " “\($0)”" } ?? "")")
+        if decision == .stop {
+            run.task?.cancel()
+            stopped(run, onMac: true)
+            return
+        }
+        run.answer = GuideAnswer(run: run.request.id, step: run.number, decision: decision, text: text, point: nil)
+    }
+
+    /// Something they said while it works ("no, the blue one"): the model hears it next turn.
+    func noteOnMac(_ text: String) {
+        guard let run = runs.values.first(where: \.onMac) else { return }
+        run.notes.append("While you worked, they said: \(text)")
+        DebugHooks.log("Guide mac: note “\(text)”")
+    }
+
+    /// Words said to a step that's waiting, as an answer: yes, no, stop, done, or anything else (a reply).
+    static func decision(for said: String) -> GuideAnswer.Decision {
+        let t = said.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+        let words = Set(t.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        if t.count < 40 {
+            if !words.isDisjoint(with: ["stop", "cancel", "abort", "quit"]) { return .stop }
+            if ["no", "nope", "don't", "dont", "skip", "not that", "no thanks", "don't do it"].contains(t)
+                || t.hasPrefix("no ") || t.hasPrefix("don't") { return .skip }
+            let starts = ["yes", "yeah", "yep", "yup", "ok", "okay", "sure", "go ahead", "go for it", "do it", "please do",
+                          "confirm", "send it", "continue", "proceed", "approve", "sounds good", "that's right", "correct"]
+            if t == "go" || starts.contains(where: { t == $0 || t.hasPrefix($0 + " ") }) { return .approve }
+            if ["done", "i did it", "i've done it", "ive done it", "finished", "did it", "it's done", "its done"].contains(t) { return .didIt }
+        }
+        return .reply
     }
 
     func answer(_ request: SyncRequest) {
@@ -175,7 +246,7 @@ final class GuideRemote {
             let step = GuideStep(number: n, kind: plan.stepKind, say: plan.action.say, target: plan.fileTarget ?? plan.label,
                                  typing: plan.typing, files: plan.fileNames, risky: plan.risky, awaiting: true,
                                  image: fileStep ? nil : picture(scene, plan), app: scene.appName, log: run.log)
-            if plan.quiet || (run.safeOnes && plan.safe) {
+            if plan.quiet || (run.safeOnes && plan.safe) || (run.onMac && !plan.risky) {
                 var auto = step
                 auto.awaiting = false
                 auto.automatic = true
@@ -215,7 +286,7 @@ final class GuideRemote {
             guard !Task.isCancelled else { return }
             var working = step
             working.awaiting = false
-            working.automatic = plan.quiet || (run.safeOnes && plan.safe)
+            working.automatic = plan.quiet || (run.safeOnes && plan.safe) || (run.onMac && !plan.risky)
             progress(run, working)
             await perform(plan, run: run)
             run.misses = 0
@@ -256,7 +327,7 @@ final class GuideRemote {
                 run.answer = nil
                 return answer
             }
-            if Date().timeIntervalSince(checked) > 3 {
+            if !run.onMac, Date().timeIntervalSince(checked) > 3 {
                 checked = Date()
                 await MacSync.shared.syncNow()
             }
@@ -354,6 +425,14 @@ final class GuideRemote {
         case .wait:
             run.log.append("Waited")
             settle = .milliseconds(2500)
+        case .read:
+            if let pid, let text = BrowserDriver.frontPageText(pid: pid, limit: 60_000), !text.isEmpty {
+                run.page = PageReader.focus(text, on: nil, limit: 14_000)
+                run.log.append("Read the page (\(text.count) characters)")
+            } else {
+                run.log.append("Couldn't read a web page in the front window")
+            }
+            settle = .milliseconds(100)
         case .ask, .handoff, .done: break
         }
         if let last = run.log.last { DebugHooks.log("Guide remote: did: \(last)") }
@@ -381,13 +460,17 @@ final class GuideRemote {
         if !run.found.isEmpty {
             user += "\nYour last FIND listed (newest first):\n" + run.found.prefix(60).joined(separator: "\n") + "\n"
         }
+        if let page = run.page {
+            user += "\nThe whole page, from your READ (also what's scrolled out of view):\n\(page)\n"
+            run.page = nil
+        }
         if let correction { user += "\nYour last answer couldn't be used: \(correction)\n" }
         user += "\nThis is the screen now. Give the one next action."
         let reply = try await AITool.$current.withValue(.guide) {
-            try await OllamaClient.chatStream(system: Self.instructions(vision: vision), user: user,
+            try await OllamaClient.chatStream(system: Self.instructions(vision: vision, onMac: run.onMac), user: user,
                                               images: vision ? [scene.jpeg!] : [], temperature: 0.2, allowCloud: cloud) { _ in }
         }
-        DebugHooks.log("Guide remote → \(reply.prefix(300))")
+        DebugHooks.log("Guide \(run.onMac ? "mac" : "remote") → \(reply.prefix(300))")
         guard let action = GuideAction.parse(reply) else {
             run.misses += 1
             if run.misses >= 3 { return GuideAction(say: "", kind: .handoff("I couldn't work out the next step here. Could you do it, then tap I've Done It?")) }
@@ -397,12 +480,14 @@ final class GuideRemote {
         return action
     }
 
-    static func instructions(vision: Bool) -> String {
+    static func instructions(vision: Bool, onMac: Bool = false) -> String {
         """
-        You are Guide, working the user's Mac for them while they watch from their iPhone. Each turn you get their \
-        goal, the steps taken so far, and the screen now: \(vision ? "a picture of it, " : "")a numbered list of the \
-        controls on it with their centres, and the front window's text. Choose exactly one next action. They see a \
-        picture of the screen with your target outlined, and approve every action on their phone before it runs.
+        You are Guide, working the user's Mac for them while they \(onMac ? "watch, perhaps using only their voice" : "watch from their iPhone"). \
+        Each turn you get their goal, the steps taken so far, and the screen now: \(vision ? "a picture of it, " : "")a \
+        numbered list of the controls on it with their centres, and the front window's text. Choose exactly one next \
+        action. \(onMac
+            ? "Do the whole task yourself: each step runs as soon as you choose it, while a pointer shows them where. A step marked Confirm waits for them to say yes."
+            : "They see a picture of the screen with your target outlined, and approve every action on their phone before it runs.")
 
         Reply with one short sentence for them saying what you'll do (and why, if it isn't obvious), then exactly one \
         tag on its own line:
@@ -420,6 +505,8 @@ final class GuideRemote {
         [OPEN:https://example.com/page] open a web address in their browser, [OPEN:App Name] an app, or \
         [OPEN:~/Desktop/Receipts] a folder in Finder (or a file in its app)
         [WAIT] wait for something to finish loading
+        [READ] read the whole web page in the front browser window, also what's scrolled out of view (prices, a long \
+        list, an article); its text comes back to you next turn. On a web page, READ before scrolling around to find things
         Files: anything that finds, makes, moves, copies, renames or trashes files or folders is done with these, \
         never by opening Finder or clicking through windows (they're exact, and one step instead of many). Only open \
         Finder when they ask to see something there:
@@ -443,8 +530,9 @@ final class GuideRemote {
         use [KEY:return] as the next step. Fill a form a field at a time with TYPE.
         - Prefer the quickest sure way: open a known web address with OPEN instead of hunting through menus.
         - If the last step didn't work (the screen didn't change as expected), try another way. Don't repeat a failing step.
-        - Say plainly what a step that deletes, pays, sends, publishes or can't be undone will do; they'll be asked to \
-        confirm it.
+        - A step that sends, submits, posts, publishes, shares, books, buys, pays, deletes or can't be undone (pressing \
+        return to send a message or submit a form counts) starts its sentence with "Confirm:" and says plainly what it \
+        will do, so they're asked first: "Confirm: send the email to Dana."
         - When it's unclear whether something counts as what they asked for (is an invoice a receipt?), ASK rather \
         than leave it out or put it in on a guess.
         - Downloads go to their Downloads folder; say so when you're done.
@@ -460,7 +548,7 @@ final class GuideRemote {
     /// A live view: the screen after the last step, on the phone while the model works out the
     /// next one (which can take a while), instead of the picture from before it.
     private func showAfter(_ run: Run, scene: GuideScene, locked: Bool) {
-        guard !locked, var shown = run.shown, !shown.awaiting, !shown.isFinal,
+        guard !run.onMac, !locked, var shown = run.shown, !shown.awaiting, !shown.isFinal,
               let image = Self.annotate(scene, outline: nil) else { return }
         shown.image = image
         shown.app = scene.appName
@@ -470,7 +558,11 @@ final class GuideRemote {
 
     private func progress(_ run: Run, _ step: GuideStep) {
         run.shown = step
-        PhoneRequests.shared.guideUpdate(run.request, state: .working, step: step)
+        if run.onMac {
+            GuideStore.shared.runStep(step)
+        } else {
+            PhoneRequests.shared.guideUpdate(run.request, state: .working, step: step)
+        }
         #if NOTCH_DEBUG
         // Each step's picture beside the debug log, to check what the phone is shown.
         if UserDefaults.standard.bool(forKey: "debugHooks"), let image = step.image {
@@ -492,6 +584,11 @@ final class GuideRemote {
     private func finish(_ run: Run, kind: GuideStep.Kind, say: String, scene: GuideScene? = nil) {
         GuideOverlay.shared.hide()
         remember(run, ended: kind == .done ? "Done: \(say)" : "It stopped: \(say)")
+        if run.onMac {
+            GuideStore.shared.runEnded(say, ok: kind == .done)
+            DebugHooks.log("Guide mac: \(kind.rawValue): \(say)")
+            return
+        }
         let step = GuideStep(number: run.number, kind: kind, say: say, image: scene.flatMap { Self.annotate($0, outline: nil) },
                              app: scene?.appName, log: run.log)
         PhoneRequests.shared.guideUpdate(run.request, state: kind == .done ? .done : .failed, step: step, text: say)
@@ -523,6 +620,10 @@ final class GuideRemote {
         let say = onMac ? "Stopped on the Mac." : "Stopped."
         remember(run, ended: "They stopped it.")
         DebugHooks.log("Guide remote: \(say)")
+        if run.onMac {
+            GuideStore.shared.runEnded("Stopped.", ok: true)
+            return
+        }
         PhoneRequests.shared.guideUpdate(run.request, state: .done,
                                          step: GuideStep(number: run.number, kind: .stopped, say: say, log: run.log), text: say)
     }
@@ -771,7 +872,7 @@ private struct Plan {
         case .key: .key
         case .scroll: .scroll
         case .open: .open
-        case .wait: .wait
+        case .wait, .read: .wait
         case .ask: .ask
         case .handoff: .handoff
         case .done: .done
@@ -780,6 +881,8 @@ private struct Plan {
 
     /// Deletes, buys, sends, signs out, quits…: always asked, in red.
     var risky: Bool {
+        // The model marks what sends, buys or can't be undone, a control's name aside (Return in a form).
+        if action.say.lowercased().hasPrefix("confirm") { return true }
         if let label, !GuideStore.mayPress(label) { return true }
         // Dropped on the Trash, say.
         if let dropLabel, !GuideStore.mayPress(dropLabel) { return true }
@@ -797,7 +900,7 @@ private struct Plan {
     /// changes by them, and asking for each made a run twice as long.
     var quiet: Bool {
         switch action.kind {
-        case .wait, .scroll, .rightClick, .find: return true // A menu opening, or a folder read, changes nothing.
+        case .wait, .scroll, .rightClick, .find, .read: return true // A menu opening, or a folder or page read, changes nothing.
         case .makeFolder(let path):
             // Already there: nothing to change, so nothing to ask.
             var isDir: ObjCBool = false
@@ -862,6 +965,8 @@ struct GuideAction: Equatable {
         case scroll(Int, down: Bool)
         case open(String)
         case wait
+        /// The whole web page in the front browser window, as text, for the next turn.
+        case read
         case ask(String)
         case handoff(String)
         case done(String)
@@ -878,7 +983,7 @@ struct GuideAction: Equatable {
         }
     }
 
-    private static let tags = ["CLICK", "DOUBLECLICK", "RIGHTCLICK", "DRAG", "TYPE", "KEY", "SCROLL", "OPEN", "WAIT", "ASK", "HANDOFF", "DONE",
+    private static let tags = ["CLICK", "DOUBLECLICK", "RIGHTCLICK", "DRAG", "TYPE", "KEY", "SCROLL", "OPEN", "WAIT", "READ", "ASK", "HANDOFF", "DONE",
                                "FIND", "MKDIR", "MOVE", "COPY", "RENAME", "TRASH"]
 
     /// The first tag in the reply, and the words around it as what to tell them. Nil without one.
@@ -896,7 +1001,7 @@ struct GuideAction: Equatable {
         if body.hasPrefix(":") { body.removeFirst() }
         // What's said around it, without any further tags.
         let say = (reply[..<open.start] + reply[reply.index(after: close)...])
-            .replacingOccurrences(of: #"\[(CLICK|DOUBLECLICK|RIGHTCLICK|DRAG|TYPE|KEY|SCROLL|OPEN|WAIT|ASK|HANDOFF|DONE|FIND|MKDIR|MOVE|COPY|RENAME|TRASH)[^\]]*\]"#, with: "",
+            .replacingOccurrences(of: #"\[(CLICK|DOUBLECLICK|RIGHTCLICK|DRAG|TYPE|KEY|SCROLL|OPEN|WAIT|READ|ASK|HANDOFF|DONE|FIND|MKDIR|MOVE|COPY|RENAME|TRASH)[^\]]*\]"#, with: "",
                                   options: [.regularExpression, .caseInsensitive])
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -976,6 +1081,7 @@ struct GuideAction: Equatable {
             guard !target.isEmpty else { return nil }
             kind = .open(target)
         case "WAIT": kind = .wait
+        case "READ": kind = .read
         case "ASK": kind = .ask(body.trimmingCharacters(in: .whitespaces).isEmpty ? say : body.trimmingCharacters(in: .whitespaces))
         case "HANDOFF": kind = .handoff(body.trimmingCharacters(in: .whitespaces).isEmpty ? say : body.trimmingCharacters(in: .whitespaces))
         case "DONE": kind = .done(body.trimmingCharacters(in: .whitespaces))
@@ -1031,6 +1137,7 @@ struct GuideAction: Equatable {
         case .scroll(_, let down): "Scroll \(down ? "down" : "up")."
         case .open(let target): "Open \(target)."
         case .wait: "Wait for it to load."
+        case .read: "Read the page."
         case .ask(let q): q
         case .handoff(let what): what
         case .done(let what): what.isEmpty ? "Done." : what

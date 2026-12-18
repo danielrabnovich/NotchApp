@@ -261,3 +261,25 @@ extension GuideFilesTests {
         #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent("Music/Filament").path))
     }
 }
+
+/// Guide doing a task on the Mac: READ, and what a spoken answer to a waiting step means.
+@MainActor
+struct GuideMacRunTests {
+    @Test func readReadsThePage() {
+        let a = GuideAction.parse("The prices are further down, so I'll read the whole page.\n[READ]")
+        #expect(a == GuideAction(say: "The prices are further down, so I'll read the whole page.", kind: .read))
+    }
+
+    @Test func spokenAnswers() {
+        #expect(GuideRemote.decision(for: "Yes.") == .approve)
+        #expect(GuideRemote.decision(for: "yeah go ahead") == .approve)
+        #expect(GuideRemote.decision(for: "OK") == .approve)
+        #expect(GuideRemote.decision(for: "No") == .skip)
+        #expect(GuideRemote.decision(for: "don't send it") == .skip)
+        #expect(GuideRemote.decision(for: "Stop") == .stop)
+        #expect(GuideRemote.decision(for: "cancel that") == .stop)
+        #expect(GuideRemote.decision(for: "Done") == .didIt)
+        #expect(GuideRemote.decision(for: "use the work account instead") == .reply)
+        #expect(GuideRemote.decision(for: "the blue one, the one with free shipping and next day delivery please") == .reply)
+    }
+}

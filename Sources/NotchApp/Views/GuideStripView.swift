@@ -1,4 +1,5 @@
 import SwiftUI
+import NotchSync
 
 /// Guide under the closed notch: what you're saying while you hold the key, then what it's looking
 /// at, then the sentence it's saying. Hover for a button to stop it.
@@ -37,6 +38,16 @@ struct GuideStripView: View {
                         .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
                     Text("Nothing changes until you OK it below.").foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
+                case .doing:
+                    if let step = guide.runStepShown {
+                        (Text(step.waiting ? (step.risky ? "Confirm  " : "Your turn  ") : "Step \(step.number)  ")
+                            .foregroundStyle(step.risky && step.waiting ? Color.orange : Color.accentColor)
+                         + Text(Self.plain(step.say)).foregroundStyle(.white.opacity(0.95)))
+                            .lineLimit(2).truncationMode(.tail).minimumScaleFactor(0.85)
+                            .animation(.easeOut(duration: 0.15), value: step.say)
+                    } else {
+                        Text("Working on it…").foregroundStyle(.white.opacity(0.8))
+                    }
                 case .failed(let message):
                     Text(message).foregroundStyle(.orange.opacity(0.9)).lineLimit(2).minimumScaleFactor(0.85)
                 case .idle:
@@ -45,6 +56,9 @@ struct GuideStripView: View {
             }
             .font(.system(size: 12.5, weight: .medium))
             .frame(maxWidth: .infinity, alignment: .leading)
+            if guide.phase == .doing, let step = guide.runStepShown, step.waiting {
+                answerButtons(step)
+            }
             if hovering {
                 if guide.canContinueOnPhone {
                     Button { guide.continueOnPhone() } label: {
@@ -90,6 +104,30 @@ struct GuideStripView: View {
         }
     }
 
+    /// For a step waiting on them (they can also just say it): Yes or Skip for a risky one,
+    /// I've Done It for a hand-off; a question is answered by voice or the keyboard button.
+    @ViewBuilder private func answerButtons(_ step: GuideStore.RunStep) -> some View {
+        HStack(spacing: 6) {
+            switch step.kind {
+            case .handoff:
+                StripButton(title: "I've Done It", prominent: true) { GuideRemote.shared.answerOnMac(.didIt) }
+            case .ask:
+                StripButton(title: "Answer", prominent: true) { GuideTypeBox.shared.open() }
+            default:
+                StripButton(title: "Skip", prominent: false) { GuideRemote.shared.answerOnMac(.skip) }
+                StripButton(title: "Yes", prominent: true) { GuideRemote.shared.answerOnMac(.approve) }
+            }
+        }
+    }
+
+    /// "Confirm: send it" reads as "Send it" after the orange Confirm.
+    static func plain(_ say: String) -> String {
+        guard say.lowercased().hasPrefix("confirm") else { return say }
+        var rest = say.dropFirst("confirm".count).drop { $0 == ":" || $0 == " " }
+        if let first = rest.first { rest = Substring(first.uppercased()) + rest.dropFirst() }
+        return String(rest)
+    }
+
     private var isWaiting: Bool {
         if case .waiting = guide.phase { true } else { false }
     }
@@ -117,6 +155,11 @@ struct GuideStripView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
                 .symbolEffect(.pulse, options: .repeating)
+        case .doing:
+            Image(systemName: guide.runStepShown?.waiting == true ? "hand.raised" : "cursorarrow.click.2")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(guide.runStepShown.map { $0.waiting && $0.risky } == true ? Color.orange : Color.accentColor)
+                .symbolEffect(.pulse, options: .repeating, isActive: guide.runStepShown?.waiting != true)
         case .answering, .idle:
             Image(systemName: "cursorarrow.rays")
                 .font(.system(size: 13, weight: .semibold))
@@ -145,5 +188,24 @@ private struct LevelBars: View {
         .frame(height: 14)
         .animation(.easeOut(duration: 0.08), value: level)
         .accessibilityLabel("Listening")
+    }
+}
+
+/// A small capsule button on the strip.
+private struct StripButton: View {
+    let title: String
+    let prominent: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(prominent ? .black : .white.opacity(0.85))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(prominent ? Color.white.opacity(0.92) : Color.white.opacity(0.14)))
+        }
+        .buttonStyle(.plain)
     }
 }

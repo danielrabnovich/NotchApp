@@ -177,10 +177,26 @@ final class BrowserDriver {
         }
         if found == nil, let window = titled.first ?? AXReader.value(app, kAXMainWindowAttribute) { found = webArea(in: window) }
         guard let (page, url) = found else { return nil }
+        return Page(url: url, title: title, text: text(of: page, limit: limit))
+    }
+
+    /// The page in the front window of a browser (any app showing a web page), as text, or nil when
+    /// it shows none. For Guide's READ: the whole page, also what's scrolled out of view.
+    nonisolated static func frontPageText(pid: pid_t, limit: Int) -> String? {
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        AXUIElementSetMessagingTimeout(app, 1.0)
+        guard let window: AXUIElement = AXReader.value(app, kAXFocusedWindowAttribute) ?? AXReader.value(app, kAXMainWindowAttribute),
+              let (page, url) = webArea(in: window) else { return nil }
+        let title: String = AXReader.value(page, kAXTitleAttribute) ?? ""
+        return "Address: \(url)\(title.isEmpty ? "" : "\nTitle: \(title)")\n" + text(of: page, limit: limit)
+    }
+
+    /// A web area's text: headings, text, buttons as [label], fields as [field value], links as "text <address>".
+    nonisolated private static func text(of page: AXUIElement, limit: Int) -> String {
         var nodes = 0
         var lines: [String] = []
         var chars = 0
-        nodes = 0
         let deadline = Date().addingTimeInterval(4)
         func walk(_ e: AXUIElement, _ depth: Int) {
             guard depth < 80, nodes < 12_000, chars < limit, Date() < deadline else { return }
@@ -207,7 +223,7 @@ final class BrowserDriver {
             for c in (AXReader.value(e, kAXChildrenAttribute) as [AXUIElement]?) ?? [] { walk(c, depth + 1) }
         }
         walk(page, 0)
-        return Page(url: url, title: title, text: lines.joined(separator: "\n"))
+        return lines.joined(separator: "\n")
     }
 
     /// A window's page: the web area with a web address (Vivaldi's own controls are a web page too).

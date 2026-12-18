@@ -302,6 +302,11 @@ enum DebugHooks {
                 GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
             }
         case "guidestop": GuideStore.shared.cancel()
+        case "guidedo": GuideRemote.shared.startOnMac(goal: parts.dropFirst().joined(separator: " ")) // guidedo <goal>: Guide does it on this Mac
+        case "guidesay": // guidesay <words>: as if said to a Mac run's waiting step (yes, no, done, stop, or anything)
+            let said = parts.dropFirst().joined(separator: " ")
+            let decision = GuideRemote.decision(for: said)
+            GuideRemote.shared.answerOnMac(decision, text: decision == .reply ? said : nil)
         case "guideblind": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " "), picture: false) // guide without the screenshot
         case "guidefilesok": GuideStore.shared.confirmFiles()       // the OK on Guide's file list
         case "guidefilescancel": GuideStore.shared.cancelFiles()

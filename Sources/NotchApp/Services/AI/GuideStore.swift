@@ -1,6 +1,7 @@
 @preconcurrency import AVFoundation
 import IOKit
 import AppKit
+import NotchSync
 import NotchKit
 
 /// Guide: hold a key, ask out loud about what's on screen, and get a spoken answer while a pointer
@@ -28,8 +29,23 @@ final class GuideStore: ObservableObject {
         case waiting(Int)
         /// File changes are laid out under the strip, waiting for an OK (or a Cancel).
         case confirming
+        /// Doing a task for them (`[DO:…]`): the step under way, or one waiting on them (`runStep`).
+        case doing
         case failed(String)
     }
+
+    /// The step of a task Guide is doing for them, as the strip shows it.
+    struct RunStep: Equatable {
+        let number: Int
+        let say: String
+        /// Waiting on them: a yes for a risky step, a hand-off, or an answer.
+        let waiting: Bool
+        let kind: GuideStep.Kind
+        let risky: Bool
+    }
+    @Published private(set) var runStepShown: RunStep?
+    /// The voice is asking them about a step: once it's said, Guide listens for the answer.
+    private var listenAfterVoice = false
 
     @Published private(set) var phase: Phase = .idle
     /// What's been said so far, while listening.
@@ -157,6 +173,7 @@ final class GuideStore: ObservableObject {
     func ask(typed question: String, area: CGRect? = nil, picture: Bool = true) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty else { return }
+        if GuideRemote.shared.isRunningOnMac { return answerRun(question) }
         stopAll()
         heard = question
         reply = ""
@@ -183,6 +200,7 @@ final class GuideStore: ObservableObject {
 
     /// Stops everything: listening, thinking, talking, pointing.
     func cancel() {
+        if GuideRemote.shared.isRunningOnMac { GuideRemote.shared.answerOnMac(.stop) }
         stopAll()
         endWalkthrough()
         hide()
@@ -288,6 +306,12 @@ final class GuideStore: ObservableObject {
                 guard guide.phase == .listening else { return }
                 // Nothing said: let it go quietly, unless the mic is off (then say so).
                 let deaf = (guide.relay?.buffers ?? 0) >= 6 && (guide.relay?.peak ?? 1) == 0
+                if guide.heard.isEmpty, !deaf, GuideRemote.shared.isRunningOnMac {
+                    // No answer to a step: it stays waiting, on the strip.
+                    guide.stopMic()
+                    guide.show(.doing)
+                    return
+                }
                 guide.heard.isEmpty && !deaf ? guide.cancel() : guide.finishListening()
             }
         }
@@ -346,8 +370,64 @@ final class GuideStore: ObservableObject {
                 }
                 return
             }
+            if GuideRemote.shared.isRunningOnMac { return answerRun(question) }
             await ask(question)
         }
+    }
+
+    // MARK: - Doing it for them
+
+    /// What they said (or typed) while Guide does a task: the answer to a step that's waiting
+    /// (yes, no, done, stop, or words for the model), else a note it hears next turn.
+    private func answerRun(_ said: String) {
+        heard = ""
+        show(.doing)
+        if runStepShown?.waiting == true {
+            let decision = GuideRemote.decision(for: said)
+            GuideRemote.shared.answerOnMac(decision, text: decision == .reply ? said : nil)
+        } else {
+            GuideRemote.shared.noteOnMac(said)
+        }
+    }
+
+    /// A step of the task, from `GuideRemote`: shown under the notch; one that waits on them is
+    /// said, and then Guide listens for the answer.
+    func runStep(_ step: GuideStep) {
+        let shown = RunStep(number: step.number, say: step.say, waiting: step.awaiting, kind: step.kind, risky: step.risky)
+        guard shown != runStepShown else { return }
+        runStepShown = shown
+        if phase != .listening { show(.doing) }
+        guard step.awaiting else { return }
+        let ask: String = switch step.kind {
+        case .handoff: step.say + " Say done when you have."
+        case .ask: step.say
+        default: step.say + " Shall I? Say yes or no."
+        }
+        if AppSettings.shared.guideVoice == .spoken {
+            GuideVoice.shared.stop()
+            listenAfterVoice = true
+            GuideVoice.shared.say(GuideReply.speakable(ask)) {}
+        } else {
+            listenForAnswer()
+        }
+    }
+
+    /// The task's over (done, stopped or failed): the strip says how, as an answer would.
+    func runEnded(_ say: String, ok: Bool) {
+        runStepShown = nil
+        listenAfterVoice = false
+        stopMic()
+        note(answer: say)
+        if ok { tell(say) } else { fail(say, for: 6) }
+    }
+
+    /// Hands-free, for the answer to a step: a pause ends it, as after a tap of the Guide key.
+    private func listenForAnswer() {
+        guard GuideRemote.shared.isRunningOnMac, phase != .listening else { return }
+        startListening()
+        guard phase == .listening else { return }
+        handsFree = true
+        armPauseTimer(after: 8)
     }
 
     /// What to say when the mic gives nothing at all, by what's most likely.
@@ -436,6 +516,12 @@ final class GuideStore: ObservableObject {
             note(answer: GuideReply.readable(answer, final: true) + (job.map { "\n\nProposed:\n" + $0.transcript } ?? ""))
             DebugHooks.log("Guide → \(answer.prefix(300))")
             if AppSettings.shared.guideAgents, let job = GuideReply.agent(answer) { startAgent(job) }
+            if AppSettings.shared.guideClicks, let task = GuideReply.doIt(answer) {
+                goal = nil
+                step = 0
+                awaitingStep = false
+                GuideRemote.shared.startOnMac(goal: task)
+            }
             for command in GuideReply.agentCommands(answer) { runAgentCommand(command) }
             history = Array(history.filter { Date().timeIntervalSince($0.at) < 300 }.suffix(goal == nil ? 3 : 8))
                 + [Exchange(question: stepDone.map { "(\($0))" } ?? question, answer: GuideReply.readable(answer), at: Date())]
@@ -541,6 +627,11 @@ final class GuideStore: ObservableObject {
 
     /// The voice is done (or there is none): the reply stays up a little, then everything goes.
     private func voiceFinished() {
+        if listenAfterVoice {
+            listenAfterVoice = false
+            if runStepShown?.waiting == true { listenForAnswer() }
+            return
+        }
         guard phase == .answering, replyDone else { return }
         if let job = fileJob, job.state == .proposed {
             // Their turn: the list stays up until they OK or cancel it.
@@ -951,11 +1042,13 @@ final class GuideStore: ObservableObject {
 
     static let clickRules = """
 
-        Doing it for them: only when they ask you to do it ("do it", "click it for me", "you do it", "just do it"), \
-        you may press a control yourself with [CLICK:#12] in place of [POINT:#12], and say what you're clicking. Only \
-        numbered controls. Never click anything that deletes, buys, pays, sends, posts, shares, signs out, quits, \
-        restarts, grants a permission or can't be undone: point at it and let them press it. If they asked you to do \
-        the whole thing, keep clicking a step at a time and end with [NEXT] until it's done.
+        Doing it for them: when they ask you to do something rather than explain it ("do it", "click it for me", \
+        "open my email and reply to Sam", "find a USB-C cable on Amazon and add it to my cart", "turn on dark mode"), \
+        do it. For one click on a numbered control, press it with [CLICK:#12] in place of [POINT:#12] and say what you're \
+        clicking. Anything more (several steps, typing, another app or a web page), say in one short sentence what you'll \
+        do, then end with [DO: their goal written out in full, with what's on screen that it needs: names, addresses, \
+        the app]. Guide then does it a step at a time on its own while they watch, and asks them first before anything \
+        that sends, buys, deletes, posts or can't be undone. Never [CLICK] anything like that yourself.
         """
 
     static let stepRules = """

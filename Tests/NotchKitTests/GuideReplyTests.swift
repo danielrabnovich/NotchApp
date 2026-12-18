@@ -141,4 +141,13 @@ import Testing
         #expect(s.map(\.text) == ["Here's Downloads.", "I'll rename them."])
         #expect(s[0].points == [.element(4)])
     }
+
+    @Test func doTagIsTheGoalAndNotSaid() {
+        let reply = "I'll find it and add it to your cart. [DO: open amazon.com, search for USB-C cable 2m, add the cheapest to the cart]"
+        #expect(GuideReply.doIt(reply) == "open amazon.com, search for USB-C cable 2m, add the cheapest to the cart")
+        #expect(GuideReply.readable(reply, final: true) == "I'll find it and add it to your cart.")
+        #expect(GuideReply.flow(reply) == .none)
+        #expect(GuideReply.doIt("Done. [DONE]") == nil)
+        #expect(GuideReply.readable("On it. [DO: something", final: false) == "On it.")
+    }
 }
