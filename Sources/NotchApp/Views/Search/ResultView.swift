@@ -197,7 +197,7 @@ struct RouteFooter: View {
         case .deploys?: ("triangle.fill", VercelService.shared.connection.user.map { "Vercel, as \($0)" } ?? "Vercel")
         case .linear?: ("circle.lefthalf.filled", LinearService.shared.connection.user.map { "Linear, as \($0)" } ?? "Linear")
         case .write?: ("character.bubble", "Written by \(!AppSettings.shared.aiProvider.isCloud ? "the model on this Mac" : AppSettings.shared.aiProvider.shortName)")
-        case .web? where job.fromKnowledge: ("sparkle", "From \(AppSettings.shared.route(for: .search).provider.shortName), no web search")
+        case .web? where job.fromKnowledge: ("sparkle", "From \(KnownAnswer.modelName), no web search")
         default: ("globe", "Searched the web")
         }
     }

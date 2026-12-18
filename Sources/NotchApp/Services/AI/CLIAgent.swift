@@ -289,7 +289,7 @@ enum CLIAgent {
         payload.append(0x0A)
 
         let state = StreamState()
-        let outcome = try await runStreaming(c, args: args, stdin: payload) { line in
+        let outcome = try await runStreaming(c, args: args, stdin: payload, spare: true) { line in
             guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
             switch obj["type"] as? String {
             case "stream_event":
@@ -476,7 +476,7 @@ enum CLIAgent {
     private struct Outcome { let code: Int32; let stderr: String }
 
     /// Lets cancellation and the time limit stop a running CLI.
-    private final class ProcessBox: @unchecked Sendable {
+    fileprivate final class ProcessBox: @unchecked Sendable {
         let process = Process()
         private let lock = NSLock()
         private var exited = false
@@ -516,7 +516,7 @@ enum CLIAgent {
     }
 
     /// Collects the end of stderr for error messages, from the pipe's handler thread.
-    private final class Tail: @unchecked Sendable {
+    fileprivate final class Tail: @unchecked Sendable {
         private let lock = NSLock()
         private var data = Data()
         func add(_ d: Data) {
@@ -530,11 +530,14 @@ enum CLIAgent {
         }
     }
 
-    /// Runs the CLI, feeding `stdin` and handing each stdout line to `onLine`. Stops the process
-    /// if the task is cancelled or it runs past the time limit.
-    private static func runStreaming(_ c: Config, args: [String], stdin: Data, timeout: TimeInterval = 300, in folder: URL? = nil,
-                                     started: (@Sendable (pid_t) -> Void)? = nil,
-                                     onLine: @escaping @Sendable (String) async -> Void) async throws -> Outcome {
+    /// A started CLI and its pipes.
+    fileprivate struct Launched: @unchecked Sendable {
+        let box: ProcessBox
+        let input: Pipe, output: Pipe, errors: Pipe
+        let tail: Tail
+    }
+
+    fileprivate static func launch(_ c: Config, args: [String], in folder: URL? = nil) throws -> Launched {
         let box = ProcessBox()
         let p = box.process
         p.executableURL = URL(fileURLWithPath: c.executable)
@@ -556,9 +559,28 @@ enum CLIAgent {
             errors.fileHandleForReading.readabilityHandler = nil
             throw CLIError(message: "Couldn't start \(c.tool.name) at \(c.executable).")
         }
+        return Launched(box: box, input: input, output: output, errors: errors, tail: tail)
+    }
+
+    /// Runs the CLI, feeding `stdin` and handing each stdout line to `onLine`. Stops the process
+    /// if the task is cancelled or it runs past the time limit. With `spare`, a copy started
+    /// earlier with the same arguments is used when there is one (Spares), and another is started
+    /// for next time.
+    private static func runStreaming(_ c: Config, args: [String], stdin: Data, timeout: TimeInterval = 300, in folder: URL? = nil,
+                                     spare: Bool = false,
+                                     started: (@Sendable (pid_t) -> Void)? = nil,
+                                     onLine: @escaping @Sendable (String) async -> Void) async throws -> Outcome {
+        let launched: Launched
+        if spare, folder == nil, let ready = Spares.shared.take(c, args: args) {
+            launched = ready
+        } else {
+            launched = try launch(c, args: args, in: folder)
+        }
+        if spare, folder == nil { Spares.shared.remember(c, args: args) }
+        let box = launched.box, p = box.process, tail = launched.tail
         started?(p.processIdentifier)
         // Written off this task so a large prompt (pictures) can't block on a full pipe.
-        let writer = input.fileHandleForWriting
+        let writer = launched.input.fileHandleForWriting
         DispatchQueue.global(qos: .userInitiated).async {
             try? writer.write(contentsOf: stdin)
             try? writer.close()
@@ -567,11 +589,13 @@ enum CLIAgent {
         DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
         defer {
             killer.cancel()
-            errors.fileHandleForReading.readabilityHandler = nil
+            launched.errors.fileHandleForReading.readabilityHandler = nil
+            // The next call like this one starts from a process that's already up.
+            if spare, folder == nil { Spares.shared.prepare(c, args: args) }
         }
 
         try await withTaskCancellationHandler {
-            for try await line in output.fileHandleForReading.bytes.lines {
+            for try await line in launched.output.fileHandleForReading.bytes.lines {
                 try Task.checkCancellation()
                 await onLine(line)
             }
@@ -581,6 +605,78 @@ enum CLIAgent {
         await box.exit()
         try Task.checkCancellation()
         return Outcome(code: p.terminationStatus, stderr: String(tail.text.suffix(600)))
+    }
+
+    /// `claude -p` processes started before they're needed, each waiting on stdin for its one
+    /// message: Claude Code takes about 0.4 s to start (more after the Mac has been idle), so a
+    /// search answers that much sooner. One per set of arguments (a feature's instructions and
+    /// model), at most two, each stopped after five minutes unused. A waiting one uses about
+    /// 145 MB and no CPU; if NotchApp quits, its stdin closes and it exits by itself.
+    final class Spares: @unchecked Sendable {
+        static let shared = Spares()
+        private struct Entry { let launched: Launched; let started: Date }
+        private let lock = NSLock()
+        private var ready: [String: Entry] = [:]
+        /// Recent calls' arguments, newest last, so typing in Search can start them early.
+        private var recent: [(key: String, config: Config, args: [String])] = []
+        static let limit = 2
+        static let lifetime: TimeInterval = 300
+
+        private func key(_ c: Config, _ args: [String]) -> String { ([c.executable] + args).joined(separator: "\u{1}") }
+
+        /// A started process for these arguments, if one is waiting and still running.
+        fileprivate func take(_ c: Config, args: [String]) -> Launched? {
+            let k = key(c, args)
+            lock.lock(); let entry = ready.removeValue(forKey: k); lock.unlock()
+            guard let entry else { return nil }
+            guard entry.launched.box.process.isRunning, Date().timeIntervalSince(entry.started) < Self.lifetime else {
+                entry.launched.box.stop()
+                return nil
+            }
+            return entry.launched
+        }
+
+        func remember(_ c: Config, args: [String]) {
+            let k = key(c, args)
+            lock.lock(); defer { lock.unlock() }
+            recent.removeAll { $0.key == k }
+            recent.append((k, c, args))
+            if recent.count > Self.limit { recent.removeFirst(recent.count - Self.limit) }
+        }
+
+        /// Starts one for these arguments unless one is waiting.
+        func prepare(_ c: Config, args: [String]) {
+            let k = key(c, args)
+            lock.lock()
+            if let entry = ready[k], entry.launched.box.process.isRunning { lock.unlock(); return }
+            lock.unlock()
+            guard let launched = try? CLIAgent.launch(c, args: args) else { return }
+            lock.lock()
+            ready[k] = Entry(launched: launched, started: Date())
+            // Only the most recent kinds of call keep one.
+            let keep = Set(recent.map(\.key)).union([k])
+            let extra = ready.filter { !keep.contains($0.key) }
+            for (old, _) in extra { ready.removeValue(forKey: old) }
+            lock.unlock()
+            for (_, entry) in extra { entry.launched.box.stop() }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + Self.lifetime) { [weak self] in self?.expire() }
+        }
+
+        /// Search is being typed into: have the recent kinds of call ready.
+        func warmUp() {
+            lock.lock(); let wanted = recent; lock.unlock()
+            for r in wanted { prepare(r.config, args: r.args) }
+        }
+
+        private func expire() {
+            lock.lock()
+            let old = ready.filter { Date().timeIntervalSince($0.value.started) >= Self.lifetime - 1 || !$0.value.launched.box.process.isRunning }
+            for (k, _) in old { ready.removeValue(forKey: k) }
+            lock.unlock()
+            for (_, entry) in old { entry.launched.box.stop() }
+        }
+
+        var waiting: Int { lock.lock(); defer { lock.unlock() }; return ready.count }
     }
 
     /// Runs a short CLI command (status checks) and returns its exit code and output.

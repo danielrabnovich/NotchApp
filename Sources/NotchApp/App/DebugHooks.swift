@@ -205,6 +205,42 @@ enum DebugHooks {
                 DebugHooks.log("ROUTELEARNED \(m.learned.count): " + m.learned.map { "\($0.query) → \($0.route) ×\($0.count)" }.joined(separator: " | ")
                                + " || \(m.lastTraining ?? "not retrained") || personal model: \(m.personalModel != nil)")
             }
+        case "fixtures": // fixtures <edge.json> | off: Search sees that file's made-up events, notes and files until "off"
+            if parts[safe: 1] == "off" { PersonalContext.fixtures = nil }
+            else if let data = try? Data(contentsOf: URL(fileURLWithPath: parts.dropFirst().joined(separator: " "))),
+                    let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                    let fixtures = root["fixtures"] as? [String: [String]] {
+                PersonalContext.fixtures = fixtures.flatMap { kind, titles in
+                    titles.compactMap { t in PersonalMatch.Kind(rawValue: kind).map { PersonalContext.Item(kind: $0, title: t, detail: "Fri, Dec 19") } }
+                }
+            }
+        case "spares": log("SPARES waiting \(CLIAgent.Spares.shared.waiting)")
+        case "knownbench": // knownbench <known.jsonl> <out.tsv>: KnownAnswer on each question with the current model, nothing searched
+            if parts.count >= 3 {
+                let input = URL(fileURLWithPath: parts[1]), output = URL(fileURLWithPath: parts[2])
+                Task { @MainActor in
+                    let lines = (try? String(contentsOf: input, encoding: .utf8))?.split(separator: "\n") ?? []
+                    var out = "q\twant_search\tkeywords\tneeds_web\toutcome\tms\ttext\n"
+                    for line in lines {
+                        guard let row = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                              let q = row["q"] as? String else { continue }
+                        let started = Date()
+                        // As Search asks it: in the search feature's context.
+                        let result = try? await AITool.$current.withValue(.search) { try await KnownAnswer.answer(q, conversation: nil) { _ in } }
+                        let ms = Int(Date().timeIntervalSince(started) * 1000)
+                        let (kind, text): (String, String) = switch result {
+                            case .answer(let t)?: ("answer", t)
+                            case .search(let query)?: ("search", query)
+                            case nil: ("error", "")
+                        }
+                        let needs = RouteClassifier.guess(q).map { String(format: "%.2f", $0.needsWeb) } ?? "-"
+                        let keywords = (row["keywords"] as? [String] ?? []).joined(separator: "|")
+                        out += "\(q)\t\(row["search"] as? Bool ?? false)\t\(keywords)\t\(needs)\t\(kind)\t\(ms)\t\(text.replacingOccurrences(of: "\n", with: " / ").replacingOccurrences(of: "\t", with: " "))\n"
+                    }
+                    try? out.write(to: output, atomically: true, encoding: .utf8)
+                    DebugHooks.log("KNOWNBENCH done: \(lines.count) → \(output.path)")
+                }
+            }
         case "edgebench": // edgebench <edge.json> <out.tsv>: full routing with made-up events, notes and files, nothing run
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/edge.json")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/edgebench.tsv")

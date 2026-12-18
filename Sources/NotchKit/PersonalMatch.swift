@@ -43,14 +43,33 @@ public enum PersonalMatch {
 
     /// Folded words of a name or query, in order, without stopwords. Numbers stay (callers decide).
     public static func words(_ text: String) -> [String] {
-        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
+        var folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US"))
             .replacingOccurrences(of: "'", with: "").replacingOccurrences(of: "’", with: "")
+        for (pattern, word) in synonyms {
+            folded = folded.replacingOccurrences(of: pattern, with: word, options: .regularExpression)
+        }
         return folded.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
             .map(String.init)
             .filter { !stopwords.contains($0) }
             .map(stem)
             .filter { !$0.isEmpty && !stopwords.contains($0) }
     }
+
+    /// Other ways of saying a word an event or note is likely to use: "come down" for "fall",
+    /// "bday" for "birthday". Word matching can't see meaning, so the common ones are spelled out.
+    static let synonyms: [(String, String)] = [
+        (#"\b(came|come|coming|torn|tore|tear|tearing|taken|took|brought|knocked) down\b"#, "fall"),
+        (#"\b(fell|collapsed?|collapse)\b"#, "fall"),
+        (#"\bb-?days?\b"#, "birthday"),
+        (#"\bappts?\b"#, "appointment"),
+        (#"\bmtgs?\b"#, "meeting"),
+        (#"\bxmas\b"#, "christmas"),
+        (#"\bbday party\b"#, "birthday party"),
+        (#"\bdoc\b"#, "doctor"),
+        (#"\bdr\b"#, "doctor"),
+        (#"\bconf\b"#, "conference"),
+        (#"\bwkshp\b"#, "workshop"),
+    ]
 
     /// Plurals and "-ing" off, so "packing" meets "pack" and "walls" meets "wall".
     static func stem(_ w: String) -> String {
@@ -117,7 +136,7 @@ public enum PersonalMatch {
     /// Asks when something coming up is, in the present tense: "when is…", "what time is…", "is … on".
     /// "Day of …" and "date of …" read as history ("day of the moon landing"), so they're not this.
     public static func asksUpcoming(_ q: String) -> Bool {
-        has(#"\b(when is|when's|whens|when are|what time is|what day is|what date is|next|upcoming)\b|^is\b"#, q)
+        has(#"\b(when is|when's|whens|when are|what time is|what day is|what date is|next|upcoming|is when)\b|^is\b"#, q)
     }
 
     /// About the past or general history: "when did…", "was built", "how long ago".

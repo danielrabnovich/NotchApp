@@ -25,9 +25,12 @@ struct WebResults: View {
             if job.route != .write {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text("Sources")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.35))
+                    // Answered from what the model knows: no sources, just save and copy.
+                    if !job.fromKnowledge {
+                        Text("Sources")
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.35))
+                    }
                     Spacer()
                     if job.state == .done {
                         ShelfIconButton(file: ShelfStore.answerFile(for: job.query), help: "Save the answer to the shelf") {
@@ -44,9 +47,9 @@ struct WebResults: View {
                     .help("Copy answer")
                 }
                 .padding(.leading, 6)
-                SourceList(sources: Array(job.sources.prefix(5)), selection: selection)
+                if !job.fromKnowledge { SourceList(sources: Array(job.sources.prefix(5)), selection: selection) }
             }
-            .frame(width: 200)
+            .frame(width: job.fromKnowledge ? 64 : 200)
             }
         }
         .frame(maxHeight: .infinity, alignment: .top)

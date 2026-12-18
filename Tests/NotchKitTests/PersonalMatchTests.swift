@@ -98,7 +98,19 @@ import Testing
 
     @Test func whatYearIsADateQuestion() {
         #expect(PersonalMatch.asksWhen("what year did the berlin wall come down"))
-        // Known miss: "come down" for "fall" is a synonym words alone can't see, so no row here.
-        #expect(decide("what year did the berlin wall come down").also == nil)
+        #expect(decide("what year did the berlin wall come down").also?.kind == .calendar)
+    }
+
+    @Test func commonSynonymsMeetTheirWord() {
+        #expect(PersonalMatch.words("when was the berlin wall torn down") == ["berlin", "wall", "fall"])
+        #expect(PersonalMatch.words("the berlin wall fell") == ["berlin", "wall", "fall"])
+        #expect(decide("when is mom's bday dinner").primary == .calendar)
+        #expect(PersonalMatch.words("dentist appt") == ["dentist", "appointment"])
+        // "down" alone isn't "fall": a page that's down, a market that's down.
+        #expect(PersonalMatch.words("is the berlin wall website down") == ["berlin", "wall", "website", "down"])
+    }
+
+    @Test func trailingWhenAsksWhenItIs() {
+        #expect(decide("berlin wall fall is when").primary == .calendar)
     }
 }

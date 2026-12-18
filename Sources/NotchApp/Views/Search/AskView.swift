@@ -204,8 +204,10 @@ struct AskView: View {
             // An action that ran straight from the bar: clear it for the next thing.
             if new != nil, assistant.current == nil { query = ""; suggestions.clear() }
         }
-        .onChange(of: query) { _, q in
+        .onChange(of: query) { old, q in
             actionPanel.close()
+            // Starting a search: have Claude Code up before it's asked (CLIAgent.Spares).
+            if old.isEmpty, !q.isEmpty { DispatchQueue.global(qos: .userInitiated).async { CLIAgent.Spares.shared.warmUp() } }
             if let typed = emojiQuery {
                 suggestions.clear()
                 emoji.update(typed)

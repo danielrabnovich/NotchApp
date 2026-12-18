@@ -248,7 +248,7 @@ enum CloudLLM {
                             onText: @escaping @Sendable (String) async -> Void) async throws -> String {
         let request = try c.provider.wire == .anthropic
             ? anthropicRequest(c, system: system, user: user, images: images, json: json, quick: quick)
-            : openAIRequest(c, system: system, user: user, images: images, json: json)
+            : openAIRequest(c, system: system, user: user, images: images, json: json, quick: quick)
         let (bytes, response) = try await session.bytes(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode >= 400 {
             var body = ""
@@ -330,7 +330,7 @@ enum CloudLLM {
         return request
     }
 
-    private static func openAIRequest(_ c: Config, system: String, user: String, images: [Data], json: Bool) throws -> URLRequest {
+    private static func openAIRequest(_ c: Config, system: String, user: String, images: [Data], json: Bool, quick: Bool) throws -> URLRequest {
         let userContent: Any
         if images.isEmpty {
             userContent = user
@@ -343,7 +343,13 @@ enum CloudLLM {
         var messages: [[String: Any]] = []
         if !instructions.isEmpty { messages.append(["role": "system", "content": instructions]) }
         messages.append(["role": "user", "content": userContent])
-        let body: [String: Any] = ["model": c.model, "stream": true, "messages": messages]
+        var body: [String: Any] = ["model": c.model, "stream": true, "messages": messages]
+        // A model served on this Mac (llama.cpp, LM Studio, vLLM…) that thinks before answering, like
+        // Gemma 4 or Qwen 3: no thinking for Search and short structured calls, where it made a
+        // one-line answer take seconds. Only for local servers: a cloud API may refuse the field.
+        if isLocal(c.baseURL), quick || json || AITool.current == .search {
+            body["chat_template_kwargs"] = ["enable_thinking": false]
+        }
         var request = URLRequest(url: c.baseURL.appendingPathComponent("chat/completions"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -354,6 +360,12 @@ enum CloudLLM {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
+    }
+
+    /// A server on this Mac or the local network.
+    static func isLocal(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return false }
+        return ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].contains(host) || host.hasSuffix(".local")
     }
 
     /// Anthropic takes the key as x-api-key; Anthropic-compatible services (DeepSeek, Z.ai…) also

@@ -1,0 +1,145 @@
+{
+ "fixtures": {
+  "calendar": [
+   "Berlin wall fall",
+   "Dentist",
+   "Lunch with Sam",
+   "Python workshop",
+   "Super Bowl party",
+   "Mom's birthday dinner"
+  ],
+  "notes": [
+   "Door code is 4471",
+   "Packing list: charger, passport, adapter",
+   "Palette idea: warm greys with orange"
+  ],
+  "files": [
+   "Resume 2026.pdf",
+   "Acme invoice March.pdf",
+   "Eiffel tower.jpg",
+   "Budget 2026.xlsx"
+  ]
+ },
+ "cases": [
+  {
+   "q": "when did the berlin wall get torn down",
+   "route": "web",
+   "also": "calendar"
+  },
+  {
+   "q": "berlin wall fall is when",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "what day is mom's birthday dinner",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "lunch w sam",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "best lunch spots for meeting a friend",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "who is sam altman",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "dentist open sunday near me",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "how often should you see a dentist",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "when is my dentist",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "python workshop tomorrow?",
+   "route": "calendar",
+   "also": null
+  },
+  {
+   "q": "python list comprehension syntax",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "whats the door code",
+   "route": "notes",
+   "also": null
+  },
+  {
+   "q": "door code",
+   "route": "notes",
+   "also": null
+  },
+  {
+   "q": "what is a door code",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "what should i pack for a ski trip",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "the packing list",
+   "route": "notes",
+   "also": null
+  },
+  {
+   "q": "open my resume",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "how to write a resume summary",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "acme invoice",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "eiffel tower pic",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "how much does it cost to go up the eiffel tower",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "budget spreadsheet",
+   "route": "files",
+   "also": null
+  },
+  {
+   "q": "is a kibibyte 1024 bytes",
+   "route": "web",
+   "also": null
+  },
+  {
+   "q": "is a tomato a fruit",
+   "route": "web",
+   "also": null
+  }
+ ]
+}
