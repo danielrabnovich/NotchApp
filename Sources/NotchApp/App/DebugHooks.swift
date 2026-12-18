@@ -233,6 +233,14 @@ enum DebugHooks {
                 PartsShopper.onlySites = parts.count < 2 || parts[1] == "all" ? nil
                     : Set(parts[1].split(separator: ",").compactMap { PartsShopper.Site(rawValue: String($0)) })
             }
+        case "unsloth": // unsloth use (Search on it, and start it) | start | stop
+            Task { @MainActor in
+                let u = UnslothServer.shared
+                u.refresh()
+                if parts[safe: 1] == "use" { u.use(everywhere: false) }
+                if parts[safe: 1] == "stop" { u.stop() } else { u.start() }
+                log("UNSLOTH \(parts[safe: 1] ?? "start") \(u.chosen)")
+            }
         case "partsstop": Task { @MainActor in PartsShopper.shared.stop() }
         case "partsgo": Task { @MainActor in PartsShopper.shared.carryOn() }
         case "partsstate":

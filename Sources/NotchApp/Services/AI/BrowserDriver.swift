@@ -143,8 +143,14 @@ final class BrowserDriver {
     /// The shown tab's page.
     func read(limit: Int = 24_000) async -> Page? {
         guard let pid, let w = windowID else { return nil }
-        let title = (try? await tell(safari ? "return name of current tab of window id \(w)" : "return title of active tab of window id \(w)")) ?? ""
-        return await Task.detached(priority: .userInitiated) { Self.readPage(pid: pid, title: title, limit: limit) }.value
+        // Its title, address and place in the stack: windows from an earlier run can show the same page title.
+        let tab = safari ? "current tab of window id \(w)" : "active tab of window id \(w)"
+        let info = ((try? await tell("return (\(safari ? "name" : "title") of \(tab)) & linefeed & (URL of \(tab)) & linefeed & (index of window id \(w))")) ?? "")
+            .components(separatedBy: "\n")
+        let title = info.first ?? "", url = info.count > 1 ? info[1] : "", index = info.count > 2 ? Int(info[2]) ?? 0 : 0
+        let page = await Task.detached(priority: .userInitiated) { Self.readPage(pid: pid, title: title, url: url, index: index, limit: limit) }.value
+        if page == nil { DebugHooks.log("Browser: nothing read (window \(w) #\(index), “\(title.prefix(40))”, \(url.prefix(60)))") }
+        return page
     }
 
     func close() async {
@@ -155,31 +161,23 @@ final class BrowserDriver {
 
     // MARK: Accessibility
 
-    nonisolated private static func readPage(pid: pid_t, title: String, limit: Int) -> Page? {
+    nonisolated private static func readPage(pid: pid_t, title: String, url tabURL: String, index: Int, limit: Int) -> Page? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1.0)
         let windows: [AXUIElement] = AXReader.value(app, kAXWindowsAttribute) ?? []
-        // The window showing this tab: its title starts with the tab's.
-        let window = windows.first { ((AXReader.value($0, kAXTitleAttribute) as String?) ?? "").hasPrefix(title.prefix(40)) && !title.isEmpty }
-            ?? AXReader.value(app, kAXMainWindowAttribute)
-        guard let window else { return nil }
-        // The page itself: the web area with a web address (Vivaldi's own controls are a web page too).
-        var page: AXUIElement?
-        var url = ""
-        var nodes = 0
-        func findPage(_ e: AXUIElement, _ depth: Int) {
-            guard page == nil, depth < 40, nodes < 4000 else { return }
-            nodes += 1
-            if (AXReader.value(e, kAXRoleAttribute) as String?) == "AXWebArea", let u: URL = AXReader.value(e, "AXURL"),
-               ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
-                page = e
-                url = u.absoluteString
-                return
-            }
-            for c in (AXReader.value(e, kAXChildrenAttribute) as [AXUIElement]?) ?? [] { findPage(c, depth + 1) }
+        // The windows showing this tab's title (their titles start with it).
+        let titled = title.isEmpty ? [] : windows.filter { ((AXReader.value($0, kAXTitleAttribute) as String?) ?? "").hasPrefix(title.prefix(40)) }
+        // Of those, the one at the window's place in the stack (both list front to back), else the one on its address.
+        var found: (page: AXUIElement, url: String)?
+        if index >= 1, index <= windows.count, titled.contains(where: { CFEqual($0, windows[index - 1]) }) {
+            found = webArea(in: windows[index - 1])
         }
-        findPage(window, 0)
-        guard let page else { return nil }
+        if found == nil, titled.count > 1 {
+            found = titled.lazy.compactMap { webArea(in: $0) }.first { $0.url == tabURL }
+        }
+        if found == nil, let window = titled.first ?? AXReader.value(app, kAXMainWindowAttribute) { found = webArea(in: window) }
+        guard let (page, url) = found else { return nil }
+        var nodes = 0
         var lines: [String] = []
         var chars = 0
         nodes = 0
@@ -210,6 +208,24 @@ final class BrowserDriver {
         }
         walk(page, 0)
         return Page(url: url, title: title, text: lines.joined(separator: "\n"))
+    }
+
+    /// A window's page: the web area with a web address (Vivaldi's own controls are a web page too).
+    nonisolated private static func webArea(in window: AXUIElement) -> (AXUIElement, String)? {
+        var found: (AXUIElement, String)?
+        var nodes = 0
+        func look(_ e: AXUIElement, _ depth: Int) {
+            guard found == nil, depth < 40, nodes < 4000 else { return }
+            nodes += 1
+            if (AXReader.value(e, kAXRoleAttribute) as String?) == "AXWebArea", let u: URL = AXReader.value(e, "AXURL"),
+               ["http", "https"].contains(u.scheme?.lowercased() ?? "") {
+                found = (e, u.absoluteString)
+                return
+            }
+            for c in (AXReader.value(e, kAXChildrenAttribute) as [AXUIElement]?) ?? [] { look(c, depth + 1) }
+        }
+        look(window, 0)
+        return found
     }
 
     nonisolated private static func label(_ e: AXUIElement) -> String {

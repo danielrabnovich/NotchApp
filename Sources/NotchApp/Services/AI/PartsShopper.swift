@@ -309,6 +309,8 @@ final class PartsShopper: ObservableObject {
         let sites = Site.allCases.filter { Self.onlySites?.contains($0) ?? true }
         phase = .pricing(done: 0, of: parts.count)
         var reading: [Task<Void, Never>] = []
+        // A model on this Mac reads one page at a time: it's one GPU, and its context is shared between requests.
+        let oneAtATime = reader != .guide
         for (n, part) in parts.enumerated() {
             try Task.checkCancellation()
             try await unlocked()
@@ -350,7 +352,9 @@ final class PartsShopper: ObservableObject {
                 }
                 // Read while the next pages load.
                 let id = part.id
+                let before = oneAtATime ? reading.last : nil
                 reading.append(Task { [weak self] in
+                    await before?.value
                     let r = await PageReader.reading(on: page, site: site, mpn: part.mpn, about: part.about, tool: reader)
                     await MainActor.run {
                         if let offer = r.offer { self?.update(id) { $0.offers[site] = offer } }
@@ -722,7 +726,6 @@ enum PageReader {
             DebugHooks.log("Parts: \(mpn) not on \(site.name)")
             return (nil, nil)
         }
-        let text = focus(page.text, on: mpn)
         let system = """
         You read a page from \(site.name), an electronic parts shop: its text, with links as "text <address>". Find the \
         listing for the part asked for and reply with JSON only:
@@ -731,17 +734,22 @@ enum PageReader {
         \(mpn != nil ? "found is true only if the page lists exactly this manufacturer part number (a shop's own number or packaging code after it is fine)." : "Pick the cheapest in-stock listing that matches the description.") \
         If it isn't there, reply {"found":false}.
         """
-        let ask = "Part: \(mpn ?? about)\(mpn != nil && !about.isEmpty && about != mpn ? " (\(about))" : "")\nPage address: \(page.url)\nPage title: \(page.title)\n\nPage text:\n\(text)"
-        let reply: String
-        do {
-            reply = try await AITool.$current.withValue(tool) { try await OllamaClient.chat(system: system, user: ask, json: true, temperature: 0) }
-        } catch {
-            DebugHooks.log("Parts: reading \(site.name) failed: \(error.localizedDescription)")
-            return (nil, nil)
+        var reply = ""
+        // A model on this Mac has a smaller window than a cloud one; when the page still doesn't fit, less of it.
+        for limit in tool == .guide ? [12_000] : [9_000, 4_500] {
+            let ask = "Part: \(mpn ?? about)\(mpn != nil && !about.isEmpty && about != mpn ? " (\(about))" : "")\nPage address: \(page.url)\nPage title: \(page.title)\n\nPage text:\n\(focus(page.text, on: mpn, limit: limit))"
+            do {
+                reply = try await AITool.$current.withValue(tool) { try await OllamaClient.chat(system: system, user: ask, json: true, temperature: 0) }
+                break
+            } catch {
+                DebugHooks.log("Parts: reading \(site.name) failed: \(error.localizedDescription)")
+                guard error.localizedDescription.localizedCaseInsensitiveContains("context") else { return (nil, nil) }
+            }
         }
+        guard !reply.isEmpty else { return (nil, nil) }
         guard let data = reply.data(using: .utf8), let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               obj["found"] as? Bool == true else {
-            DebugHooks.log("Parts: \(mpn ?? about) not found on \(site.name)")
+            DebugHooks.log("Parts: \(mpn ?? about) not found on \(site.name) (\(reply.prefix(300)))")
             return (nil, nil)
         }
         let shown = (obj["mpn"] as? String) ?? mpn ?? ""

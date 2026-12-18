@@ -195,7 +195,9 @@ enum OllamaClient {
             return try await CLIAgent.stream(cli, system: system, user: user, images: images, json: json, quick: json) { _ in }
         }
         if let cloud = await CloudLLM.active {
-            return try await CloudLLM.chat(cloud, system: system, user: user, images: images, json: json, quick: json)
+            // A local server behind the OpenAI-style API (Unsloth's llama.cpp running Gemma) can fence its JSON.
+            let reply = try await CloudLLM.chat(cloud, system: system, user: user, images: images, json: json, quick: json)
+            return json ? outermostJSON(reply) : reply
         }
         let name = await model
         if json, await noJSONMode.contains(name) {
