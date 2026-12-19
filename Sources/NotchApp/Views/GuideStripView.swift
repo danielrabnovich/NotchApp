@@ -122,8 +122,9 @@ struct GuideStripView: View {
 
     /// "Confirm: send it" reads as "Send it" after the orange Confirm.
     static func plain(_ say: String) -> String {
-        guard say.lowercased().hasPrefix("confirm") else { return say }
-        var rest = say.dropFirst("confirm".count).drop { $0 == ":" || $0 == " " }
+        // The model may lead in with what it sees ("Onion is ticked. Confirm: submit it."): the question is what's shown.
+        guard let at = say.range(of: #"(^|[.!?]\s+)confirm\s*:\s*"#, options: [.regularExpression, .caseInsensitive]) else { return say }
+        var rest = say[at.upperBound...]
         if let first = rest.first { rest = Substring(first.uppercased()) + rest.dropFirst() }
         return String(rest)
     }

@@ -279,6 +279,10 @@ struct GuideMacRunTests {
         #expect(GuideRemote.decision(for: "Stop") == .stop)
         #expect(GuideRemote.decision(for: "cancel that") == .stop)
         #expect(GuideRemote.decision(for: "Done") == .didIt)
+        #expect(GuideRemote.decision(for: "Yes, go ahead.") == .approve)
+        #expect(GuideRemote.decision(for: "No, don't submit it.") == .skip)
+        #expect(GuideRemote.decision(for: "Don’t.") == .skip)
+        #expect(GuideRemote.decision(for: "Yes, but use the small size") == .reply)
         #expect(GuideRemote.decision(for: "use the work account instead") == .reply)
         #expect(GuideRemote.decision(for: "the blue one, the one with free shipping and next day delivery please") == .reply)
     }

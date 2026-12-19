@@ -363,6 +363,11 @@ final class GuideStore: ObservableObject {
             let question = heard.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !Task.isCancelled else { return }
             guard !question.isEmpty else {
+                if GuideRemote.shared.isRunningOnMac, !deaf {
+                    // Nothing said to a task's step: it stays as it was, on the strip.
+                    show(.doing)
+                    return
+                }
                 if deaf {
                     fail(Self.silentMic, for: 5)
                 } else {
@@ -382,8 +387,9 @@ final class GuideStore: ObservableObject {
     private func answerRun(_ said: String) {
         heard = ""
         show(.doing)
-        if runStepShown?.waiting == true {
-            let decision = GuideRemote.decision(for: said)
+        let decision = GuideRemote.decision(for: said)
+        if runStepShown?.waiting == true || decision == .stop {
+            // "Stop" stops it at once, between steps too; it isn't left to the model.
             GuideRemote.shared.answerOnMac(decision, text: decision == .reply ? said : nil)
         } else {
             GuideRemote.shared.noteOnMac(said)
@@ -401,7 +407,7 @@ final class GuideStore: ObservableObject {
         let ask: String = switch step.kind {
         case .handoff: step.say + " Say done when you have."
         case .ask: step.say
-        default: step.say + " Shall I? Say yes or no."
+        default: GuideStripView.plain(step.say) + " Shall I? Say yes or no."
         }
         if AppSettings.shared.guideVoice == .spoken {
             GuideVoice.shared.stop()

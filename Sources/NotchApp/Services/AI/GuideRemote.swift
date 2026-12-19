@@ -139,8 +139,12 @@ final class GuideRemote {
 
     /// Words said to a step that's waiting, as an answer: yes, no, stop, done, or anything else (a reply).
     static func decision(for said: String) -> GuideAnswer.Decision {
-        let t = said.lowercased().trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
-        let words = Set(t.split(whereSeparator: { !$0.isLetter }).map(String.init))
+        // Words only: "Yes, go ahead." is "yes go ahead" (dictation adds the punctuation).
+        let t = said.lowercased().replacingOccurrences(of: "’", with: "'")
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "'" }).joined(separator: " ")
+        let words = Set(t.split(separator: " ").map(String.init))
+        // "Yes, but the other one": that's a correction for the model, not a plain yes.
+        if !words.isDisjoint(with: ["but", "instead", "except", "first", "wait"]) { return .reply }
         if t.count < 40 {
             if !words.isDisjoint(with: ["stop", "cancel", "abort", "quit"]) { return .stop }
             if ["no", "nope", "don't", "dont", "skip", "not that", "no thanks", "don't do it"].contains(t)
@@ -882,7 +886,7 @@ private struct Plan {
     /// Deletes, buys, sends, signs out, quits…: always asked, in red.
     var risky: Bool {
         // The model marks what sends, buys or can't be undone, a control's name aside (Return in a form).
-        if action.say.lowercased().hasPrefix("confirm") { return true }
+        if action.say.range(of: #"(^|[.!?]\s+)confirm\s*:"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
         if let label, !GuideStore.mayPress(label) { return true }
         // Dropped on the Trash, say.
         if let dropLabel, !GuideStore.mayPress(dropLabel) { return true }

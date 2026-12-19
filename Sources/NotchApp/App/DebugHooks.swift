@@ -302,6 +302,9 @@ enum DebugHooks {
                 GuideOverlay.shared.point(at: GuideTarget(rect: nil, point: CGPoint(x: x, y: y), label: parts.dropFirst(3).joined(separator: " ")))
             }
         case "guidestop": GuideStore.shared.cancel()
+        case "guidetap": // guidetap: a tap of the Guide key (listen hands-free until a pause)
+            GuideStore.shared.keyDown()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { GuideStore.shared.keyUp() }
         case "guidedo": GuideRemote.shared.startOnMac(goal: parts.dropFirst().joined(separator: " ")) // guidedo <goal>: Guide does it on this Mac
         case "guidesay": // guidesay <words>: as if said to a Mac run's waiting step (yes, no, done, stop, or anything)
             let said = parts.dropFirst().joined(separator: " ")
