@@ -21,6 +21,16 @@ final class ChatStore: ObservableObject {
         /// A reply found the way Search finds things (files, weather, calendar, Recall, actions…),
         /// shown as Search shows it; `text` then says in words what it found.
         var job: AssistantStore.Job?
+        /// The model that wrote a reply.
+        var by: Answerer?
+        /// Files sent with a message of yours (their names show under it; the contents go to the model).
+        var attachments: [ChatAttachment] = []
+        /// Names of files that went with it, for a conversation brought back from the history.
+        var fileNames: [String] = []
+        /// What of the files the model got, for later turns to remember.
+        var attachedText: String?
+
+        var files: [String] { attachments.isEmpty ? fileNames : attachments.map(\.name) }
 
         var isRunning: Bool { if case .running = state { true } else { false } }
     }
@@ -39,6 +49,10 @@ final class ChatStore: ObservableObject {
             let user: Bool
             let text: String
             var sources: [Source] = []
+            /// The model that wrote it (optional, so older files read as they are).
+            var by: Answerer? = nil
+            /// The names of files sent with it.
+            var files: [String]? = nil
         }
         let id: UUID
         var title: String
@@ -76,6 +90,14 @@ final class ChatStore: ObservableObject {
         }
     }
 
+    /// The model this conversation uses from now on, when it's been switched from Search's.
+    /// Only this chat's replies; Settings › Models isn't touched.
+    @Published private(set) var pinned: ToolModel?
+    /// Files waiting to go with the next message.
+    @Published private(set) var attachments: [ChatAttachment] = []
+    /// Something to tell you plainly: a file too big to add, pictures the model can't see.
+    @Published var notice: String?
+
     /// The screen the conversation is about, when it started from one.
     private var screen: ScreenContext?
     private var task: Task<Void, Never>?
@@ -97,7 +119,10 @@ final class ChatStore: ObservableObject {
         conversationID = nil
         var reply = Message(role: .assistant, text: "")
         reply.show(job)
+        // A written answer came from Search's model.
+        if job.answer?.isEmpty == false { reply.by = Answerer(AppSettings.shared.route(for: .search)) }
         messages = [Message(role: .user, text: job.actionTitle ?? job.query), reply]
+        resetChoices()
         keep()
     }
 
@@ -107,7 +132,10 @@ final class ChatStore: ObservableObject {
         self.title = title
         screen = nil
         conversationID = nil
-        messages = [Message(role: .user, text: question), Message(role: .assistant, text: answer)]
+        var reply = Message(role: .assistant, text: answer)
+        reply.by = Answerer(AppSettings.shared.route(for: .text))
+        messages = [Message(role: .user, text: question), reply]
+        resetChoices()
         keep()
     }
 
@@ -118,6 +146,66 @@ final class ChatStore: ObservableObject {
         title = ""
         screen = nil
         conversationID = nil
+        resetChoices()
+    }
+
+    /// A new conversation starts on Search's model, with nothing attached.
+    private func resetChoices() {
+        pinned = nil
+        attachments = []
+        notice = nil
+    }
+
+    /// Switches this conversation's model (nil: back to Search's). The conversation carries on.
+    func use(_ model: ToolModel?) {
+        let s = AppSettings.shared
+        let search = s.resolved(s.route(for: .search))
+        pinned = model.map(s.resolved) == search ? nil : model
+        guard let model else { return }
+        // Unsloth's server only runs while something uses it: start it for this chat.
+        if model.provider == .custom, s.cloudBaseURL(for: .custom) == UnslothServer.baseURL {
+            let server = UnslothServer.shared
+            switch server.state {
+            case .running, .starting: break
+            default: server.start()
+            }
+        }
+    }
+
+    /// The model the next reply uses.
+    var nextModel: ToolModel { pinned ?? AppSettings.shared.route(for: .search) }
+
+    // MARK: - Attachments
+
+    /// Reads files to go with the next message; says plainly what can't be added and why.
+    func attach(_ urls: [URL]) {
+        let urls = urls.filter { url in !attachments.contains { $0.url == url } }
+        guard !urls.isEmpty else { return }
+        let room = ChatAttachments.maxFiles - attachments.count
+        Task {
+            let results = await Task.detached(priority: .userInitiated) {
+                urls.prefix(max(room, 0)).map { url in Result { try ChatAttachments.load(url) } }
+            }.value
+            var problems: [String] = []
+            for result in results {
+                switch result {
+                case .success(let attachment):
+                    attachments.append(attachment)
+                    if attachment.trimmed {
+                        problems.append("“\(attachment.name)” is long, so only its first \(ChatAttachments.textLimit.formatted()) characters go to the model.")
+                    }
+                case .failure(let error):
+                    problems.append(error.localizedDescription)
+                }
+            }
+            if urls.count > room { problems.append("A chat message takes up to \(ChatAttachments.maxFiles) files.") }
+            notice = problems.isEmpty ? nil : problems.joined(separator: " ")
+        }
+    }
+
+    func removeAttachment(_ id: UUID) {
+        attachments.removeAll { $0.id == id }
+        notice = nil
     }
 
     /// Brings back an earlier conversation, to read or carry on. (The screen it may have been
@@ -127,9 +215,13 @@ final class ChatStore: ObservableObject {
         conversationID = saved.id
         title = saved.title
         screen = nil
+        resetChoices()
         messages = saved.lines.map { line in
-            Message(role: line.user ? .user : .assistant, text: line.text,
-                    sources: line.sources.map { WebSource(title: $0.title, url: $0.url, snippet: $0.snippet) })
+            var message = Message(role: line.user ? .user : .assistant, text: line.text,
+                                  sources: line.sources.map { WebSource(title: $0.title, url: $0.url, snippet: $0.snippet) })
+            message.by = line.by
+            message.fileNames = line.files ?? []
+            return message
         }
     }
 
@@ -175,7 +267,11 @@ final class ChatStore: ObservableObject {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
         if title.isEmpty { title = text }
-        messages.append(Message(role: .user, text: text))
+        var message = Message(role: .user, text: text)
+        message.attachments = attachments
+        attachments = []
+        notice = nil
+        messages.append(message)
         reply()
     }
 
@@ -204,7 +300,8 @@ final class ChatStore: ObservableObject {
     private func keep() {
         let lines = messages.filter { !$0.isRunning && !$0.text.isEmpty }.map { m in
             Saved.Line(user: m.role == .user, text: m.text,
-                       sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) })
+                       sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) },
+                       by: m.by, files: m.files.isEmpty ? nil : m.files)
         }
         guard lines.contains(where: { !$0.user }) else { return }
         let id = conversationID ?? UUID()
@@ -231,13 +328,20 @@ final class ChatStore: ObservableObject {
     // MARK: - Replying
 
     private func reply() {
-        guard let question = messages.last(where: { $0.role == .user })?.text else { return }
+        guard let asked = messages.lastIndex(where: { $0.role == .user }) else { return }
+        let question = messages[asked].text
+        let files = messages[asked].attachments
         // Everything before the latest question, oldest first.
         let earlier = Array(messages.dropLast())
         messages.append(Message(role: .assistant, text: "", state: .running("Thinking")))
         let id = messages[messages.count - 1].id
+        let askedID = messages[asked].id
         let screen = screen
+        let pinned = pinned
+        let usage = ModelUsage()
         task = Task {
+            await AITool.$pinned.withValue(pinned) {
+            await AITool.$usage.withValue(usage) {
             await AITool.$current.withValue(.search) {
             let progress: @Sendable (String) async -> Void = { stage in
                 await MainActor.run { ChatStore.shared.update(id) { if $0.isRunning { $0.state = .running(stage) } } }
@@ -246,20 +350,43 @@ final class ChatStore: ObservableObject {
                 await MainActor.run { ChatStore.shared.update(id) { $0.text = text; if !sources.isEmpty { $0.sources = sources } } }
             }
             do {
+                // A model picked for this chat is checked now; Search's own is known already.
+                let available = pinned == nil ? AssistantStore.shared.aiAvailable(for: .search) : await OllamaClient.status() == .ready
+                // The files go along with the question, the pictures only to a model that can see.
+                var asking = question
+                var images: [Data] = []
+                if !files.isEmpty {
+                    guard available else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
+                    let canSee = files.contains(where: \.isImage) ? await OllamaClient.supportsVision() : false
+                    let packed = ChatAttachments.pack(files, canSee: canSee)
+                    asking = ChatAttachments.message(question, packed)
+                    images = packed.images
+                    update(askedID) { $0.attachedText = packed.text.isEmpty ? nil : packed.text }
+                    var left: [String] = []
+                    if !packed.skippedImages.isEmpty {
+                        let names = packed.skippedImages.map { "“\($0)”" }.joined(separator: ", ")
+                        left.append(canSee ? "Only \(ChatAttachments.maxImages) pictures go with a message: \(names) stayed behind."
+                                           : "This model can't see pictures, so \(names) wasn't sent. Pick one that can (Claude, or a vision model) to ask about it.")
+                    }
+                    if !packed.droppedText.isEmpty {
+                        left.append("No room left for " + packed.droppedText.map { "“\($0)”" }.joined(separator: ", ") + " with the other files.")
+                    }
+                    if !left.isEmpty { notice = left.joined(separator: " ") }
+                }
                 if let screen {
                     // About the screen it started from: that window, with what's been asked of it.
-                    guard AssistantStore.shared.aiAvailable(for: .search) else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
-                    let (text, sources) = try await ScreenQuestion.answer(question, context: screen, history: Self.exchanges(earlier),
+                    guard available else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
+                    let (text, sources) = try await ScreenQuestion.answer(asking, context: screen, history: Self.exchanges(earlier),
                                                                           progress: progress, partial: partial)
                     try Task.checkCancellation()
                     update(id) { $0.text = text; $0.sources = sources; $0.state = .done }
-                } else if earlier.isEmpty || !AssistantStore.shared.aiAvailable(for: .search) || Self.isCommand(question) {
+                } else if files.isEmpty, earlier.isEmpty || !available || Self.isCommand(question) {
                     // The first question is a search, as in the Search tab; so is a command ("timer 25 min"),
                     // which a model answering in words would only claim to have done.
                     await search(question, conversation: nil, into: id)
                 } else {
                     let conversation = Self.transcript(earlier)
-                    switch try await Self.followUp(question, conversation: conversation, partial: partial) {
+                    switch try await Self.followUp(asking, conversation: conversation, images: images, attached: !files.isEmpty, partial: partial) {
                     case .answer(let text):
                         try Task.checkCancellation()
                         update(id) { $0.text = text; $0.state = .done }
@@ -270,12 +397,18 @@ final class ChatStore: ObservableObject {
                     }
                 }
                 guard !Task.isCancelled else { return }
+                if let model = usage.answered {
+                    let by = Answerer(model)
+                    update(id) { if !$0.text.isEmpty { $0.by = by } }
+                }
                 keep()
             } catch is CancellationError {
             } catch {
                 // A stopped stream ends in URLError.cancelled, not CancellationError: Stop already said what happened.
                 guard !Task.isCancelled else { return }
                 update(id) { $0.state = .failed(error.localizedDescription) }
+            }
+            }
             }
             }
         }
@@ -306,7 +439,11 @@ final class ChatStore: ObservableObject {
     /// The conversation as text for the model, with each answer's sources listed under it.
     private static func transcript(_ messages: [Message]) -> String {
         messages.map { m in
-            guard m.role == .assistant else { return "User: \(m.text)" }
+            guard m.role == .assistant else {
+                // What was attached stays in the conversation, shortened, so later questions can refer to it.
+                if let files = m.attachedText { return "User: \(m.text)\n(Files the user attached:\n\(files.prefix(6000)))" }
+                return m.files.isEmpty ? "User: \(m.text)" : "User: \(m.text)\n(Attached: \(m.files.joined(separator: ", ")))"
+            }
             var out = "Assistant: \(Self.uncited(String(m.text.prefix(2000))))"
             if !m.sources.isEmpty {
                 // Background for follow-ups, set apart so it isn't copied into the next reply as a list.
@@ -338,7 +475,7 @@ final class ChatStore: ObservableObject {
     /// A follow-up: answered from the conversation, or, when it needs anything Search can reach
     /// (the web, files, calendar, notes, weather, Recall, doing something), handed back as a request
     /// that stands on its own, for Search to route.
-    private static func followUp(_ question: String, conversation: String,
+    private static func followUp(_ question: String, conversation: String, images: [Data] = [], attached: Bool = false,
                                  partial: @escaping @Sendable (String, [WebSource]) async -> Void) async throws -> FollowUp {
         let system = """
         You're carrying on a conversation in NotchApp's search. Today is \(Date().formatted(date: .complete, time: .omitted)).
@@ -348,12 +485,13 @@ final class ChatStore: ObservableObject {
         the user's files, calendar, notes and tasks, the weather, Recall (what was on their screen before), and actions \
         (timers, events, reminders, settings). If the message needs any of those, don't guess: reply with ONLY this line:
         SEARCH: <the request rewritten so it stands on its own, e.g. "weather in Paris tomorrow", "find the invoice PDF from March">
+        \(attached ? "The user attached files to their latest message: they're in it (pictures, if any, are shown with it). Answer about them directly; never SEARCH for an attached file.\n" : "")\
         Otherwise answer in plain text: no headings, no bold. Code goes in a ``` block. Never cite [numbers], list sources \
         or repeat the background notes; just answer. Keep it short unless asked for more.
         """
-        let user = "Conversation so far:\n\(conversation)\n\nLatest message: \(question)"
+        let user = (conversation.isEmpty ? "" : "Conversation so far:\n\(conversation)\n\n") + "Latest message: \(question)"
         // Held back until it's clear the reply isn't a search request.
-        let text = try await OllamaClient.chatStream(system: system, user: user) { soFar in
+        let text = try await OllamaClient.chatStream(system: system, user: user, images: images) { soFar in
             let head = soFar.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
             guard head.count >= 7, !head.hasPrefix("SEARCH:") else { return }
             await partial(uncited(soFar), [])

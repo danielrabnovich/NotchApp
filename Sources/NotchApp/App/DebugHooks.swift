@@ -413,6 +413,15 @@ enum DebugHooks {
                 let routed = await AITool.$current.withValue(.search) { try? await Router.understand(query) }
                 log("ROUTE \(query) → \(routed?.route.rawValue ?? "model failed") (fallback: \(fallback))")
             }
+        case "chatmodel": // chatmodel <provider|model> | search: this chat's model (Settings untouched)
+            let arg = parts.dropFirst().joined(separator: " ")
+            ChatStore.shared.use(arg == "search" ? nil : ToolModel(encoded: arg))
+            log("CHATMODEL \(ChatStore.shared.pinned?.encoded ?? "search") → \(AppSettings.describe(ChatStore.shared.nextModel, settings: .shared))")
+        case "chatattach": // chatattach <path> [path…]: files for the next message
+            ChatStore.shared.attach(parts.dropFirst().map { URL(fileURLWithPath: $0) })
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                log("CHATATTACH \(ChatStore.shared.attachments.map { "\($0.name)\($0.isImage ? " (picture)" : "")\($0.trimmed ? " (trimmed)" : "")" }) notice=\(ChatStore.shared.notice ?? "-")")
+            }
         case "chatstop": ChatStore.shared.stop()
         case "chatretry": ChatStore.shared.retry()
         case "chatopen": // chatopen <n>: the nth earlier chat, newest first
@@ -423,7 +432,8 @@ enum DebugHooks {
         case "chatclear": ChatStore.shared.clearHistory()
         case "chathistory": log("CHATS " + ChatStore.shared.history.map { "\($0.title) (\($0.lines.count))" }.joined(separator: " | "))
         case "chatstate":
-            for m in ChatStore.shared.messages { log("CHAT \(m.role) \(m.state) route=\(m.job?.route.map { $0.rawValue } ?? "-") ran=\(m.job?.ranTitle ?? "-") sources=\(m.sources.count): \(m.text.prefix(300))") }
+            for m in ChatStore.shared.messages { log("CHAT \(m.role) \(m.state) route=\(m.job?.route.map { $0.rawValue } ?? "-") ran=\(m.job?.ranTitle ?? "-") sources=\(m.sources.count) by=\(m.by?.name ?? "-")\(m.by?.local == true ? " (this Mac)" : "") files=\(m.files): \(m.text.prefix(300))") }
+            log("CHAT next=\(AppSettings.describe(ChatStore.shared.nextModel, settings: .shared)) pinned=\(ChatStore.shared.pinned?.encoded ?? "-") notice=\(ChatStore.shared.notice ?? "-")")
         case "plan": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "), route: .actions)
         case "doinapp": AssistantStore.shared.run(parts.dropFirst().joined(separator: " "), route: .app)
         case "cmd": CommandCenter.shared.run(Array(CommandParser.parse(parts.dropFirst().joined(separator: " ")).prefix(1)))

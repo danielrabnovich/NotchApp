@@ -13,6 +13,13 @@ enum AITool: String, CaseIterable, Identifiable, Sendable {
 
     @TaskLocal static var current: AITool?
 
+    /// A model picked for just this work, over the feature's own (a chat switched to another model
+    /// mid-conversation). Never stored; Settings' choices stay as they are.
+    @TaskLocal static var pinned: ToolModel?
+
+    /// Where the model calls made inside this work note what answered (see `ModelUsage`).
+    @TaskLocal static var usage: ModelUsage?
+
     /// Recall promises its text never leaves the Mac: only models on this Mac may answer from it.
     var onDeviceOnly: Bool { self == .recall }
 
@@ -50,6 +57,8 @@ extension AppSettings {
     /// The model a feature uses: its own if one is picked (and allowed), else the default.
     func route(for tool: AITool?) -> ToolModel {
         guard let tool else { return ToolModel(provider: aiProvider) }
+        // A chat's own pick wins, except where the work must stay on this Mac (Recall).
+        if let pinned = AITool.pinned, !tool.onDeviceOnly || runsOnThisMac(pinned.provider) { return pinned }
         if let own = toolModels[tool.rawValue].flatMap(ToolModel.init(encoded:)), !tool.onDeviceOnly || runsOnThisMac(own.provider) {
             return own
         }

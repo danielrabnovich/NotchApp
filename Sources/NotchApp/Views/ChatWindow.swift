@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A Search answer opened as a chat (see `ChatStore`): a small glass window under the notch that
 /// stays up while you work, to keep asking about the answer. Esc or ⌘W closes it.
@@ -185,6 +186,8 @@ private struct ChatView: View {
     @EnvironmentObject private var settings: AppSettings
     @State private var draft = ""
     @FocusState private var focused: Bool
+    /// Files being dragged over the window.
+    @State private var dropping = false
 
     // One geometry, so the corners nest: the send button sits `inset` inside the field, and the
     // field `gutter` inside the window, each corner's radius the inner one's plus the gap.
@@ -202,6 +205,33 @@ private struct ChatView: View {
         }
         .background(TrayGlass(look: DynamicGlass.Look(amount: settings.glassAmount), glass: settings.usesGlass, radius: radius, minShade: 0.93))
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .circular))
+        // Files dropped anywhere on the chat go with the next message.
+        .overlay {
+            if dropping {
+                RoundedRectangle(cornerRadius: radius, style: .circular)
+                    .strokeBorder(messageBlue.opacity(0.8), lineWidth: 2)
+                    .background(RoundedRectangle(cornerRadius: radius, style: .circular).fill(messageBlue.opacity(0.08)))
+                    .overlay {
+                        Label("Add to the chat", systemImage: "paperclip")
+                            .font(.system(size: 13, weight: .semibold))
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(Capsule().fill(.black.opacity(0.55)))
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: dropping)
+        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+            for provider in providers {
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url else { return }
+                    Task { @MainActor in chat.attach([url]) }
+                }
+            }
+            return true
+        }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
         .onAppear { focused = true }
@@ -315,7 +345,67 @@ private struct ChatView: View {
     /// right. One line tall, the button sits centred, the same gap above, below and beside it.
     private var input: some View {
         let shape = RoundedRectangle(cornerRadius: fieldRadius, style: .circular)
-        return HStack(alignment: .bottom, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
+            if let notice = chat.notice { noticeLine(notice) }
+            // The model the next reply uses, and the files going with it.
+            HStack(spacing: 5) {
+                ChatModelMenu()
+                // Beside the model, scrolling when there are more than fit.
+                GeometryReader { room in
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            ForEach(chat.attachments) { attachment in
+                                AttachmentChip(attachment: attachment) { chat.removeAttachment(attachment.id) }
+                                    .transition(.scale(scale: 0.85).combined(with: .opacity))
+                            }
+                        }
+                        .frame(minWidth: room.size.width, alignment: .leading)
+                    }
+                }
+                .frame(height: 20)
+            }
+            .padding(.horizontal, inset)
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: chat.attachments.map(\.id))
+            field(shape)
+        }
+        .animation(.easeOut(duration: 0.18), value: chat.notice)
+        .padding([.horizontal, .bottom], gutter)
+        .padding(.top, 6)
+    }
+
+    /// Said plainly, above the field, until the next file or message.
+    private func noticeLine(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.orange)
+                .padding(.top, 1)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button { chat.notice = nil } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                .buttonStyle(NotchIconButtonStyle(size: 16))
+                .foregroundStyle(.white.opacity(0.5))
+                .help("Dismiss")
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.09)))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.orange.opacity(0.18), lineWidth: 0.5))
+        .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+
+    private func field(_ shape: RoundedRectangle) -> some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            Button(action: pickFiles) {
+                Image(systemName: "paperclip").font(.system(size: 12, weight: .medium))
+            }
+            .buttonStyle(NotchIconButtonStyle(size: button))
+            .foregroundStyle(.white.opacity(0.6))
+            .accessibilityLabel("Add files")
+            .help("Add files: text, code, PDFs or pictures (or drop them on the chat)")
             TextField(chat.messages.isEmpty ? "Ask anything" : "Ask a follow-up, or add context", text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -360,16 +450,30 @@ private struct ChatView: View {
             .contentShape(Circle())
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: chat.isRunning)
         }
-        .padding(.leading, 12)
-        .padding([.trailing, .vertical], inset)
+        .padding(inset)
         .background(shape.fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)))
         // Lit along the top edge like glass, and a faint blue ring while you're typing.
         .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(focused ? 0.24 : 0.16), .white.opacity(focused ? 0.1 : 0.05)],
                                                    startPoint: .top, endPoint: .bottom), lineWidth: 1))
         .background(shape.stroke(messageBlue.opacity(focused ? 0.35 : 0), lineWidth: 3).blur(radius: 3))
         .animation(.easeOut(duration: 0.18), value: focused)
-        .padding([.horizontal, .bottom], gutter)
-        .padding(.top, 6)
+    }
+
+    /// The open panel, above the chat (which floats over other windows).
+    private func pickFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.message = "Add files to the chat: text, code, PDFs or pictures."
+        panel.prompt = "Add"
+        panel.level = .modalPanel
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { response in
+            guard response == .OK else { return }
+            chat.attach(panel.urls)
+            focused = true
+        }
     }
 
     private func send() {
@@ -395,6 +499,7 @@ private struct MessageRow: View {
     var body: some View {
         switch message.role {
         case .user:
+            VStack(alignment: .trailing, spacing: 4) {
             HStack {
                 Spacer(minLength: 60)
                 Text(message.text)
@@ -411,6 +516,9 @@ private struct MessageRow: View {
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.5))
             }
+                if !message.files.isEmpty { sentFiles }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 if let route = message.job?.route, message.job?.ranTitle == nil { origin(route) }
@@ -438,7 +546,12 @@ private struct MessageRow: View {
                     }
                 }
                 if !message.sources.isEmpty { sources }
-                if isLast, !message.isRunning, !message.text.isEmpty { actions }
+                if !message.isRunning, !message.text.isEmpty {
+                    HStack(spacing: 6) {
+                        if isLast { actions }
+                        if let by = message.by { AnswererLabel(by: by) }
+                    }
+                }
             }
             // Words keep clear of the right edge, as Messages' do; a result's card uses the width.
             .padding(.trailing, message.job.map(ChatResult.shows) == true ? 0 : 24)
@@ -480,6 +593,23 @@ private struct MessageRow: View {
         .frame(height: 20)
         .background(Capsule().fill(route.tint.opacity(0.12)))
         .overlay(Capsule().strokeBorder(route.tint.opacity(0.18), lineWidth: 0.5))
+    }
+
+    /// The files that went with a message of yours, under it.
+    private var sentFiles: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(message.files.enumerated()), id: \.offset) { _, name in
+                HStack(spacing: 3) {
+                    Image(systemName: "paperclip").font(.system(size: 9, weight: .semibold))
+                    Text(ChatAttachments.shortName(name)).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+                }
+                .foregroundStyle(.white.opacity(0.6))
+                .padding(.horizontal, 7)
+                .frame(height: 18)
+                .background(Capsule().fill(.white.opacity(0.07)))
+                .help(name)
+            }
+        }
     }
 
     private var sources: some View {
@@ -723,5 +853,161 @@ private struct ChatResult: View {
         guard !chosen.isEmpty else { return }
         CommandCenter.shared.run(chosen)
         chat.markRan(messageID, chosen.map(\.title).joined(separator: ", "))
+    }
+}
+
+/// Under a reply: which model wrote it, the icon in the colour of where it ran (Settings › Models'
+/// colours: green this Mac, orange a plan, blue a key).
+private struct AnswererLabel: View {
+    let by: Answerer
+
+    var body: some View {
+        let reach = by.local ? Reach.device : by.aiProvider.map(Reach.init) ?? .server
+        HStack(spacing: 4) {
+            Image(systemName: by.local ? "laptopcomputer" : "cloud")
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(reach.tint.opacity(0.85))
+            Text(by.name + (by.local ? " · this Mac" : ""))
+                .font(.system(size: 10.5))
+                .foregroundStyle(.white.opacity(0.38))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .help(by.local ? "Written on this Mac by \(by.name)" : "Written by \(by.name). \(by.aiProvider?.destination ?? "Sent to a server").")
+    }
+}
+
+/// By the field: the model the next reply uses, and every model the chat can switch to.
+/// Switching keeps the conversation; Search's own model (Settings › Models) stays as it is.
+private struct ChatModelMenu: View {
+    @EnvironmentObject private var chat: ChatStore
+    @EnvironmentObject private var s: AppSettings
+    @ObservedObject private var assistant = AssistantStore.shared
+    @State private var claude = false
+    @State private var codex = false
+    @State private var hovering = false
+
+    private var current: ToolModel { chat.nextModel }
+
+    var body: some View {
+        let local = s.runsOnThisMac(current.provider)
+        let reach = local ? Reach.device : Reach(current.provider)
+        Menu {
+            Button { chat.use(nil) } label: {
+                choiceLabel("Search's model · \(AppSettings.describe(s.route(for: .search), settings: s))", on: chat.pinned == nil)
+            }
+            ForEach(groups) { group in
+                Section(group.title) {
+                    ForEach(group.choices) { choice in
+                        Button { chat.use(choice.model) } label: {
+                            choiceLabel(choice.title, on: chat.pinned != nil && s.resolved(choice.model) == s.resolved(current))
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Models Settings…") { SettingsRouter.shared.pane = .models; SettingsWindowController.shared.show() }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: local ? "laptopcomputer" : "cloud")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(reach.tint)
+                Text(Self.short(AppSettings.describe(current, settings: s)))
+                    .font(.system(size: 10.5, weight: .medium))
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .opacity(0.6)
+            }
+            .foregroundStyle(.white.opacity(hovering ? 0.85 : 0.6))
+            .padding(.horizontal, 8)
+            .frame(height: 20)
+            .background(Capsule().fill(.white.opacity(hovering ? 0.12 : 0.06)))
+            .overlay(Capsule().strokeBorder(.white.opacity(chat.pinned == nil ? 0.06 : 0.16), lineWidth: 0.5))
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .help(chat.pinned == nil ? "Search's model answers. Pick another for this chat only." : "This chat's own model. Search keeps its own.")
+        .task { await check() }
+    }
+
+    /// A long model name ("OpenRouter · anthropic/claude-…") kept to a chip's length.
+    private static func short(_ name: String) -> String {
+        name.count > 34 ? String(name.prefix(33)) + "…" : name
+    }
+
+    private var groups: [ChatModels.Group] {
+        var available = ChatModels.Available()
+        available.apple = AppleModel.isAvailable
+        available.ollama = assistant.status == .notRunning ? [] : assistant.installed.map(\.name)
+        available.claudeCode = claude
+        available.codex = codex
+        available.servers = AIProvider.allCases.filter { $0.isCloud && $0.cliTool == nil }.compactMap { provider in
+            guard let config = CloudLLM.config(for: provider) else { return nil }
+            return ChatModels.Server(provider: provider, model: config.model, local: s.runsOnThisMac(provider))
+        }
+        return ChatModels.groups(available) { AppSettings.describe($0, settings: s) }
+    }
+
+    private func choiceLabel(_ title: String, on: Bool) -> some View {
+        Label { Text(title) } icon: { if on { Image(systemName: "checkmark") } }
+    }
+
+    private func check() async {
+        assistant.refreshStatusIfStale()
+        async let c = CLIAgent.availability(.claude)
+        async let x = CLIAgent.availability(.codex)
+        let (claudeState, codexState) = await (c, x)
+        claude = claudeState.usable
+        codex = codexState.usable
+    }
+}
+
+/// A file waiting to go with the next message: its icon or picture, its name, and a way to take it off.
+private struct AttachmentChip: View {
+    let attachment: ChatAttachment
+    let remove: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            thumbnail
+                .frame(width: 14, height: 14)
+                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+            Text(ChatAttachments.shortName(attachment.name))
+                .font(.system(size: 10.5, weight: .medium))
+                .lineLimit(1)
+            if attachment.trimmed {
+                Image(systemName: "scissors").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.orange.opacity(0.8))
+            }
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
+            }
+            .buttonStyle(NotchIconButtonStyle(size: 14))
+            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.45))
+            .accessibilityLabel("Remove \(attachment.name)")
+            .help("Remove")
+        }
+        .foregroundStyle(.white.opacity(0.75))
+        .padding(.leading, 5)
+        .padding(.trailing, 3)
+        .frame(height: 20)
+        .background(Capsule().fill(.white.opacity(hovering ? 0.12 : 0.07)))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
+        .onHover { hovering = $0 }
+        .help(attachment.trimmed ? "\(attachment.name): too long to send whole, so the model gets the first \(ChatAttachments.textLimit.formatted()) characters."
+                                  : attachment.url.path)
+    }
+
+    @ViewBuilder private var thumbnail: some View {
+        if case .image(let data) = attachment.content, let image = NSImage(data: data) {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
+        } else {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: attachment.url.path)).resizable()
+        }
     }
 }

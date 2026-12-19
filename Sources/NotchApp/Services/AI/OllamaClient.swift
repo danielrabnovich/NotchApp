@@ -189,17 +189,21 @@ enum OllamaClient {
     /// Models whose runner has no JSON mode get the same request with JSON asked for in the prompt.
     static func chat(system: String, user: String, images: [Data] = [], json: Bool = false, temperature: Double = 0.2) async throws -> String {
         if await AppSettings.shared.activeProvider == .apple {
+            AITool.usage?.note(ToolModel(provider: .apple), streamed: false)
             return try await AppleModel.chat(system: system, user: user, json: json, temperature: temperature)
         }
         if let cli = await CLIAgent.active() {
+            AITool.usage?.note(ToolModel(provider: cli.tool == .claude ? .claudeCode : .codex, model: cli.model), streamed: false)
             return try await CLIAgent.stream(cli, system: system, user: user, images: images, json: json, quick: json) { _ in }
         }
         if let cloud = await CloudLLM.active {
+            AITool.usage?.note(ToolModel(provider: cloud.provider, model: cloud.model), streamed: false)
             // A local server behind the OpenAI-style API (Unsloth's llama.cpp running Gemma) can fence its JSON.
             let reply = try await CloudLLM.chat(cloud, system: system, user: user, images: images, json: json, quick: json)
             return json ? outermostJSON(reply) : reply
         }
         let name = await model
+        AITool.usage?.note(ToolModel(provider: .local, model: name), streamed: false)
         if json, await noJSONMode.contains(name) {
             let text = try await localChat(system: system + "\nReply with ONLY the JSON object: no prose, no code fences.",
                                            user: user, images: images, json: false, temperature: temperature)
@@ -294,14 +298,18 @@ enum OllamaClient {
     static func chatStream(system: String, user: String, images: [Data] = [], temperature: Double = 0.3, allowCloud: Bool = true,
                            onText: @escaping @Sendable (String) async -> Void) async throws -> String {
         if await AppSettings.shared.activeProvider == .apple {
+            AITool.usage?.note(ToolModel(provider: .apple), streamed: true)
             return try await AppleModel.stream(system: system, user: user, temperature: temperature, onText: onText)
         }
         if allowCloud, let cli = await CLIAgent.active() {
+            AITool.usage?.note(ToolModel(provider: cli.tool == .claude ? .claudeCode : .codex, model: cli.model), streamed: true)
             return try await CLIAgent.stream(cli, system: system, user: user, images: images, onText: onText)
         }
         if allowCloud, let cloud = await CloudLLM.active {
+            AITool.usage?.note(ToolModel(provider: cloud.provider, model: cloud.model), streamed: true)
             return try await CloudLLM.stream(cloud, system: system, user: user, images: images, onText: onText)
         }
+        AITool.usage?.note(ToolModel(provider: .local, model: await model), streamed: true)
         do {
             return try await chatStream(system: system, user: user, images: images, temperature: temperature, disableThinking: true, onText: onText)
         } catch let error as OllamaError where error.isThinkingUnsupported {
