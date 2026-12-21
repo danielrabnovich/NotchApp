@@ -191,10 +191,15 @@ final class PartsShopper: ObservableObject {
     static func request(from text: String) -> Request? {
         let pasted = BOM.parse(text)
         if pasted.count >= 2, pasted.filter({ $0.mpn != nil }).count >= 2 { return .list(text) }
-        let ask = #"^(please\s+)?(buy|order|shop( for)?|get|price|source|find)\b.{0,40}\b(parts?|bom|components|bill of materials)\b[:\s]*"#
+        // "buy these parts", "order the parts in ~/bom.csv", "price my bom": not "find the part of the
+        // movie where…", "parts of speech" or "price of iphone parts".
+        let ask = #"^(please\s+)?(buy|order|shop( for)?|get|price|source)\b.{0,40}?\b(parts( list)?|bom|components|bill of materials)\b(?!\s+(of|for)\b)[:\s]*"#
         guard let r = text.range(of: ask, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let rest = String(text[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
         if !rest.isEmpty, BOM.parse(rest).contains(where: { $0.mpn != nil }) { return .list(rest) }
+        // No list in the words: only a request about one ("these parts", "my bom") looks for it elsewhere.
+        let aboutAList = #"\b(these|those|this|my|our|the)\s+(\w+\s+)?(parts( list)?|bom|components|bill of materials)\b"#
+        guard text.range(of: aboutAList, options: [.regularExpression, .caseInsensitive]) != nil else { return nil }
         // A file: "buy the parts in ~/Desktop/bom.csv".
         if let path = text.range(of: #"(~|/)[^\s"']+\.(csv|tsv|txt)"#, options: [.regularExpression, .caseInsensitive]) {
             let file = (String(text[path]) as NSString).expandingTildeInPath

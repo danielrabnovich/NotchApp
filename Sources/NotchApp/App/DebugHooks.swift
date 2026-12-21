@@ -280,6 +280,10 @@ enum DebugHooks {
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/edge.json")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/edgebench.tsv")
             Task { await RouteBench.edge(input: input, output: output) }
+        case "routecheck": // routecheck <queries.txt> <out.tsv>: which of Search's layers claims each line, in order; nothing runs
+            let input = URL(fileURLWithPath: parts[safe: 1] ?? "/tmp/routecheck.txt")
+            let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/routecheck.tsv")
+            Task { await RouteBench.layers(input: input, output: output) }
         case "routebench": // routebench <bench.jsonl> <out.tsv>: classifier vs the model's routing, nothing run
             let input = URL(fileURLWithPath: parts[safe: 1] ?? "scripts/routing/bench.jsonl")
             let output = URL(fileURLWithPath: parts[safe: 2] ?? "/tmp/routebench.tsv")
@@ -1065,6 +1069,44 @@ enum RouteBench {
         }
         try? out.write(to: output, atomically: true, encoding: .utf8)
         DebugHooks.log("ROUTEBENCH done: \(lines.count) questions → \(output.path)")
+    }
+
+    /// Each line through Search's layers in the order `AssistantStore.run` tries them: the first that
+    /// claims it is where it goes. Reads only (the clipboard too, for a parts list); runs nothing.
+    @MainActor
+    static func layers(input: URL, output: URL) async {
+        let lines = ((try? String(contentsOf: input, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        var out = "q\tlayer\tdetail\n"
+        for q in lines where !q.trimmingCharacters(in: .whitespaces).isEmpty && !q.hasPrefix("#") {
+            var layer = "", detail = ""
+            let (appName, explicit) = AppIndex.stripLaunchPrefix(q)
+            let instant = AssistantStore.instantCommands(q)
+            if explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
+                layer = "LAUNCH"; detail = "\(app.app.name) \(app.score)"
+            } else if instant.count == 1, instant[0].runsWithoutReview {
+                layer = "INSTANT"; detail = instant[0].title
+            } else if let r = PartsShopper.request(from: q) {
+                layer = "PARTS"; if case .noList = r { detail = "no list" } else { detail = "list" }
+            } else if RecallSearch.looksLikeRecall(q) {
+                layer = "recall"; detail = RecallSearch.resolveTime(q.lowercased())?.label ?? ""
+                detail += " apps=" + RecallSearch.apps(in: q.lowercased()).names.joined(separator: ",")
+            } else if AppSettings.shared.screenQuestions && Router.isAboutScreen(q) {
+                layer = "screen"
+            } else if AppSettings.shared.guideEnabled && RecallSearch.asksToChangeFiles(q) {
+                layer = "GUIDE"
+            } else if let dev = DevSearch.route(for: q) {
+                layer = dev.rawValue
+            } else if HelpBrain.isAvailable && Router.isAboutApp(q) {
+                layer = "help"
+            } else {
+                let routed = await Router.route(q, useAI: true)
+                layer = routed.understanding.route.rawValue; detail = "by " + routed.how
+            }
+            if !instant.isEmpty, layer != "INSTANT" { detail += " [commands: " + instant.map(\.title).joined(separator: "; ") + "]" }
+            out += "\(q)\t\(layer)\t\(detail)\n"
+        }
+        try? out.write(to: output, atomically: true, encoding: .utf8)
+        DebugHooks.log("ROUTECHECK done: \(lines.count) lines → \(output.path)")
     }
 
     /// The tricky cases (scripts/routing/edge.json): Search's whole routing decision, with the

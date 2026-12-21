@@ -201,7 +201,11 @@ public enum PersonalMatch {
             // Typing just its name ("berlin wall fall", "packing list") means it too.
             let named = !asksQuestion(query) && !asksWhen(query) && best.fit.queryCoverage >= 0.99 && (best.fit.titleCoverage >= 0.99 || best.kind == .notes)
             let meant = personal || named || guessed == best.kind.rawValue || (best.kind == .calendar && asksUpcoming(query))
-            if meant && !(past && !personal) {
+            // "What's on today" is the schedule, though a file is called "Today".
+            let schedule = guessed == "calendar" && best.kind != .calendar
+                && query.lowercased().range(of: #"\b(today|tonight|tomorrow|this (week|weekend|morning|afternoon|evening)|next week|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b"#,
+                                            options: .regularExpression) != nil
+            if meant && !schedule && !(past && !personal) {
                 decision.primary = best.kind
             } else {
                 decision.also = best

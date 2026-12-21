@@ -1,0 +1,151 @@
+# routecheck cases: request<TAB>layers it may land on (| = either). Run: notchdebug routecheck <(cut -f1 this) out.tsv
+what's on my calendar today	calendar
+add lunch with sam tomorrow in calendar	actions
+remind me tomorrow in reminders to call mom	actions
+what's the weather today in london	weather
+what's in the news today	web
+send a message to dana on slack tomorrow	actions
+my notes from yesterday in notes	notes
+what time is it in tokyo now	web
+schedule a call on friday in zoom	actions
+how do i use layers in figma today	web
+open the file i was working on yesterday in xcode	recall|files
+search the web for flights tomorrow	web
+what did i see in finder just now	recall
+what was that error in terminal yesterday	recall
+the slack message i saw this morning	recall
+earlier in slack someone mentioned a link	recall
+what was i reading in vivaldi an hour ago	recall
+just tell me the weather	weather
+just find my resume	files
+set a timer for just 5 minutes	actions|INSTANT
+i was on hold for an hour how do i complain to comcast	web
+what was that movie with the guy who loses his memory	web
+i saw a documentary about octopuses what is it called	web|recall
+find the part of the movie where they escape	web
+get parts of speech for this sentence	web|screen
+price of iphone parts	web
+find the part number for my dishwasher	web
+order parts for my bike	web|PARTS
+buy these parts	PARTS
+make a grocery list: eggs, milk, bread	actions
+summarize this week's meetings	calendar
+explain this year's tax changes	web
+what's this weekend's forecast	weather
+translate good morning to spanish	web
+explain this error	screen
+what does this mean	screen
+rewrite this more politely: send me the report now	screen
+answer this email	screen
+move my 3pm to 4	actions
+put a timer on for 10 minutes	actions|INSTANT
+organize my week	calendar|actions
+sort the photos from the beach by date	files|GUIDE
+how to organize files on mac	web
+rename my wifi network	web
+copy the link to this page	screen|actions
+organize my downloads folder	GUIDE
+tidy up my desktop	GUIDE
+put the screenshots from today in a folder	GUIDE
+rename the meeting tomorrow to standup	actions
+rename the pdfs in downloads to their titles	GUIDE
+move the old installers in downloads to the trash	GUIDE
+open the pdf sarah sent	files
+start a timer for 10 minutes	actions|INSTANT
+run the tests	web
+open my resume	files
+launch spotify	LAUNCH
+start a stopwatch	actions|INSTANT
+open notes	LAUNCH
+volume of a sphere formula	web
+timer 10m	INSTANT
+brightness of the sun in lumens	web
+dark mode in xcode	web
+lock screen wallpaper ideas	web
+pause the music	actions|INSTANT
+play the beatles	actions|INSTANT
+screenshot of the receipt	files
+next meeting	calendar
+skip this song	actions|INSTANT
+next level chef season 3	web
+note to self: buy milk	actions|INSTANT
+dark mode	INSTANT|actions
+do not disturb meaning	web
+wifi password for starbucks	web
+how to turn off wifi on iphone	web
+bluetooth headphones under 100	web
+sleep apnea symptoms	web
+restart my router	web
+mute button on zoom not working	web
+volume 40	INSTANT
+pr 142	github
+my prs	github
+pr firms in boston	web
+ci/cd best practices	web
+covid-19 symptoms	web
+iso-9001 certification	web
+eng-123	linear|web
+capabilities of gpt-5	web
+where is the setting for night shift on mac	web
+my shortcuts in excel	web
+in settings how do i change my wallpaper	web
+what can you do	help
+how do i keep screenshots	help
+where do i change the hover delay	help
+what's new	help
+what's new in macos 27	web
+recall the stripe dashboard	recall
+the lego case study for marketing	files
+when did the berlin wall fall	web
+am i free friday at 3	calendar
+what's the door code i saved	notes
+jot down the door code is 4471	actions
+cancel tomorrow's standup	actions
+plan my move next month	actions
+quit spotify	actions|INSTANT
+close all finder windows	actions
+take a screenshot	INSTANT|actions
+lock my screen	INSTANT|actions
+find a usb-c cable on amazon and add it to my cart	GUIDE|actions|web
+reply to sam's email saying i'll be late	actions|GUIDE
+fill in the form on this page with my details	screen|GUIDE
+what's on today	calendar
+what did i have open in chrome this morning	recall
+the github page i looked at yesterday	recall
+what was that command i ran in terminal an hour ago	recall
+just remind me to drink water at 3	INSTANT|actions
+find the part where the hero dies in endgame	web
+parts of a cell	web
+buy the parts in ~/Desktop/bom.csv	PARTS
+price these components	PARTS
+explain this week's news	web
+summarize this morning's emails	web|recall|actions
+explain this code	screen
+make it shorter: we would like to inform you that the meeting is cancelled	screen
+make a packing list for paris: passport, charger	actions
+how to rename files in bulk on mac	web
+rename all the screenshots on my desktop with the date	GUIDE
+move my resume to the documents folder	GUIDE
+put my 2pm meeting on thursday	actions
+sort my inbox by sender	actions|web
+open my tax return pdf	files
+find my passport scan	files
+where's my lease agreement	files
+how do i connect airpods to my mac	web
+spotify not playing through speakers	web
+dark mode website ideas	web
+issues with iphone 16 battery	web
+github copilot pricing	web
+pr glass edge	github
+issues crash on launch	github
+what settings does notchapp have	help
+how do i change the hover delay	help
+where is the setting for keyboard backlight on mac	web
+claude capabilities	web
+what can notchapp do with my calendar	help
+note to self: the gate code is 2290	INSTANT
+remind me in the reminders app to buy eggs friday	INSTANT
+weather in paris this weekend	weather
+will it rain tomorrow	weather
+what's the door code i noted	notes
+my notes about the launch	notes

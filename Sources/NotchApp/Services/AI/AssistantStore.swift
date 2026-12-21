@@ -1074,6 +1074,12 @@ extension Router {
         } else {
             how = "keywords"
         }
+        // "Where's the setting for night shift on mac": another app's or the system's settings, for the web.
+        if understanding.route == .help, how != "learned", !isAboutApp(query),
+           query.lowercased().range(of: elsewhere, options: .regularExpression) != nil {
+            understanding.route = .web
+            how += ", not NotchApp's"
+        }
         understanding.needsWeb = guess?.needsWeb
         var also: AssistantStore.Also?
         if let hit = decision.also, let item = personal.first(where: { $0.0 == hit })?.1,
@@ -1108,10 +1114,12 @@ extension Router {
         let whole = ["what's this", "whats this", "what is this", "check this", "fix this", "read this"]
         if whole.contains(lower) { return true }
         // "rewrite this more politely: …", "fix the grammar: …": the text is right there, after the colon.
-        if lower.range(of: #"^(rewrite|reword|rephrase|proofread|shorten|simplify|fix|make|translate|polish|tidy|clean up|summari[sz]e)\b[^:]{0,40}:\s*\S"#,
+        if lower.range(of: #"^(rewrite|reword|rephrase|proofread|shorten|simplify|fix|make (?:this|it)|translate|polish|tidy|clean up|summari[sz]e)\b[^:]{0,40}:\s*\S"#,
                        options: .regularExpression) != nil { return true }
+        // "Summarize this week's meetings", "explain this year's tax changes": "this" is a time there.
+        let time = #"(?!\s+(week|weekend|month|year|morning|afternoon|evening|quarter|season|semester|time|summer|winter|spring|fall)('s|s)?\b)"#
         return anywhere.contains { phrase in
-            lower.range(of: "\\b\(NSRegularExpression.escapedPattern(for: phrase))\\b", options: .regularExpression) != nil
+            lower.range(of: "\\b\(NSRegularExpression.escapedPattern(for: phrase))\\b" + time, options: .regularExpression) != nil
         }
     }
 
@@ -1119,16 +1127,23 @@ extension Router {
     static func isAboutApp(_ query: String) -> Bool {
         let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
         let phrases = ["notchapp", "notch app", "this app", "what can you do", "what can u do", "what do you do",
-                       "your features", "your capabilities", "capabilities", "changelog", "in settings", "in the settings", "which setting", "where is the setting",
-                       "where's the setting", "the setting for", "the settings for", "how do i use you", "how do you work",
-                       "your shortcuts", "my shortcuts", "glances", "add-ons", "hover delay", "fake notch"]
+                       "your features", "your capabilities", "changelog", "how do i use you", "how do you work",
+                       "your shortcuts", "glances", "add-ons", "hover delay", "fake notch"]
+        // Words that fit any app's settings ("where's the setting for night shift on mac", "my shortcuts
+        // in excel"): NotchApp's only when no other app or system is named.
+        let settingsWords = ["in settings", "in the settings", "which setting", "where is the setting", "where's the setting",
+                             "the setting for", "the settings for", "my shortcuts"]
         // "What's new" on its own, or in you / this version; "what's new in macOS" is a search.
         let whatsNew = #"^(so,? )?(what'?s|what is) new( (in|with) (you|this version|the latest version|the update|the latest update))?\??$|^(release notes|recent changes)\??$"#
         if l.trimmingCharacters(in: .whitespacesAndNewlines).range(of: whatsNew, options: .regularExpression) != nil { return true }
+        if l.range(of: Self.elsewhere, options: .regularExpression) == nil, settingsWords.contains(where: { l.contains($0) }) { return true }
         return phrases.contains { phrase in
             l.range(of: "\\b\(NSRegularExpression.escapedPattern(for: phrase))\\b", options: .regularExpression) != nil
         }
     }
+
+    /// Another app or system named in a question ("night shift on mac", "shortcuts in excel"): its own help, not NotchApp's.
+    static let elsewhere = #"\b(mac|macos|iphone|ipad|ios|watch|windows|android|linux|chrome|safari|firefox|excel|word|powerpoint|outlook|gmail|google|office|teams|zoom|slack|discord|xcode|vs ?code|figma|photoshop|spotify|chatgpt|gpt|claude|system settings|system preferences|router|tv|wallpaper|night shift|wifi|wi-fi|bluetooth)\b"#
 
     /// Keyword routing for when no model is available.
     static func understandWithoutAI(_ query: String) -> Understanding {

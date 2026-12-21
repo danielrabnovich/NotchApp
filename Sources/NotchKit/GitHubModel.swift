@@ -285,6 +285,10 @@ public enum GitHubQuery: Equatable, Sendable {
         if let m = match(#"^(prs?|pull requests?|issues?|gh|github)\s+(?:about\s+|for\s+|with\s+)?(.+)$"#, lower) {
             let text = m[2].trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { return nil }
+            // A question for the web that starts with the same word: "pr firms in boston", "issues with my
+            // iphone battery", "github copilot pricing".
+            let web = #"\b(firms?|agency|agencies|company|companies|jobs?|salary|salaries|career|meaning|definition|tutorial|course|guide|best|practices|pricing|price|cost|free|vs|versus|how|what|why|when|where|who|examples?|template|near me|copilot|pages|desktop|student|login|sign in|down|outage)\b"#
+            if match(web, text) != nil || (m[1].hasPrefix("issue") && lower.contains(" with ")) { return nil }
             return .search(text: text, pulls: !m[1].hasPrefix("issue"))
         }
         return nil

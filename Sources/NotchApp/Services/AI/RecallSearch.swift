@@ -65,7 +65,8 @@ enum RecallSearch {
         if Self.asksToChangeFiles(l) { return false }
         let phrases = ["when did i see", "where did i see", "did i see", "i saw", "have i seen", "i've seen", "i was looking at",
                        "i looked at", "i was reading", "i was on", "was on my screen", "on my screen earlier", "i had open",
-                       "i had up", "what was that", "that thing i", "the one i saw"]
+                       "i had up", "what was that", "that thing i", "the one i saw", "did i have open", "did i have up",
+                       "did i look at", "did i read", "did i open", "was i looking at", "was i reading", "was i on"]
         // "I just looked at", "I was just reading", "I recently saw": a word in between still counts.
         // Past tense only: "what am I looking at" is about the screen now.
         let looked = #"\bi(?:'ve| had)?(?: just| recently| earlier| briefly)? (?:saw|seen|looked at|read|opened|had open|had up|came across|skimmed)\b"#

@@ -154,6 +154,7 @@ struct GitHubQueryTests {
 
     @Test("Leaves other searches alone", arguments: [
         "what is ci/cd", "weather tomorrow", "pricing page", "the pr deck I sent", "print to pdf", "show me prices",
+        "pr firms in boston", "issues with iphone 16 battery", "github copilot pricing", "pr agencies near me",
     ])
     func leaves(query: String) {
         #expect(GitHubQuery.parse(query) == nil)

@@ -48,6 +48,27 @@ enum RouteClassifier {
     @MainActor
     static func understanding(_ query: String) -> (Router.Understanding, Guess)? {
         guard let guess = guess(query), guess.confidence >= threshold else { return nil }
+        // "How to turn off wifi on iphone", "mute button on zoom not working", "open my resume": the
+        // words of an action, but a question or a file. The model tells them apart.
+        if guess.route == .actions, Self.asksRatherThanDoes(query) { return nil }
+        let l = query.lowercased()
+        // "Summarize this week's meetings": "this" is a time, not what's on screen.
+        if guess.route == .screen, !Router.isAboutScreen(query),
+           l.range(of: #"\bthis\s+(week|weekend|month|year|morning|afternoon|evening|quarter|season|time)"#, options: .regularExpression) != nil { return nil }
+        // "Where's the setting for night shift on mac": another app's or the system's settings.
+        if guess.route == .help, !Router.isAboutApp(query), l.range(of: Router.elsewhere, options: .regularExpression) != nil { return nil }
+        // NotchApp's help is asked in help's words ("how do I keep screenshots", "where's the hover delay"):
+        // "find the part where the hero dies in endgame" isn't.
+        if guess.route == .help, l.range(of: #"\b(you|your|notch|notchapp|settings?|shortcuts?|features?|how (do|can) i|how to|turn (on|off)|enable|disable|where do i|where('s| is)|change|keep|work|glances?|add-?ons?|update)\b"#,
+                                         options: .regularExpression) == nil { return nil }
+        // "Put my 2pm meeting on thursday", "rename the meeting tomorrow to standup": a change, for actions.
+        if guess.route == .calendar, l.range(of: #"^\s*(please\s+)?(put|move|push|pull|rename|cancel|delete|remove|add|schedule|reschedule|change|shift|book|set up|invite)\b"#,
+                                             options: .regularExpression) != nil {
+            return (Router.Understanding(route: .actions, webQuery: query, plan: .init(), location: nil, dayOffset: 0), guess)
+        }
+        // Their notes only when the words are about something kept: "the part number for my dishwasher" isn't.
+        if guess.route == .notes, l.range(of: #"\b(notes?|noted|jotted|wrote|written|saved|kept|remember|tasks?|to-?dos?|list|code|password|pin)\b"#,
+                                          options: .regularExpression) == nil { return nil }
         switch guess.route {
         case .web, .actions, .calendar, .notes, .screen, .help:
             return (Router.Understanding(route: guess.route, webQuery: query, plan: .init(), location: nil, dayOffset: 0), guess)
@@ -57,5 +78,16 @@ enum RouteClassifier {
         default:
             return nil
         }
+    }
+
+    /// A question, a complaint or a search for something of theirs, though worded like a command.
+    static func asksRatherThanDoes(_ query: String) -> Bool {
+        let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
+        if l.range(of: #"^\s*(how|why|what|where|which|who|is|are|does|did|can i|should i)\b|\bhow (to|do i|do you|can i)\b"#,
+                   options: .regularExpression) != nil { return true }
+        if l.range(of: #"\b(not working|doesn't work|won't|isn't working|broken|ideas|tutorial|meaning|tips|vs)\b"#,
+                   options: .regularExpression) != nil { return true }
+        // "find my resume", "open my resume": theirs to look up, not something to do.
+        return l.range(of: #"^\s*(just\s+)?(find|open|show( me)?|get|where's|wheres)\s+(my|the)\b"#, options: .regularExpression) != nil
     }
 }

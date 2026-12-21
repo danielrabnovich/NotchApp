@@ -184,7 +184,12 @@ enum CommandParser {
             return [addTasks(items)]
         }
         guard let prefix = taskPrefixes.first(where: lower.hasPrefix) else { return nil }
-        let title = q.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+        // "remind me tomorrow in reminders to call mom": where it goes isn't part of the task.
+        let title = q.dropFirst(prefix.count)
+            .replacingOccurrences(of: #"\b(in|on|to) (the |my )?(reminders( app)?|to-?do list|tasks?( list)?)\b( to\b)?"#, with: " ",
+                                  options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"\s{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return nil }
         // "task milk, eggs, bread" reads as a list too.
         let items = title.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -209,7 +214,7 @@ enum CommandParser {
         return date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) + " " + time
     }
 
-    private static let notePrefixes = ["note ", "note:", "jot ", "jot:", "jot down ", "write down ", "remember "]
+    private static let notePrefixes = ["note to self:", "note to self ", "note ", "note:", "jot ", "jot:", "jot down ", "write down ", "remember "]
 
     private static func note(_ q: String, _ lower: String) -> [Command]? {
         guard let prefix = notePrefixes.sorted(by: { $0.count > $1.count }).first(where: lower.hasPrefix) else { return nil }
