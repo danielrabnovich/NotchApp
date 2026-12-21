@@ -61,6 +61,8 @@ enum RecallSearch {
         guard AppSettings.shared.recall else { return false }
         let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
         if l.hasPrefix("recall ") { return true }
+        // Something to do ("find the .opus files in Finder and rename them"), not something seen before.
+        if Self.asksToChangeFiles(l) { return false }
         let phrases = ["when did i see", "where did i see", "did i see", "i saw", "have i seen", "i've seen", "i was looking at",
                        "i looked at", "i was reading", "i was on", "was on my screen", "on my screen earlier", "i had open",
                        "i had up", "what was that", "that thing i", "the one i saw"]
@@ -80,6 +82,21 @@ enum RecallSearch {
         if hasPhrase, timed || inApp { return true }
         // "yesterday in Slack…", "earlier in Terminal": a time and an app Recall has seen.
         return timed && inApp && l.range(of: #"\b(in|on|from)\s"#, options: .regularExpression) != nil
+    }
+
+    /// Whether the words ask for files to be changed (renamed, moved, sorted into folders), a task for
+    /// Guide rather than a search: "rename the .opus files in Downloads to Filament 1 to 7".
+    nonisolated static func asksToChangeFiles(_ query: String) -> Bool {
+        let l = query.lowercased()
+        let verb = #"\b(rename|renaming|move|moving|organi[sz]e|sort|tidy|put|copy|duplicate)\b"#
+        let things = #"\b(files?|folders?|documents?|photos?|pictures?|images?|screenshots?|pdfs?|downloads|desktop|them|these|those)\b|\.[a-z0-9]{2,5}\b"#
+        guard l.range(of: verb, options: .regularExpression) != nil,
+              l.range(of: things, options: .regularExpression) != nil else { return false }
+        // "how do I rename a file", "why can't I move files": a question about how, not a task.
+        if l.range(of: #"^\s*(how|why|what|where|can i|is there|does)\b"#, options: .regularExpression) != nil { return false }
+        // "put a timer on", "sort my tasks": only with files on the other side.
+        if l.range(of: #"\b(rename|renaming|organi[sz]e|tidy)\b"#, options: .regularExpression) != nil { return true }
+        return l.range(of: #"\b(into|to|in)\s+(a |the |my )?(new )?(folder|desktop|downloads|documents|trash)\b"#, options: .regularExpression) != nil
     }
 
     // MARK: - Reading the question
@@ -173,7 +190,8 @@ enum RecallSearch {
             return (center.addingTimeInterval(-spread), min(center.addingTimeInterval(spread), now), String(lower[m]))
         }
         // "I just looked at", "a minute ago", "recently": the last half hour.
-        if has("(just now|just|a (moment|minute|second|sec) ago|moments ago|recently|a bit ago)") {
+        // "Just" on its own is a time only next to seeing: "rename them to have just the title" isn't.
+        if has("(just now|i(?:'ve| had| was)? just|just (?:saw|seen|looked|read|opened|had|watched|came)|a (moment|minute|second|sec) ago|moments ago|recently|a bit ago)") {
             return (now.addingTimeInterval(-1800), now, "just now")
         }
         if has("(last|past) (hour|hr)") || has("an hour ago") { return (now.addingTimeInterval(-3600), now, "in the last hour") }

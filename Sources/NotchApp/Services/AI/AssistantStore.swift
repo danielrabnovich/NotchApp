@@ -605,6 +605,16 @@ final class AssistantStore: ObservableObject {
                 chosen = nil
                 update(id) { $0.route = nil; $0.state = .running(stage: "Thinking") }
             }
+            // "Rename the .opus files in Downloads to…": a task on files. Guide does those (it finds them,
+            // lays out old → new names and waits for an OK), so it takes it from here.
+            if chosen == nil, AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(trimmed) {
+                DebugHooks.log("Search: file task → Guide: \(trimmed.prefix(120))")
+                update(id) { $0.answer = "Guide is on it: it'll list the changes under the notch for your OK."; $0.state = .done }
+                NotchPresenter.shared.primary?.close()
+                if current?.id == id { current = nil }
+                GuideStore.shared.ask(typed: trimmed)
+                throw Finished()
+            }
             // "What was that error in Terminal yesterday": what was on screen before.
             if chosen == .recall || (chosen == nil && RecallSearch.looksLikeRecall(trimmed)) {
                 try await answerRecall(trimmed, id: id, progress: progress)
