@@ -52,7 +52,7 @@ struct UnslothStatus: View {
                 ProgressView().controlSize(.small)
                 Text(downloading ? "Downloading…" : "Loading…").foregroundStyle(.secondary)
             }
-        case .stopped: Text("Stopped").foregroundStyle(.secondary)
+        case .stopped: Text(UnslothServer.shared.inUse ? "Not loaded · starts when used" : "Stopped").foregroundStyle(.secondary)
         case .failed: Label("Didn't start", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
     }

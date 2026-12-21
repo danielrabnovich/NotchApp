@@ -576,6 +576,9 @@ final class PartsShopper: ObservableObject {
                 let installed = (try? await OllamaClient.installedModels()) ?? []
                 let model = route.model.isEmpty ? s.ollamaModel : route.model
                 guard installed.contains(where: { $0 == model || $0.hasPrefix(model + ":") }) else { continue }
+            } else if let base = URL(string: s.cloudBaseURL(for: route.provider)), UnslothServer.serves(base) {
+                // Stopped while unused; the first request starts it.
+                guard UnslothServer.shared.canRun else { continue }
             } else if let url = URL(string: s.cloudBaseURL(for: route.provider))?.appendingPathComponent("models") {
                 var request = URLRequest(url: url, timeoutInterval: 1.5)
                 request.httpMethod = "GET"

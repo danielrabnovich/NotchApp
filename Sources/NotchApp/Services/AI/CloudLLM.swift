@@ -236,6 +236,10 @@ enum CloudLLM {
     @discardableResult
     static func stream(_ c: Config, system: String, user: String, images: [Data], json: Bool = false, quick: Bool = false,
                        onText: @escaping @Sendable (String) async -> Void) async throws -> String {
+        // Unsloth's server on this Mac is stopped while unused: bring it up for this request.
+        let unsloth = UnslothServer.serves(c.baseURL)
+        if unsloth { try await UnslothServer.up() }
+        defer { if unsloth { Task { @MainActor in UnslothServer.shared.end() } } }
         do {
             return try await run(c, system: system, user: user, images: images, json: json, quick: quick, onText: onText)
         } catch let error as CloudError where !images.isEmpty && error.message.localizedCaseInsensitiveContains("image") {
@@ -409,6 +413,9 @@ enum CloudLLM {
     /// The models this key can use (checks the key too). For Anthropic-style services that don't
     /// list models there, their OpenAI-style list.
     static func models(_ c: Config) async throws -> [ModelInfo] {
+        let unsloth = UnslothServer.serves(c.baseURL)
+        if unsloth { try await UnslothServer.up() }
+        defer { if unsloth { Task { @MainActor in UnslothServer.shared.end() } } }
         do {
             return try await listModels(c, url: c.baseURL.appendingPathComponent("models"), anthropicStyle: c.provider.wire == .anthropic)
         } catch {

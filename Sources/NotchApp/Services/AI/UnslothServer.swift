@@ -3,16 +3,21 @@ import Foundation
 
 /// Runs a model downloaded with Unsloth on this Mac: Unsloth's own llama.cpp build (or Homebrew's)
 /// serves a GGUF at http://127.0.0.1:8091/v1, and NotchApp talks to it as an OpenAI-compatible
-/// server (the "Other (OpenAI-compatible)" provider, pointed here). NotchApp starts it, stops it when
-/// it quits, and starts it again at launch while something uses it.
+/// server (the "Other (OpenAI-compatible)" provider, pointed here). NotchApp starts it when a request
+/// needs it, and stops it after `idleSeconds` unused (and when NotchApp quits): loaded, the model holds
+/// a couple of GB, and it loads again in a second or two.
 ///
 /// Settings › Models › Unsloth walks through it (UnslothSetup).
 @MainActor
 final class UnslothServer: ObservableObject {
     static let shared = UnslothServer()
 
-    nonisolated static let port = 8091
-    nonisolated static let baseURL = "http://127.0.0.1:\(port)/v1"
+    /// 8091 (another only for the live test, so it doesn't meet the installed copy's server).
+    nonisolated static var port: Int {
+        let set = UserDefaults.standard.integer(forKey: "unslothPort")
+        return set > 0 ? set : 8091
+    }
+    nonisolated static var baseURL: String { "http://127.0.0.1:\(port)/v1" }
 
     enum State: Equatable {
         case stopped
@@ -166,11 +171,62 @@ final class UnslothServer: ObservableObject {
         return s.aiProvider == .custom || AITool.allCases.contains { s.route(for: $0).provider == .custom }
     }
 
-    /// At launch: back up if something uses it.
-    func startIfUsed() {
-        refresh()
-        guard inUse, !chosen.isEmpty else { return }
-        start()
+    /// Whether a request can bring it up: a model chosen and llama.cpp found.
+    var canRun: Bool { !chosen.isEmpty && (serverPath ?? Self.findServer()) != nil }
+
+    /// A request to this server (rather than another one at a local address).
+    nonisolated static func serves(_ url: URL) -> Bool { url.absoluteString.hasPrefix(baseURL) }
+
+    // MARK: Started when used, stopped when idle
+
+    /// How long it stays loaded unused. Ten minutes; `defaults write … unslothIdleSeconds` to try it.
+    static var idleSeconds: Double {
+        let set = UserDefaults.standard.double(forKey: "unslothIdleSeconds")
+        return set > 0 ? set : 600
+    }
+    private var busy = 0
+    /// The last one stopped, until it has exited.
+    private var stopping: Process?
+    private var idle: Task<Void, Never>?
+
+    /// Before a request: true once it's running, starting it first when it isn't. Pair with `end()`.
+    func begin() async -> Bool {
+        busy += 1
+        idle?.cancel()
+        if state == .running, process?.isRunning == true { return true }
+        if case .starting = state {} else {
+            // One stopped a moment ago takes a few seconds to let go of the port.
+            for _ in 0..<50 where stopping?.isRunning == true { try? await Task.sleep(for: .milliseconds(200)) }
+            start()
+        }
+        while case .starting = state { try? await Task.sleep(for: .milliseconds(200)) }
+        return state == .running
+    }
+
+    /// After a request, whether `begin()` worked or not.
+    func end() {
+        busy = max(0, busy - 1)
+        stopWhenIdle()
+    }
+
+    /// `begin()` for a request that can't go ahead without it: throws when it didn't start.
+    nonisolated static func up() async throws {
+        guard await shared.begin() else {
+            await shared.end()
+            throw CloudLLM.CloudError(message: "Unsloth's model didn't start. Settings › Models › Unsloth shows why.")
+        }
+    }
+
+    private func stopWhenIdle() {
+        idle?.cancel()
+        guard busy == 0, process != nil else { return }
+        let wait = Self.idleSeconds
+        idle = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard let self, !Task.isCancelled, self.busy == 0, self.process != nil else { return }
+            DebugHooks.log("Unsloth: stopped after \(Int(wait)) s unused")
+            self.stop()
+        }
     }
 
     func start() {
@@ -227,9 +283,10 @@ final class UnslothServer: ObservableObject {
                 if await Self.isHealthy() {
                     self?.state = .running
                     DebugHooks.log("Unsloth: \(self?.alias ?? "") running")
+                    self?.stopWhenIdle()
                     return
                 }
-                try? await Task.sleep(for: .seconds(1))
+                try? await Task.sleep(for: .milliseconds(250))
             }
             if !Task.isCancelled { self?.state = .failed("It didn't start in time. See \(Self.logURL.lastPathComponent).") }
         }
@@ -237,8 +294,9 @@ final class UnslothServer: ObservableObject {
 
     func stop() {
         health?.cancel()
+        idle?.cancel()
         state = .stopped
-        if let p = process, p.isRunning { p.terminate() }
+        if let p = process, p.isRunning { p.terminate(); stopping = p }
         process = nil
     }
 
