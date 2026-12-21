@@ -44,6 +44,8 @@ struct Command: Identifiable, Equatable {
         case toggleSetting(SettingSwitch, Bool)
         /// Translate text (nil: the clipboard) into a language, with the AI model.
         case translate(String?, to: String)
+        /// A language request the model answers whole: "transliterate gadi from russian", "how do you say thanks in japanese".
+        case askLanguage(String, title: String)
         case power(PaletteCommands.Power)
         /// Run a saved AI Command on the selection.
         case aiCommand(UUID)
@@ -967,6 +969,9 @@ final class CommandCenter: ObservableObject {
         case .translate(let text, let target):
             let source = text ?? NSPasteboard.general.string(forType: .string) ?? ""
             AssistantStore.shared.write(.translate(source, to: target))
+            return nil
+        case .askLanguage(let request, let title):
+            AssistantStore.shared.write(.language(request, title: title))
             return nil
         case .power(let p):
             NotchPresenter.shared.primary?.close()

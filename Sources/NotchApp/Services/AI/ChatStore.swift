@@ -476,7 +476,7 @@ final class ChatStore: ObservableObject {
     private static func isCommand(_ text: String) -> Bool {
         AssistantStore.instantCommands(text).contains { command in
             switch command.action {
-            case .translate, .transformClipboard: false
+            case .translate, .askLanguage, .transformClipboard: false
             default: true
             }
         }

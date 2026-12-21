@@ -13,12 +13,15 @@ final class AssistantStore: ObservableObject {
     /// Text work for the model from the command bar.
     enum Writing {
         case translate(String, to: String)
+        /// A language request answered whole (transliterating, "how do you say…").
+        case language(String, title: String)
         /// An AI Command on some text; with a source app, the result replaces the selection there.
         case command(AICommand, text: String, replaceIn: SelectionText.Source?)
 
         var query: String {
             switch self {
             case let .translate(text, target): "Translate to \(target): \(text.prefix(60))"
+            case let .language(request, _): String(request.prefix(80))
             case let .command(command, text, _): "\(command.name): \(text.prefix(60))"
             }
         }
@@ -26,7 +29,16 @@ final class AssistantStore: ObservableObject {
         var system: String {
             switch self {
             case let .translate(_, target):
-                return "Translate the user's text into \(target). Reply with only the translation: keep the meaning, tone and formatting; no notes, no quotes."
+                return "Translate the user's text into \(target). Reply with only the translation: keep the meaning, tone and formatting; no notes, no quotes. " +
+                    "A word typed in Latin letters for a language with another alphabet (\"privet\" for Russian \"привет\") means that word: translate it."
+            case .language:
+                return """
+                You help with words and languages: translating, transliterating, saying something in another language. \
+                A word may be typed in Latin letters for a language with another alphabet ("gadi" for Russian "гады"): \
+                work out the word meant. Reply in one or two short plain lines, the result first, then the word in its own \
+                script, its transliteration and its meaning where that helps, like: гады (gady): "vermin; bastards". \
+                No preamble, no markdown.
+                """
             case let .command(command, _, replace):
                 let only = replace != nil
                     ? "Reply with only the new text, ready to drop in place of the original: no preamble, no quotes, no notes, no markdown unless the original had it."
@@ -38,6 +50,7 @@ final class AssistantStore: ObservableObject {
         var text: String {
             switch self {
             case let .translate(text, _): text
+            case let .language(request, _): request
             case let .command(_, text, _): text
             }
         }
@@ -45,13 +58,14 @@ final class AssistantStore: ObservableObject {
         var title: String {
             switch self {
             case let .translate(_, target): "Translate to \(target)"
+            case let .language(_, title): title
             case let .command(command, _, _): command.name
             }
         }
 
         var icon: String {
             switch self {
-            case .translate: "character.bubble"
+            case .translate, .language: "character.bubble"
             case let .command(command, _, _): command.icon
             }
         }
@@ -492,8 +506,10 @@ final class AssistantStore: ObservableObject {
             let instant = Self.instantCommands(trimmed)
             if instant.count == 1, instant[0].runsWithoutReview {
                 task?.cancel()
+                let shown = current?.id
                 CommandCenter.shared.run(instant)
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = nil }
+                // A command that shows its own result (translating) has replaced the job; keep that one.
+                if current?.id == shown { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = nil } }
                 return
             }
         }
@@ -710,6 +726,17 @@ final class AssistantStore: ObservableObject {
                 guard !plan.commands.isEmpty else { throw OllamaClient.OllamaError(message: "Couldn’t turn that into an action. Try rewording it.") }
                 // One safe action ("add lunch with Sam friday 1pm", "timer 10 min") just happens, with Undo;
                 // several actions, or moving/deleting something, are shown for review first.
+                // A note nobody asked for ("transliterate gadi…" planned as "Jot down GADI"): the request
+                // wanted an answer, not something kept. Answer it instead.
+                if plan.commands.allSatisfy({ if case .appendNote = $0.action { true } else { false } }),
+                   !Router.asksToKeep(trimmed), forced != .actions {
+                    DebugHooks.log("JOB [actions] \(trimmed) → planned only a note it didn't ask for; answering instead")
+                    update(id) { $0.route = .web }
+                    var web = job
+                    web.route = .web
+                    await searchPipeline(web, forced: .web, aboutScreen: false, actOnScreen: false, conversation: conversation)
+                    return
+                }
                 if plan.commands.count == 1, plan.commands[0].runsWithoutReview {
                     CommandCenter.shared.run(plan.commands)
                     DebugHooks.log("JOB [actions] \(trimmed) → ran \(plan.commands.map(\.title))")
@@ -1118,6 +1145,11 @@ extension Router {
         } else {
             how = "keywords"
         }
+        // The model's "screen" for a request that points at nothing there ("переведи гады на english"): the web.
+        if understanding.route == .screen, how == "model", !pointsAtScreen(query) {
+            understanding.route = .web
+            how += ", nothing on screen named"
+        }
         // "Where's the setting for night shift on mac": another app's or the system's settings, for the web.
         if understanding.route == .help, how != "learned", !isAboutApp(query),
            query.lowercased().range(of: elsewhere, options: .regularExpression) != nil {
@@ -1165,6 +1197,23 @@ extension Router {
         return anywhere.contains { phrase in
             lower.range(of: "\\b\(NSRegularExpression.escapedPattern(for: phrase))\\b" + time, options: .regularExpression) != nil
         }
+    }
+
+    /// Whether a request refers to something it can only mean on screen: this, that, here, the page… (in
+    /// English or Russian). Without any, a "screen" guess is a guess.
+    static func pointsAtScreen(_ query: String) -> Bool {
+        let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
+        return l.range(of: #"\b(this|that|these|those|it|here|screen|page|window|tab|selected|selection|showing|open|current|above|below)\b"#,
+                       options: .regularExpression) != nil
+            || l.range(of: #"(^|[^\p{L}])(это|этот|эта|эти|этого|этой|экран|здесь|тут|страниц|окн|выделен)"#, options: .regularExpression) != nil
+    }
+
+    /// Whether a request asks for something to be kept: a note, a reminder, written down.
+    static func asksToKeep(_ query: String) -> Bool {
+        let l = query.lowercased()
+        return l.range(of: #"\b(note|notes|jot|write (it |this |that )?down|remember|scratchpad|save|keep|log|add)\b"#,
+                       options: .regularExpression) != nil
+            || l.range(of: #"(заметк|запиш|запомни|сохрани)"#, options: .regularExpression) != nil
     }
 
     /// Questions plainly about NotchApp itself, so they go straight to its help.

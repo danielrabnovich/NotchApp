@@ -62,7 +62,7 @@ extension Command {
         case .createEvent, .moveEvent: Color(red: 1, green: 0.4, blue: 0.4)
         case .quitApp, .deleteEvent, .emptyTrash, .uninstall, .stopPort, .lockScreen, .power: .red
         case .screenshot, .pickColor, .copyText, .copyClip: .purple
-        case .translate, .transformClipboard, .aiCommand, .askScreen, .planFromScreen: .orange
+        case .translate, .askLanguage, .transformClipboard, .aiCommand, .askScreen, .planFromScreen: .orange
         case .window: .cyan
         default: nil
         }

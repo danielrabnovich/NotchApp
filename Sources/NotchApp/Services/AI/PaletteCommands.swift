@@ -114,8 +114,20 @@ enum PaletteCommands {
 
     // MARK: - Translate
 
-    /// "translate hola to english", "translate to french" (the selection or clipboard), "tr …".
+    /// "translate hola to english", "translate to french" (the selection or clipboard), "tr …", and the
+    /// same asked in other languages ("переведи гады на english", "traduce hola al inglés"). Transliterating,
+    /// "how do you say…" and anything naming the language it's from go to the model whole.
     static func translate(_ q: String, _ lower: String) -> Command? {
+        if let ask = LanguageAsk.parse(q) {
+            switch ask {
+            case let .translate(text, target):
+                return Command(action: .translate(text, to: target), title: "Translate to \(target)",
+                               subtitle: String(text.prefix(80)), icon: "character.bubble", verb: "Translate")
+            case let .ask(request, title):
+                return Command(action: .askLanguage(request, title: title), title: title,
+                               subtitle: String(request.prefix(80)), icon: "character.bubble", verb: "Ask")
+            }
+        }
         guard let prefix = ["translate ", "tr "].first(where: lower.hasPrefix) else { return nil }
         var text = String(q.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         var target = "English"
