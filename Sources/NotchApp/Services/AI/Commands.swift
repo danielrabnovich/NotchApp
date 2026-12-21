@@ -44,7 +44,7 @@ struct Command: Identifiable, Equatable {
         case toggleSetting(SettingSwitch, Bool)
         /// Translate text (nil: the clipboard) into a language, with the AI model.
         case translate(String?, to: String)
-        /// A language request the model answers whole: "transliterate gadi from russian", "how do you say thanks in japanese".
+        /// A language request the model answers whole: transliterating, "how do you say … in …".
         case askLanguage(String, title: String)
         case power(PaletteCommands.Power)
         /// Run a saved AI Command on the selection.

@@ -32,7 +32,7 @@ make a grocery list: eggs, milk, bread	actions
 summarize this week's meetings	calendar
 explain this year's tax changes	web
 what's this weekend's forecast	weather
-translate good morning to spanish	web
+translate good morning to spanish	INSTANT|web
 explain this error	screen
 what does this mean	screen
 rewrite this more politely: send me the report now	screen

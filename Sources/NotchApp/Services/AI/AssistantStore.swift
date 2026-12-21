@@ -30,14 +30,15 @@ final class AssistantStore: ObservableObject {
             switch self {
             case let .translate(_, target):
                 return "Translate the user's text into \(target). Reply with only the translation: keep the meaning, tone and formatting; no notes, no quotes. " +
-                    "A word typed in Latin letters for a language with another alphabet (\"privet\" for Russian \"привет\") means that word: translate it."
+                    "A word typed in Latin letters for a language that uses another alphabet means that word in that language: translate it."
             case .language:
                 return """
                 You help with words and languages: translating, transliterating, saying something in another language. \
-                A word may be typed in Latin letters for a language with another alphabet ("gadi" for Russian "гады"): \
-                work out the word meant. Reply in one or two short plain lines, the result first, then the word in its own \
-                script, its transliteration and its meaning where that helps, like: гады (gady): "vermin; bastards". \
-                No preamble, no markdown.
+                The request may be written in any language: work out the words to work on and the language to put \
+                them in (English when none is named). A word may be typed in Latin letters for a language that uses \
+                another alphabet: work out which word in that language is meant. Reply in one or two short plain \
+                lines: the result first, then, where it helps, the original in its own script, a transliteration \
+                and the meaning. No preamble, no markdown.
                 """
             case let .command(command, _, replace):
                 let only = replace != nil
@@ -726,7 +727,7 @@ final class AssistantStore: ObservableObject {
                 guard !plan.commands.isEmpty else { throw OllamaClient.OllamaError(message: "Couldn’t turn that into an action. Try rewording it.") }
                 // One safe action ("add lunch with Sam friday 1pm", "timer 10 min") just happens, with Undo;
                 // several actions, or moving/deleting something, are shown for review first.
-                // A note nobody asked for ("transliterate gadi…" planned as "Jot down GADI"): the request
+                // A note nobody asked for (a question the planner turned into "Jot down …"): the request
                 // wanted an answer, not something kept. Answer it instead.
                 if plan.commands.allSatisfy({ if case .appendNote = $0.action { true } else { false } }),
                    !Router.asksToKeep(trimmed), forced != .actions {
@@ -1145,7 +1146,7 @@ extension Router {
         } else {
             how = "keywords"
         }
-        // The model's "screen" for a request that points at nothing there ("переведи гады на english"): the web.
+        // The model's "screen" for a request that points at nothing on screen: the web.
         if understanding.route == .screen, how == "model", !pointsAtScreen(query) {
             understanding.route = .web
             how += ", nothing on screen named"

@@ -2,52 +2,52 @@ import Foundation
 import Testing
 @testable import NotchApp
 
-/// Language requests typed into Search, in any language, are text work for the model: never the
-/// screen, a note, or nothing.
+/// Language requests typed into Search, in any listed language, are text work for the model: never the
+/// screen, a note, or nothing. (More cases, written apart from the code: scripts/routing/language-heldout*.tsv.)
 @MainActor
 @Suite struct SearchLanguageTests {
-    @Test func translationsInOtherLanguages() {
-        #expect(LanguageAsk.parse("Переведи гады на english") == .translate("гады", to: "English"))
-        #expect(LanguageAsk.parse("переведи гады на английский") == .translate("гады", to: "English"))
-        #expect(LanguageAsk.parse("переведи «good morning» на русский") == .translate("good morning", to: "Russian"))
-        #expect(LanguageAsk.parse("переведи привет") == .translate("привет", to: "English"))
-        #expect(LanguageAsk.parse("traduce buenos días al inglés") == .translate("buenos días", to: "English"))
-        #expect(LanguageAsk.parse("übersetze guten Morgen ins englisch") == .translate("guten Morgen", to: "English"))
-        #expect(LanguageAsk.parse("traduis bonjour en anglais") == .translate("bonjour", to: "English"))
-        #expect(LanguageAsk.parse("пожалуйста, переведи кот на немецкий") == .translate("кот", to: "German"))
+    private func title(_ q: String) -> String? {
+        if case let .ask(_, title)? = LanguageAsk.parse(q) { return title } else { return nil }
     }
 
-    @Test func askedWhole() {
-        if case .ask(_, let title)? = LanguageAsk.parse(#"transliterate "GADI" from russian to english"#) {
-            #expect(title == "Transliterate")
-        } else { Issue.record("transliterate not caught") }
-        if case .ask(_, let title)? = LanguageAsk.parse("translate gadi from russian to english") {
-            #expect(title == "Translate to English")
-        } else { Issue.record("translate … from russian not caught") }
-        if case .ask? = LanguageAsk.parse("can you romanize こんにちは") {} else { Issue.record("romanize") }
-        if case .ask? = LanguageAsk.parse("how do you say thank you in japanese") {} else { Issue.record("how do you say") }
-        if case .ask? = LanguageAsk.parse("как сказать спасибо по-японски") {} else { Issue.record("как сказать") }
+    @Test func spotsThemAndNamesTheLanguage() {
+        #expect(title("переведи на испанский слово подушка") == "Translate to Spanish")
+        #expect(title("traduce al francés: ¿dónde está el baño?") == "Translate to French")
+        #expect(title("übersetze ins Russische: Wie geht's?") == "Translate to Russian")
+        #expect(title("переклади дякую на німецьку") == "Translate to German")
+        #expect(title("translate privet from russian") == "Translate")
+        #expect(title("transliterate Санкт-Петербург") == "Transliterate")
+        #expect(title("how do you spell Чайковский in english") == "Say it in English")
+        #expect(title("как будет спасибо по-китайски") == "Say it in Chinese")
+        #expect(title("переведи good luck") == "Translate")
     }
 
-    @Test func leftToOtherRules() {
-        // English "translate X to Y" stays the command bar's own parser (which also reads the clipboard).
-        #expect(LanguageAsk.parse("translate hola to english") == nil)
-        #expect(LanguageAsk.parse("translate to french") == nil)
-        #expect(LanguageAsk.parse("transliterate") == nil)
+    @Test func leavesOthers() {
+        #expect(LanguageAsk.parse("translate hola") == nil)            // the command bar's own: into English
+        #expect(LanguageAsk.parse("translate to french") == nil)       // the clipboard, into French
+        #expect(LanguageAsk.parse("переведи будильник на 7 утра") == nil)
+        #expect(LanguageAsk.parse("переведи 200 баксов брату") == nil)
+        #expect(LanguageAsk.parse("перевод денег на карту") == nil)
         #expect(LanguageAsk.parse("how do you say no to your boss") == nil)
-        #expect(LanguageAsk.parse("translation services near me") == nil)
-        #expect(LanguageAsk.parse("перевод денег в сбербанк") == nil)
+        #expect(LanguageAsk.parse("transliterate") == nil)
     }
 
-    @Test func searchRunsThemAsCommands() {
-        for q in ["Переведи гады на english", #"transliterate "GADI" from russian to english"#, "translate hola to english"] {
+    /// The request from the bug report (2026-12-21), as typed.
+    @Test func reportedRequests() {
+        for q in ["Переведи гады на english", #"transliterate "GADI" from russian to english"#] {
             let instant = AssistantStore.instantCommands(q)
             #expect(instant.count == 1 && instant[0].runsWithoutReview, "\(q): \(instant.map(\.title))")
-            switch instant.first?.action {
-            case .translate?, .askLanguage?: break
-            default: Issue.record("\(q) isn't a language command")
-            }
+            if case .askLanguage? = instant.first?.action {} else { Issue.record("\(q) isn't a language request") }
         }
+    }
+
+    @Test func oldEnglishParser() {
+        if case let .translate(text, to)? = AssistantStore.instantCommands("translate hola to english").first?.action {
+            #expect(text == "hola" && to == "English")
+        } else if case .askLanguage? = AssistantStore.instantCommands("translate hola to english").first?.action {
+        } else { Issue.record("translate hola to english") }
+        #expect(AssistantStore.instantCommands("translate this").isEmpty)
+        #expect(AssistantStore.instantCommands("translate html to markdown").isEmpty)
     }
 
     /// No request in the routing cases became a language command unless it is one.
@@ -58,17 +58,16 @@ import Testing
         #expect(lines.count > 100)
         for line in lines {
             let cols = line.split(separator: "\t").map(String.init)
-            let q = cols.first ?? ""
             if cols.count > 1, cols[1].contains("INSTANT") { continue }
-            for c in AssistantStore.instantCommands(q) {
-                if case .askLanguage = c.action { Issue.record("\(q) → \(c.title)") }
-                if case .translate = c.action, !q.lowercased().hasPrefix("translate") { Issue.record("\(q) → \(c.title)") }
+            for c in AssistantStore.instantCommands(cols[0]) {
+                if case .askLanguage = c.action { Issue.record("\(cols[0]) → \(c.title)") }
+                if case .translate = c.action, !cols[0].lowercased().hasPrefix("translate") { Issue.record("\(cols[0]) → \(c.title)") }
             }
         }
     }
 
     @Test func screenNeedsSomethingToPointAt() {
-        #expect(!Router.pointsAtScreen("Переведи гады на english"))
+        #expect(!Router.pointsAtScreen("переведи кошка на английский"))
         #expect(!Router.pointsAtScreen("capital of australia"))
         #expect(Router.pointsAtScreen("what does this error mean"))
         #expect(Router.pointsAtScreen("переведи это"))
@@ -76,7 +75,7 @@ import Testing
     }
 
     @Test func notesOnlyWhenAsked() {
-        #expect(!Router.asksToKeep(#"transliterate "GADI" from russian to english"#))
+        #expect(!Router.asksToKeep("transliterate privet from russian"))
         #expect(!Router.asksToKeep("capital of australia"))
         #expect(Router.asksToKeep("jot down call the bank"))
         #expect(Router.asksToKeep("note that the wifi password changed"))

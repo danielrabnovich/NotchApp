@@ -115,28 +115,26 @@ enum PaletteCommands {
     // MARK: - Translate
 
     /// "translate hola to english", "translate to french" (the selection or clipboard), "tr …", and the
-    /// same asked in other languages ("переведи гады на english", "traduce hola al inglés"). Transliterating,
+    /// same asked in other languages ("переведи … на english", "traduce … al inglés"). Transliterating,
     /// "how do you say…" and anything naming the language it's from go to the model whole.
     static func translate(_ q: String, _ lower: String) -> Command? {
-        if let ask = LanguageAsk.parse(q) {
-            switch ask {
-            case let .translate(text, target):
-                return Command(action: .translate(text, to: target), title: "Translate to \(target)",
-                               subtitle: String(text.prefix(80)), icon: "character.bubble", verb: "Translate")
-            case let .ask(request, title):
-                return Command(action: .askLanguage(request, title: title), title: title,
-                               subtitle: String(request.prefix(80)), icon: "character.bubble", verb: "Ask")
-            }
+        if case let .ask(request, title)? = LanguageAsk.parse(q) {
+            return Command(action: .askLanguage(request, title: title), title: title,
+                           subtitle: String(request.prefix(80)), icon: "character.bubble", verb: "Translate")
         }
         guard let prefix = ["translate ", "tr "].first(where: lower.hasPrefix) else { return nil }
         var text = String(q.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        // "Translate this": what's on screen, for the screen route.
+        if ["this", "that", "it", "this page", "this text"].contains(text.lowercased()) { return nil }
         var target = "English"
         if let range = text.range(of: #"\s*(?:^|\s)(?:to|into|in)\s+([A-Za-zÀ-ÿ ]{2,24})$"#, options: [.regularExpression, .caseInsensitive]) {
-            let words = text[range].split(separator: " ").drop { ["to", "into", "in"].contains($0.lowercased()) }
-            target = words.joined(separator: " ").capitalized
+            // Only into a language: "translate html to markdown" is something else.
+            guard let name = LanguageAsk.languageName(in: String(text[range])) else { return nil }
+            target = name
             text = String(text[..<range.lowerBound]).trimmingCharacters(in: .whitespaces)
         } else if lower.hasPrefix(prefix + "to ") {
-            target = String(text.dropFirst(3)).capitalized
+            guard let name = LanguageAsk.languageName(in: String(text.dropFirst(3))) else { return nil }
+            target = name
             text = ""
         }
         if text.isEmpty {

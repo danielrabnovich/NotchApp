@@ -1,0 +1,31 @@
+# Language requests written after the parser, to see how it does on new ones.
+# request<TAB>expected: lang (Search hands it to the model as a language request) | none (another layer's)
+переведи кошка на английский	lang
+переведите, пожалуйста, слово счастье на английский	lang
+Переведи 'доброе утро' на испанский	lang
+переведи на английский: я опаздываю	lang
+переведи с русского на английский: тоска	lang
+как будет кот по-английски	lang
+как сказать спасибо на немецком	lang
+transliterate Москва	lang
+romanize 東京	lang
+transliterate zdravstvuyte into cyrillic	lang
+how do I say good night in russian	lang
+how would you say I'm sorry in french	lang
+traduce gracias por todo al alemán	lang
+traduis je t'aime en italien	lang
+übersetze Handschuh auf Englisch	lang
+translate je suis fatigué into english	lang
+translate spasibo bolshoe from russian	lang
+translate dobry den from czech	lang
+Can you translate 'obrigado' to English?	lang
+please translate привет мир to spanish	lang
+перевод денег на карту	none
+переведи деньги маме	none
+переведи 500 рублей Саше	none
+translator jobs remote	none
+translation memory software	none
+how do you say no to your boss	none
+how to say goodbye to a friend who moved	none
+transliteration rules for arabic	none
+best translate app for travel	none
