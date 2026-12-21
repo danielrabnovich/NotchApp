@@ -83,6 +83,9 @@ enum GitHubSearch {
     }
 
     /// Whether Search should hand this query to GitHub.
+    /// GitHub is on and signed in, so a search can go there.
+    static var isConnected: Bool { AppSettings.shared.githubEnabled && GitHubService.shared.connection.login != nil }
+
     static func understands(_ query: String) -> Bool {
         AppSettings.shared.githubEnabled && GitHubService.shared.connection.login != nil && GitHubQuery.parse(query) != nil
     }

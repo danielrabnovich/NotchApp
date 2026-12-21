@@ -475,6 +475,11 @@ final class AssistantStore: ObservableObject {
         if forced == .write, let writing = lastWriting { return write(writing) }
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // "Actually, use Guide", "try Recall", "search the web instead": the last request, somewhere else.
+        if forced == nil, action == nil, let job = current, job.query.lowercased() != trimmed.lowercased(),
+           let target = SearchReroute.parse(trimmed), reroutes(for: job).contains(target) {
+            return reroute(to: target)
+        }
         // "open spotify" launches the app instead of searching for files about it.
         let (appName, explicit) = AppIndex.stripLaunchPrefix(trimmed)
         if explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
@@ -541,7 +546,7 @@ final class AssistantStore: ObservableObject {
     /// what was said before, for a web answer to follow on from.
     /// - Parameter allowScreen: questions about the screen may look at it. Off for requests from the
     ///   phone: nothing takes a picture of this Mac's screen from someone's pocket.
-    func runForChat(_ query: String, conversation: String?, allowScreen: Bool = true,
+    func runForChat(_ query: String, conversation: String?, allowScreen: Bool = true, route forced: Route? = nil,
                     sink: @escaping (Job) -> Void) -> Task<Void, Never> {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var job = Job(query: trimmed)
@@ -560,13 +565,14 @@ final class AssistantStore: ObservableObject {
             sink(job)
             return Task {}
         }
-        let past = RecallSearch.looksLikeRecall(trimmed)
-        let aboutScreen = allowScreen && !past && AppSettings.shared.screenQuestions && Router.isAboutScreen(trimmed)
-        if aboutScreen { job.route = .screen }
+        let past = forced == nil && RecallSearch.looksLikeRecall(trimmed)
+        let aboutScreen = allowScreen && (forced == .screen
+            || (forced == nil && !past && AppSettings.shared.screenQuestions && Router.isAboutScreen(trimmed)))
+        job.route = aboutScreen ? .screen : forced
         detached[job.id] = (job, sink)
         sink(job)
         return Task {
-            await self.pipeline(job, forced: nil, aboutScreen: aboutScreen, actOnScreen: false, conversation: conversation)
+            await self.pipeline(job, forced: aboutScreen ? nil : forced, aboutScreen: aboutScreen, actOnScreen: false, conversation: conversation)
             self.detached[job.id] = nil
         }
     }
@@ -609,10 +615,7 @@ final class AssistantStore: ObservableObject {
             // lays out old → new names and waits for an OK), so it takes it from here.
             if chosen == nil, AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(trimmed) {
                 DebugHooks.log("Search: file task → Guide: \(trimmed.prefix(120))")
-                update(id) { $0.answer = "Guide is on it: it'll list the changes under the notch for your OK."; $0.state = .done }
-                NotchPresenter.shared.primary?.close()
-                if current?.id == id { current = nil }
-                GuideStore.shared.ask(typed: trimmed)
+                handToGuide(trimmed, id: id)
                 throw Finished()
             }
             // "What was that error in Terminal yesterday": what was on screen before.
@@ -878,6 +881,47 @@ final class AssistantStore: ObservableObject {
         // Typed and routed by Search (not an action, a chat follow-up or a forced route): learn from it.
         if job.actionTitle == nil { RoutingMemory.shared.record(job.query, from: route, to: next) }
         run(job.query, route: next)
+    }
+
+    /// Where the shown result's request can go instead (the Try… menu), its own route left out.
+    func reroutes(for job: Job) -> [SearchReroute] {
+        guard job.route != .write, job.route != .parts, job.actionTitle == nil else { return [] }
+        let settings = AppSettings.shared
+        var all: [SearchReroute] = [.route(.web), .route(.files)]
+        if settings.recall { all.append(.route(.recall)) }
+        all += [.route(.notes), .route(.calendar), .route(.actions)]
+        if settings.screenQuestions { all.append(.route(.screen)) }
+        if GitHubSearch.isConnected { all.append(.route(.github)) }
+        if settings.guideEnabled { all.append(.guide) }
+        return all.filter { $0 != .route(job.route ?? .web) || job.route == nil }
+    }
+
+    /// The shown result's request, sent where they picked (the Try… menu, or "actually, use Guide").
+    /// A pick between Search's own routes is remembered for that request, as the old switch was.
+    func reroute(to target: SearchReroute) {
+        guard let job = current else { return }
+        DebugHooks.log("Search: reroute “\(job.query.prefix(100))” \(job.route?.rawValue ?? "-") → \(target.title)")
+        switch target {
+        case .guide:
+            task?.cancel()
+            var handed = Job(query: job.query, route: job.route)
+            handed.state = .done
+            current = handed
+            handToGuide(job.query, id: handed.id)
+        case .route(let route):
+            if job.actionTitle == nil, RoutingMemory.learnable.contains(route) {
+                RoutingMemory.shared.record(job.query, from: job.route, to: route)
+            }
+            run(job.query, route: route)
+        }
+    }
+
+    /// Guide takes the request from here: Search closes, and Guide answers or does it under the notch.
+    private func handToGuide(_ query: String, id: UUID) {
+        update(id) { $0.answer = "Guide is on it, under the notch."; $0.state = .done }
+        NotchPresenter.shared.primary?.close()
+        if current?.id == id { current = nil }
+        GuideStore.shared.ask(typed: query)
     }
 
     func clear() {

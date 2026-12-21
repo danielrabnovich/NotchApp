@@ -350,6 +350,23 @@ final class ChatStore: ObservableObject {
                 await MainActor.run { ChatStore.shared.update(id) { $0.text = text; if !sources.isEmpty { $0.sources = sources } } }
             }
             do {
+                // "Actually, use Guide", "try Recall": the request before, sent there instead.
+                if files.isEmpty, let target = SearchReroute.parse(question),
+                   let original = earlier.last(where: { $0.role == .user && SearchReroute.parse($0.text) == nil })?.text {
+                    DebugHooks.log("Chat: reroute “\(original.prefix(100))” → \(target.title)")
+                    switch target {
+                    case .guide:
+                        GuideStore.shared.ask(typed: original)
+                        update(id) { $0.text = "Guide is on it, under the notch: “\(original)”"; $0.state = .done }
+                    case .route(let route):
+                        if RoutingMemory.learnable.contains(route) {
+                            RoutingMemory.shared.record(original, from: messages.last(where: { $0.role == .assistant && $0.job != nil })?.job?.route, to: route)
+                        }
+                        await search(original, conversation: nil, into: id, route: route)
+                    }
+                    keep()
+                    return
+                }
                 // A model picked for this chat is checked now; Search's own is known already.
                 let available = pinned == nil ? AssistantStore.shared.aiAvailable(for: .search) : await OllamaClient.status() == .ready
                 // The files go along with the question, the pictures only to a model that can see.
@@ -415,8 +432,8 @@ final class ChatStore: ObservableObject {
     }
 
     /// Runs a request the way the Search tab would, its progress and result going into one reply.
-    private func search(_ request: String, conversation: String?, into id: UUID) async {
-        let search = AssistantStore.shared.runForChat(request, conversation: conversation) { job in
+    private func search(_ request: String, conversation: String?, into id: UUID, route: AssistantStore.Route? = nil) async {
+        let search = AssistantStore.shared.runForChat(request, conversation: conversation, route: route) { job in
             guard !ChatStore.shared.stopped.contains(id) else { return }
             ChatStore.shared.update(id) { $0.show(job) }
         }

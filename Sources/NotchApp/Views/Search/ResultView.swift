@@ -250,6 +250,25 @@ struct RouteFooter: View {
                 .buttonStyle(NotchPillButtonStyle(height: 20))
                 .padding(.leading, (job.followUpTitle == nil || job.state != .done) && !ChatStore.canContinue(job) ? 4 : 0)
             }
+            let elsewhere = assistant.reroutes(for: job)
+            if !elsewhere.isEmpty {
+                Menu {
+                    ForEach(elsewhere, id: \.title) { target in
+                        if target == .guide { Divider() }
+                        Button { assistant.reroute(to: target) } label: { Label(target.title, systemImage: target.icon) }
+                            .help(target.help)
+                    }
+                } label: {
+                    Text("Try…")
+                        .padding(.horizontal, 9)
+                        .frame(height: 20)
+                        .background(Capsule().fill(.white.opacity(0.08)))
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("Ask this somewhere else, or have Guide do it. You can also type “actually, use Guide”.")
+            }
             Spacer()
             if !assistant.aiAvailable(for: .search) && job.route != .weather && job.route != .recall && DevResultsInfo.links(job) == nil && assistant.pullingModel == nil {
                 Text(job.route == .web ? "AI writes answers from these ·" : "AI picks the best match ·")
