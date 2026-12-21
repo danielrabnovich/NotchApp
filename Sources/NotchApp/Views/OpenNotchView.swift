@@ -117,7 +117,7 @@ struct OpenNotchView: View {
                             .foregroundStyle(.white.opacity(viewModel.mirror ? 1 : 0.7))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 24))
-                    .help("Camera mirror")
+                    .named("Camera mirror")
                 }
                 }
                 Button {
@@ -218,7 +218,7 @@ private struct TabIndicator: View {
                                 .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .help("\(tab.title)  ·  ⌃Tab or ⌘⇧] for the next tab")
+                        .named("\(tab.title)  ·  ⌃Tab or ⌘⇧] for the next tab")
                     }
                 }
             }

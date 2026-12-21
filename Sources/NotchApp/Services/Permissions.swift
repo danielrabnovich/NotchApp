@@ -174,6 +174,8 @@ final class Permissions: ObservableObject {
         }
         s[.notifications] = status[.notifications] ?? .notAsked
         if s != status { status = s }
+        // It throws in anything but an app (a test drawing this page).
+        guard Bundle.main.bundleIdentifier != nil else { return }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
             let n: Status = switch settings.authorizationStatus {
             case .authorized, .provisional: .granted

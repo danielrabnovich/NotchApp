@@ -39,7 +39,7 @@ struct MirrorView: View {
             }
             .buttonStyle(.plain)
             .padding(8)
-            .help("Close mirror")
+            .named("Close mirror")
         }
     }
 

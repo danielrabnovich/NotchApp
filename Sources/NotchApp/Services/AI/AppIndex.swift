@@ -36,7 +36,12 @@ final class AppIndex: @unchecked Sendable {
 
     static func stripLaunchPrefix(_ q: String) -> (name: String, explicit: Bool) {
         let lower = q.lowercased()
-        for p in launchPrefixes where lower.hasPrefix(p) { return (String(q.dropFirst(p.count)), true) }
+        for p in launchPrefixes where lower.hasPrefix(p) {
+            // "Start a podcast", "open an account": something to do, not an app's name.
+            let rest = lower.dropFirst(p.count)
+            if rest.hasPrefix("a ") || rest.hasPrefix("an ") { return (q, false) }
+            return (String(q.dropFirst(p.count)), true)
+        }
         return (q, false)
     }
 

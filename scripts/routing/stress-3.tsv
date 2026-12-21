@@ -1,0 +1,88 @@
+# A third set, written after the second round of fixes and before it was run on them.
+quit rates by industry	search	web
+note 10 vs s22	search	web
+event planner jobs	search	web
+remember when phones had buttons	search	web|recall
+kill bill cast	search	web
+close to me lyrics	search	web
+timer for turkey 14 lbs	any	web|actions
+audio interface under 200	search	web
+layout for a small kitchen	search	web
+shortcut bar exercise	search	web
+theme for a 40th birthday party	search	web|write
+clip hair at home	search	web
+meeting etiquette in japan	search	web
+map my run app	search	web
+define success in your own words	any	web|write
+turn off location sharing on my wife's phone	search	web|guide|actions
+turn on two factor for gmail	search	web|guide|actions
+switch to verizon	search	web
+mute swan	search	web
+lock picking basics	search	web
+play dough recipe	search	web
+open relationship advice	search	web
+start a podcast	search	web|actions
+stop snoring	search	web
+timer 90 seconds	cmd	*
+note call the vet back	cmd	*
+volume 20	cmd	*
+sup	any	*
+ok thanks	search	web|help
+i'm bored	search	web
+do you like me	search	web|help
+i can't sleep	search	web
+is it wrong to ghost someone	search	web
+write a toast for my best friend's wedding	search	web|write
+come up with a team name for trivia	search	web|write
+give me five icebreakers	search	web|write
+describe the ocean to someone who's never seen it	search	web|write
+improve this: our product is good and people like it a lot	search	web|write
+is this sentence ok: she don't like it	search	web|write
+summarize: the mitochondria is an organelle found in most eukaryotic cells and it makes energy	search	web|write
+wie wird das wetter morgen	search	weather
+¿qué tengo que hacer hoy?	search	calendar
+quanto manca a natale	any	web|calendar
+trouve la facture de mars	search	files
+明日の予定は何ですか	search	calendar
+내 이력서 찾아줘	search	files
+ابحث عن أفضل مطعم في دبي	search	web
+разбуди меня в 7 утра	any	actions
+przypomnij mi o praniu	any	actions
+scrivimi una battuta	search	web|write
+lkjhgf	search	web
+...	search	*
+🍕🍕	search	web
+12 inches in cm	answer	*
+B08N5WRWNW	any	*
+~/Documents/taxes	any	*
+SELECT name FROM users WHERE id = 4	search	web|write|screen|files
+TypeError: undefined is not a function	search	web|screen
+npm ERR! code ERESOLVE	search	web|screen
+definately vs definitely	search	web
+restarant near me open now	search	web
+wats the wether tmrw	search	weather
+WHERE IS MY RESUME	search	files
+huh	any	*
+and	any	*
+that one	any	*
+the spreadsheet with the moving budget	search	files
+photos from the wedding	search	files
+the contract maria sent me	search	files
+am i free thursday afternoon	search	calendar
+what time is my interview	search	calendar
+what did i write down about the garage	search	notes
+do i need an umbrella	search	weather
+how do i turn on dark mode in this app	any	help|actions|web|app
+what can notchapp do	search	help
+why is my mac fan so loud	search	web|help
+send mom a happy birthday text	search	actions|guide|web|write
+order more printer ink	search	actions|guide|web|parts
+rename all the pdfs in downloads by date	any	guide
+move my screenshots into a folder	any	guide|files|actions|GUIDE
+log me out of facebook	search	actions|guide|web|app
+fill out this form for me	any	actions|guide|screen|app
+click the blue button	any	actions|guide|screen|app
+search the web for used kayaks	any	web
+ask guide to turn on night shift	any	guide
+check my notes for the paint color	any	notes
+use guide to empty the trash	any	guide

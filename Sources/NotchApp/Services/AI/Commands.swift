@@ -89,6 +89,8 @@ struct Command: Identifiable, Equatable {
     var runsWithoutReview: Bool {
         switch action {
         case .moveEvent, .deleteEvent, .quitApp, .stopPort, .emptyTrash: false
+        // Captures can't be brought back.
+        case .perform(let c) where c.id.hasPrefix("recallForget"): false
         default: true
         }
     }
@@ -103,6 +105,10 @@ struct Command: Identifiable, Equatable {
     /// What stays the same about it from one read of the app to the next (for an app action starred
     /// as a Glance); the title when nil.
     var key: String? = nil
+    /// It found nothing to act on ("No running app matches …"): never the first thing offered, and
+    /// never what a message is taken for. "quit smoking tips" is a search.
+    var isMiss = false
+    var missed: Command { var c = self; c.isMiss = true; return c }
     var stableKey: String { key ?? title.lowercased() }
 
     /// The AI does the work, so the user can add their own instructions to it.
@@ -185,7 +191,7 @@ enum CommandParser {
             guard !items.isEmpty else { return [template(for: "tasks: ")] }
             return [addTasks(items)]
         }
-        guard let prefix = taskPrefixes.first(where: lower.hasPrefix) else { return nil }
+        guard let prefix = taskPrefixes.first(where: lower.hasPrefix), !namesSomething(lower) else { return nil }
         // "remind me tomorrow in reminders to call mom": where it goes isn't part of the task.
         let title = q.dropFirst(prefix.count)
             .replacingOccurrences(of: #"\b(in|on|to) (the |my )?(reminders( app)?|to-?do list|tasks?( list)?)\b( to\b)?"#, with: " ",
@@ -219,10 +225,22 @@ enum CommandParser {
     private static let notePrefixes = ["note to self:", "note to self ", "note ", "note:", "jot ", "jot:", "jot down ", "write down ", "remember "]
 
     private static func note(_ q: String, _ lower: String) -> [Command]? {
-        guard let prefix = notePrefixes.sorted(by: { $0.count > $1.count }).first(where: lower.hasPrefix) else { return nil }
+        guard let prefix = notePrefixes.sorted(by: { $0.count > $1.count }).first(where: lower.hasPrefix), !namesSomething(lower) else { return nil }
         let text = q.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return nil }
         return [Command(action: .appendNote(text), title: "Jot down “\(text)”", subtitle: "Adds a line to Notes", icon: "note.text", verb: "Jot")]
+    }
+
+    /// "note taking apps", "task force 141", "todo list apps", "remember the titans", or anything asked
+    /// with a "?": the first word is part of what it's about, not an order to write something down.
+    static func namesSomething(_ lower: String) -> Bool {
+        if lower.hasSuffix("?") { return true }
+        if lower.range(of: #"^(note[\s-]?(taking|takers?|pads?|books?|cards?|apps?|\d+)\b|task (force|managers?|bar|master|runners?|schedulers?|apps?)\b|to-?\s?do (lists?|apps?|in|near|around)\b)"#,
+                       options: .regularExpression) != nil { return true }
+        guard lower.hasPrefix("remember ") else { return false }
+        // Something to remember: "remember to …", "remember that …", or a fact ("remember the gate code is 5521").
+        return lower.range(of: #"^remember (to|that|this|:)\b|\b(is|are|was|=)\b|:"#, options: .regularExpression) == nil
+            || lower.hasPrefix("remember when ")
     }
 
     /// "done call mom" ticks off matching open tasks.
@@ -233,7 +251,7 @@ enum CommandParser {
         let matches = TaskStore.shared.open.filter { $0.title.lowercased().contains(needle) }.prefix(3)
         guard !matches.isEmpty else {
             return [Command(action: .show(.tasks, pane: TasksPane.tasks.rawValue), title: "No open task matches “\(needle)”",
-                            subtitle: "Show Tasks", icon: "checklist", verb: "Show")]
+                            subtitle: "Show Tasks", icon: "checklist", verb: "Show").missed]
         }
         return matches.map { Command(action: .completeTask($0.id), title: "Complete “\($0.title)”",
                                      subtitle: $0.due.map { "Due " + dueText($0) }, icon: "checkmark.circle", verb: "Done") }
@@ -255,7 +273,7 @@ enum CommandParser {
             .sorted { ($0.1.lowercased().hasPrefix(needle) ? 0 : 1, $0.1.count) < ($1.1.lowercased().hasPrefix(needle) ? 0 : 1, $1.1.count) }
             .prefix(3)
         guard !apps.isEmpty else {
-            return [Command(action: .template("quit "), title: "No running app matches “\(needle)”", icon: "xmark.app", verb: "Edit")]
+            return [Command(action: .template("quit "), title: "No running app matches “\(needle)”", icon: "xmark.app", verb: "Edit").missed]
         }
         return apps.map { app, name in
             Command(action: .quitApp(app.processIdentifier), title: "Quit \(name)",
@@ -336,7 +354,7 @@ enum CommandParser {
         guard !needle.isEmpty, AppSettings.shared.toolsEnabled else { return nil }
         let hits = AppIndex.shared.search(needle, limit: 3).filter { $0.score >= 60 && !$0.app.url.path.hasPrefix("/System/") }
         guard !hits.isEmpty else {
-            return [Command(action: .template(prefix), title: "No app matches “\(needle)”", icon: "xmark.app", verb: "Edit")]
+            return [Command(action: .template(prefix), title: "No app matches “\(needle)”", icon: "xmark.app", verb: "Edit").missed]
         }
         return hits.map { hit in
             Command(action: .uninstall(hit.app.url), title: "Uninstall \(hit.app.name)…", subtitle: "Shows what will go to the Trash first",
@@ -353,7 +371,7 @@ enum CommandParser {
         let hits = ClipboardHistory.shared.search(needle, limit: 6)
         guard !hits.isEmpty else {
             return [Command(action: .show(.shelf, pane: ShelfPane.clipboard.rawValue), title: "Nothing copied matches “\(needle)”",
-                            subtitle: "Show clipboard history", icon: "doc.on.clipboard", verb: "Show")]
+                            subtitle: "Show clipboard history", icon: "doc.on.clipboard", verb: "Show").missed]
         }
         return hits.map { clip in
             Command(action: .copyClip(clip.id), title: String(clip.title.replacingOccurrences(of: "\n", with: " ").prefix(80)),
@@ -434,7 +452,8 @@ enum CommandParser {
             return MeetingAssistant.shared.meetings.isEmpty
                 ? [Command(action: .settingsPane(.home), title: "No recorded calls yet",
                            subtitle: "Turn on Record calls in Settings → Home, or type “record meeting”", icon: "waveform", verb: "Open")]
-                : [Command(action: .template(prefix + " "), title: "No call matches", icon: "waveform", verb: "Edit")]
+                    .map { lower == prefix ? $0 : $0.missed }
+                : [Command(action: .template(prefix + " "), title: "No call matches", icon: "waveform", verb: "Edit").missed]
         }
         return found.map { m in
             Command(action: .meetingNotes(m.id), title: m.title, subtitle: "\(m.when) · \(m.minutes) min\(m.notes == nil ? "" : " · notes")",
@@ -448,7 +467,7 @@ enum CommandParser {
     private static func recall(_ q: String, _ lower: String) -> [Command]? {
         let recall = Recall.shared
         guard AppSettings.shared.recall else {
-            guard lower == "recall" || lower.hasPrefix("recall ") else { return nil }
+            guard lower == "recall" || (lower.hasPrefix("recall ") && !lower.hasPrefix("recall of ")) else { return nil }
             return [Command(action: .settingsPane(.recall), title: "Turn on Recall", subtitle: "Settings → Recall · find things you've seen on screen",
                             icon: "clock.arrow.circlepath", verb: "Open")]
         }
@@ -465,16 +484,16 @@ enum CommandParser {
         case "pause recall", "recall pause", "stop recall", "recall stop", "recall off": return [pause]
         case "resume recall", "recall resume", "unpause recall", "start recall", "recall on": return [resume]
         case "forget the last hour", "forget last hour", "forget the past hour", "forget past hour", "forget the hour",
-             "recall forget", "forget that", "delete the last hour":
+             "recall forget", "recall forget the last hour":
             return [forget]
-        case "forget everything recall saw", "erase recall", "clear recall", "delete recall", "forget everything":
+        case "forget everything recall saw", "erase recall", "clear recall", "delete recall", "recall forget everything":
             return [Command(action: .perform(.init(id: "recallForgetAll") { Recall.shared.forgetAll(); return "Recall forgot everything" }),
                             title: "Forget everything Recall saved", subtitle: "Deletes every capture. Can't be undone",
                             icon: "trash", verb: "Erase")]
         case "recall": return [toggle, forget]
         default: break
         }
-        guard lower.hasPrefix("recall ") else { return nil }
+        guard lower.hasPrefix("recall "), !lower.hasPrefix("recall of ") else { return nil }
         let rest = String(q.dropFirst(7)).trimmingCharacters(in: .whitespaces)
         guard !rest.isEmpty else { return [toggle, forget] }
         return [Command(action: .recall(q), title: "Recall “\(rest)”", subtitle: recall.paused ? "What you've seen · paused" : "What you've seen on screen",
@@ -561,7 +580,7 @@ enum CommandParser {
         guard !rest.isEmpty else { return nil }
         guard let draft = DueDateParser.event(from: rest) else {
             return [Command(action: .template(prefix), title: "Add a day and time", subtitle: "“event lunch with Sam friday 1pm”",
-                            icon: "calendar.badge.plus", verb: "Edit")]
+                            icon: "calendar.badge.plus", verb: "Edit").missed]
         }
         return [createEvent(draft)]
     }
@@ -778,6 +797,8 @@ final class CommandCenter: ObservableObject {
         case deleteEvent(id: String)
         case restoreEvent(id: String, start: Date, end: Date)
         case recreateEvent(EventDraft)
+        /// Tasks and note lines just added, and tasks just ticked off.
+        case unadd(tasks: [UUID], notes: [String], completed: [UUID])
     }
 
     @Published var confirmation: Confirmation?
@@ -788,6 +809,8 @@ final class CommandCenter: ObservableObject {
             DebugHooks.log("DRYRUN " + commands.map { "\($0.title) [\($0.subtitle ?? "")]" }.joined(separator: " + "))
             return
         }
+        let before = Set(TaskStore.shared.tasks.map(\.id))
+        var ticked: [UUID] = [], jotted: [String] = []
         var added = 0, completed = 0, notes = 0
         var other: Confirmation?
         for command in commands {
@@ -797,10 +820,12 @@ final class CommandCenter: ObservableObject {
                 added += items.count
             case .completeTask(let id):
                 TaskStore.shared.setDone(id, true)
+                ticked.append(id)
                 completed += 1
             case .appendNote(let text):
                 let store = ScratchpadStore.shared
                 store.text += (store.text.isEmpty || store.text.hasSuffix("\n") ? "" : "\n") + text
+                jotted.append(text)
                 notes += 1
             default:
                 other = perform(command)
@@ -813,7 +838,8 @@ final class CommandCenter: ObservableObject {
         if !parts.isEmpty {
             let destination: Command.Action = added + completed > 0 ? .show(.tasks, pane: TasksPane.tasks.rawValue)
                                                                     : .show(.tasks, pane: TasksPane.notes.rawValue)
-            confirm(Confirmation(text: parts.joined(separator: " · "), icon: "checkmark.circle.fill", destination: destination))
+            confirm(Confirmation(text: parts.joined(separator: " · "), icon: "checkmark.circle.fill", destination: destination,
+                                 undo: .unadd(tasks: TaskStore.shared.tasks.map(\.id).filter { !before.contains($0) }, notes: jotted, completed: ticked)))
         } else if let other {
             confirm(other)
         }
@@ -827,6 +853,17 @@ final class CommandCenter: ObservableObject {
         }
     }
 
+    /// The notes without the last line that is `note` (left alone if it's been edited since).
+    nonisolated static func removing(_ note: String, from text: String) -> String {
+        guard let r = text.range(of: note, options: .backwards),
+              r.lowerBound == text.startIndex || text[text.index(before: r.lowerBound)] == "\n",
+              r.upperBound == text.endIndex || text[r.upperBound] == "\n" else { return text }
+        var out = text
+        let from = r.lowerBound == text.startIndex ? r.lowerBound : text.index(before: r.lowerBound)
+        out.removeSubrange(from..<r.upperBound)
+        return out
+    }
+
     func undo(_ undo: Undo) {
         let calendar = CalendarManager.shared
         do {
@@ -834,6 +871,10 @@ final class CommandCenter: ObservableObject {
             case .deleteEvent(let id): _ = try calendar.delete(id: id)
             case .restoreEvent(let id, let start, let end): _ = try calendar.move(id: id, to: start, end: end)
             case .recreateEvent(let draft): _ = try calendar.create(draft)
+            case let .unadd(tasks, notes, completed):
+                tasks.forEach(TaskStore.shared.delete)
+                completed.forEach { TaskStore.shared.setDone($0, false) }
+                for note in notes.reversed() { ScratchpadStore.shared.text = Self.removing(note, from: ScratchpadStore.shared.text) }
             }
             confirm(Confirmation(text: "Undone", icon: "arrow.uturn.backward"))
         } catch {
@@ -1053,6 +1094,9 @@ enum CommandPlanner {
     struct Plan: Equatable {
         var summary: String
         var commands: [Command]
+        /// With no commands: it asked for something to be done (outside what these can do), rather than
+        /// for an answer.
+        var wantsDoing = false
     }
 
     /// `context`: text from the window "Ask about this" captured, for "add this to my calendar".
@@ -1094,7 +1138,11 @@ enum CommandPlanner {
         - "Move/push/reschedule X to …" → move_event. "Cancel/delete/remove X" → delete_event.
         - With content from a window ("this"): take the specifics from it (names, dates, times, places, links) \
         and put them in the actions; one action per distinct thing, at most 8.
-        Reply with JSON only: {"summary":"one short line saying what you'll do","actions":[...]}
+        - Only what was asked for. A question, or a topic to look up ("mute swans facts", "timer for boiled \
+        eggs"), is not an action: reply {"actions":[],"wants":"answer"}. Something to be done that none of these \
+        types can do (sending a message, ordering, anything inside another app): {"actions":[],"wants":"doing"}. \
+        Never stand in a note, a task or an opened app for it.
+        Reply with JSON only: {"summary":"one short line saying what you'll do","actions":[...],"wants":"answer" or "doing"}
         """
         let user = context.map { "\(request)\n\nContent from the window in front:\n\($0)" } ?? request
         let obj = try await OllamaClient.chatJSON(system: system, user: user)
@@ -1220,7 +1268,7 @@ enum CommandPlanner {
         }
         let summary = (obj["summary"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Here's the plan"
         DebugHooks.log("Planner: \(request) → \(commands.map(\.title))")
-        return Plan(summary: summary, commands: commands)
+        return Plan(summary: summary, commands: commands, wantsDoing: (obj["wants"] as? String)?.lowercased() == "doing")
     }
 
     /// Requests that sound like "do something" rather than "find something", for offering the AI row.

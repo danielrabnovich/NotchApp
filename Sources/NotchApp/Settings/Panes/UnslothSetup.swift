@@ -271,7 +271,7 @@ private struct CopyableCommand: View {
                 NSPasteboard.general.setString(command, forType: .string)
             } label: { Image(systemName: "doc.on.doc") }
             .buttonStyle(.borderless)
-            .help("Copy")
+            .named("Copy")
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.12)))

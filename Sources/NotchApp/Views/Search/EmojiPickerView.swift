@@ -51,7 +51,7 @@ struct EmojiPickerView: View {
                 .overlay {
                     if picker.catalog != nil, picker.flat.isEmpty {
                         Text("No emoji match “\(picker.query)”")
-                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.4))
+                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
                     }
                 }
                 .onAppear { picker.columns = columns }
@@ -80,7 +80,7 @@ struct EmojiPickerView: View {
     private func header(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.4))
+            .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 6)
             .padding(.top, 6)
@@ -118,7 +118,7 @@ struct EmojiPickerView: View {
                 } label: {
                     Image(systemName: Self.icon(section.id))
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white.opacity(active ? 0.95 : 0.4))
+                        .foregroundStyle(.white.opacity(active ? 0.95 : 0.5))
                         .frame(maxWidth: .infinity)
                         .frame(height: Self.barHeight)
                         .background {
@@ -131,7 +131,7 @@ struct EmojiPickerView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .help(section.title ?? "")
+                .named(section.title ?? "")
             }
         }
     }
@@ -178,7 +178,7 @@ struct EmojiPickerView: View {
                 if !emoji.keywords.isEmpty {
                     Text(emoji.keywords.prefix(5).joined(separator: " · "))
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .foregroundStyle(.white.opacity(0.5))
                         .multilineTextAlignment(.center)
                         .lineLimit(1)
                 }

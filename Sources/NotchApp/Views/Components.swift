@@ -528,7 +528,7 @@ struct PaneSwitcher<Value: Hashable>: View {
                 } label: {
                     Text(option.title)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white.opacity(selected ? 0.95 : 0.35))
+                        .foregroundStyle(.white.opacity(selected ? 0.95 : 0.5))
                         .overlay(alignment: .bottom) {
                             if selected {
                                 Capsule()
@@ -583,7 +583,7 @@ struct AppIcon: View {
         } else {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: size * 0.66))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(0.4))
                 .frame(width: size, height: size)
         }
     }
@@ -670,6 +670,12 @@ struct NotchLinkButtonStyle: ButtonStyle {
 
 /// Rounded text button: the accent colour when primary (as a Mac's default button is), a soft
 /// fill otherwise.
+extension View {
+    /// An icon button's name: its tooltip, and what VoiceOver and Voice Control call it (with a tooltip
+    /// alone they'd use the symbol's name).
+    func named(_ name: String) -> some View { help(name).accessibilityLabel(name) }
+}
+
 struct NotchPillButtonStyle: ButtonStyle {
     var primary = false
     var height: CGFloat = 26

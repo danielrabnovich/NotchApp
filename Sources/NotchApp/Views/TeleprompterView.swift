@@ -14,13 +14,13 @@ struct PrompterSetupView: View {
                 PaneSwitcher(selection: $pane, options: TasksPane.options)
                 Text(summary)
                     .font(.system(size: 11, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
                 Spacer()
                 Button { prompter.importScript() } label: {
                     Image(systemName: "doc.badge.plus").font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 24))
-                .help("Use a text, Word, RTF or PDF file")
+                .named("Use a text, Word, RTF or PDF file")
                 if Teleprompter.canFollowVoice {
                     Button { prompter.followsVoice.toggle() } label: {
                         Image(systemName: "waveform")
@@ -28,7 +28,7 @@ struct PrompterSetupView: View {
                             .foregroundStyle(prompter.followsVoice ? Color.accentColor : .white.opacity(0.6))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 24))
-                    .help(prompter.followsVoice ? "Following your voice: it moves as you speak" : "Steady pace: follow your voice instead")
+                    .named(prompter.followsVoice ? "Following your voice: it moves as you speak" : "Steady pace: follow your voice instead")
                 }
                 if !prompter.followsVoice { PaceStepper() }
                 Button { focused = false; prompter.start() } label: {
@@ -51,7 +51,7 @@ struct PrompterSetupView: View {
                 if prompter.script.isEmpty {
                     Text("Write or paste your script, or use a file. It rolls under the camera so your eyes stay on the lens.")
                         .font(.system(size: 12.5))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .foregroundStyle(.white.opacity(0.5))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .allowsHitTesting(false)
@@ -78,6 +78,7 @@ private struct PaceStepper: View {
     var body: some View {
         HStack(spacing: 2) {
             Button { prompter.slower() } label: { Image(systemName: "minus").font(.system(size: 9, weight: .bold)) }
+                .named("Slower")
                 .buttonStyle(NotchIconButtonStyle(size: 20))
             Text("\(Int(prompter.wordsPerMinute)) wpm")
                 .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -86,6 +87,7 @@ private struct PaceStepper: View {
                 .contentTransition(.numericText())
                 .animation(.snappy, value: prompter.wordsPerMinute)
             Button { prompter.faster() } label: { Image(systemName: "plus").font(.system(size: 9, weight: .bold)) }
+                .named("Faster")
                 .buttonStyle(NotchIconButtonStyle(size: 20))
         }
         .padding(.horizontal, 2)
@@ -161,11 +163,11 @@ struct TeleprompterView: View {
     private var controls: some View {
         HStack(spacing: 6) {
             Button { prompter.restart() } label: { Image(systemName: "backward.end.fill").font(.system(size: 10)) }
-                .buttonStyle(NotchIconButtonStyle(size: 26)).help("From the top")
+                .buttonStyle(NotchIconButtonStyle(size: 26)).named("From the top")
             Button { prompter.togglePause() } label: {
                 Image(systemName: prompter.paused ? "play.fill" : "pause.fill").font(.system(size: 12))
             }
-            .buttonStyle(NotchIconButtonStyle(size: 30)).help(prompter.paused ? "Go on" : "Pause")
+            .buttonStyle(NotchIconButtonStyle(size: 30)).named(prompter.paused ? "Go on" : "Pause")
             if !prompter.followsVoice { PaceStepper() }
             if Teleprompter.canFollowVoice {
                 Button { prompter.followsVoice.toggle() } label: {
@@ -173,19 +175,19 @@ struct TeleprompterView: View {
                         .foregroundStyle(prompter.followsVoice ? Color.accentColor : .white.opacity(0.85))
                         .symbolEffect(.variableColor.iterative, isActive: prompter.listening)
                 }
-                .buttonStyle(NotchIconButtonStyle(size: 26)).help("Follow my voice")
+                .buttonStyle(NotchIconButtonStyle(size: 26)).named("Follow my voice")
             }
             Button { prompter.smaller() } label: { Image(systemName: "textformat.size.smaller").font(.system(size: 11)) }
-                .buttonStyle(NotchIconButtonStyle(size: 26)).help("Smaller text")
+                .buttonStyle(NotchIconButtonStyle(size: 26)).named("Smaller text")
             Button { prompter.larger() } label: { Image(systemName: "textformat.size.larger").font(.system(size: 11)) }
-                .buttonStyle(NotchIconButtonStyle(size: 26)).help("Larger text")
+                .buttonStyle(NotchIconButtonStyle(size: 26)).named("Larger text")
             ProgressView(value: prompter.progress)
                 .progressViewStyle(.linear)
                 .tint(.white)
                 .frame(width: 90)
                 .padding(.horizontal, 4)
             Button { prompter.stop() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
-                .buttonStyle(NotchIconButtonStyle(size: 26)).help("Stop")
+                .buttonStyle(NotchIconButtonStyle(size: 26)).named("Stop")
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 8)

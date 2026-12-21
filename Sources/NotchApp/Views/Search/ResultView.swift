@@ -1,5 +1,34 @@
 import SwiftUI
 
+/// "Try…": everywhere else the request can go, Guide last. Under every result, and wherever Search is
+/// stuck, slow or wrong.
+struct TryMenu: View {
+    let places: [SearchReroute]
+    var height: CGFloat = 20
+    @EnvironmentObject private var assistant: AssistantStore
+
+    var body: some View {
+        if !places.isEmpty {
+            Menu {
+                ForEach(places, id: \.title) { place in
+                    if place == .guide { Divider() }
+                    Button { assistant.reroute(to: place) } label: { Label(place.title, systemImage: place.icon) }
+                        .help(place.help)
+                }
+            } label: {
+                Text("Try…")
+            }
+            // The pill comes from the button style: a borderless menu drops its label's background.
+            .menuStyle(.button)
+            .buttonStyle(NotchPillButtonStyle(height: height))
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Try somewhere else")
+            .help("Ask this somewhere else, or have Guide do it. You can also type “actually, use Guide”.")
+        }
+    }
+}
+
 struct ResultView: View {
     let job: AssistantStore.Job
     let accent: Color
@@ -13,7 +42,7 @@ struct ResultView: View {
         case _ where job.meeting != nil:
             MeetingResults(job: job, id: job.meeting!, accent: accent)
         case .done where job.route == .parts:
-            PartsResults()
+            PartsResults(elsewhere: assistant.reroutes(for: job))
         case .running where job.route == .web && !(job.answer ?? "").isEmpty:
             // The answer streams in as it's written.
             WebResults(job: job, accent: accent, selection: $selection)
@@ -41,28 +70,38 @@ struct ResultView: View {
                      : job.route == .linear ? "Asking Linear"
                      : "Working out where to look")
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.3))
+                    .foregroundStyle(.white.opacity(0.5))
+                SlowSearch(job: job)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             VStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle").font(.system(size: 20))
-                Text(message).font(.system(size: 12)).multilineTextAlignment(.center)
+                Image(systemName: job.guideCan ? "cursorarrow.rays" : "exclamationmark.triangle").font(.system(size: 20))
+                    .accessibilityHidden(true)
+                Text(message).font(.system(size: 13)).multilineTextAlignment(.center)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(maxWidth: 420)
+                    .textSelection(.enabled)
                 HStack(spacing: 8) {
                     // Straight to the right list: "Screen Recording" is easy to confuse with Accessibility.
                     if job.route == .screen, !ScreenQuestion.hasPermission {
-                        Button("Open Screen Recording settings") { ScreenQuestion.openPrivacySettings() }
+                        Button("Open Screen Recording Settings") { ScreenQuestion.openPrivacySettings() }
                             .buttonStyle(NotchPillButtonStyle())
                     }
-                    Button("Try again") { assistant.run(job.query, route: job.route) }
-                        .buttonStyle(NotchPillButtonStyle(primary: true))
+                    if job.guideCan {
+                        Button("Ask Guide") { assistant.reroute(to: .guide) }
+                            .buttonStyle(NotchPillButtonStyle(primary: true))
+                    }
+                    Button("Try Again") { assistant.retry() }
+                        .buttonStyle(NotchPillButtonStyle(primary: !job.guideCan))
+                    TryMenu(places: assistant.reroutes(for: job), height: 26)
                 }
             }
             .foregroundStyle(.white.opacity(0.6))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .done where job.route == .actions:
-            if let plan = job.plan { PlanView(plan: plan, excluded: $excluded, apply: applyPlan) }
+            if let plan = job.plan { PlanView(plan: plan, excluded: $excluded, apply: applyPlan, elsewhere: assistant.reroutes(for: job)) }
         case .done where job.route == .app:
             AppPicksView(job: job, selection: $selection)
         case .done:
@@ -98,7 +137,7 @@ private struct AppPicksView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "wand.and.stars").font(.system(size: 11, weight: .semibold))
-                Text(AppDo.isRisky(job.appPicks.first!) ? "Check this one first, in \(job.appName ?? "the app")"
+                Text(job.appPicks.first.map(AppDo.isRisky) == true ? "Check this one first, in \(job.appName ?? "the app")"
                      : "Did you mean, in \(job.appName ?? "the app")")
             }
             .font(.system(size: 11.5, weight: .medium))
@@ -114,7 +153,7 @@ private struct AppPicksView: View {
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(pick.title).font(.system(size: 13, weight: .semibold))
                                 if let sub = pick.subtitle {
-                                    Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                                    Text(sub).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                                 }
                             }
                             Spacer()
@@ -136,8 +175,35 @@ private struct AppPicksView: View {
                 }
             }
             Spacer(minLength: 0)
+            TryMenu(places: assistant.reroutes(for: job))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Under a search that's taking a while: that it's still going, and ways out of waiting.
+private struct SlowSearch: View {
+    let job: AssistantStore.Job
+    @EnvironmentObject private var assistant: AssistantStore
+    private static let after: TimeInterval = 8
+    @State private var slow = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button("Stop") { assistant.clear() }
+                .buttonStyle(NotchPillButtonStyle(height: 22))
+            TryMenu(places: assistant.reroutes(for: job), height: 22)
+        }
+        // Its room is kept from the start, so nothing moves when it comes in.
+        .opacity(slow ? 1 : 0)
+        .animation(.easeOut(duration: 0.25), value: slow)
+        .allowsHitTesting(slow)
+        .accessibilityHidden(!slow)
+        .task(id: job.id) {
+            slow = false
+            try? await Task.sleep(for: .seconds(max(0, Self.after - Date().timeIntervalSince(job.startedAt))))
+            if !Task.isCancelled { slow = true }
+        }
     }
 }
 
@@ -167,7 +233,7 @@ private struct AlsoRow: View {
                 Text(also.title).foregroundStyle(.white.opacity(0.9)).lineLimit(1)
                 if let detail = also.detail { Text(detail).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
                 Spacer(minLength: 4)
-                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.4))
             }
             .font(.system(size: 11, weight: .medium))
             .padding(.horizontal, 10)
@@ -198,7 +264,7 @@ struct RouteFooter: View {
         case .github?: ("arrow.triangle.pull", GitHubService.shared.connection.login.map { "GitHub, as \($0)" } ?? "GitHub")
         case .deploys?: ("triangle.fill", VercelService.shared.connection.user.map { "Vercel, as \($0)" } ?? "Vercel")
         case .linear?: ("circle.lefthalf.filled", LinearService.shared.connection.user.map { "Linear, as \($0)" } ?? "Linear")
-        case .write?: ("character.bubble", "Written by \(!AppSettings.shared.aiProvider.isCloud ? "the model on this Mac" : AppSettings.shared.aiProvider.shortName)")
+        case .write?: ("character.bubble", "Written by \(AppSettings.shared.modelName(for: job.actionTitle == nil ? .search : .text))")
         case .web? where job.fromKnowledge: ("sparkle", "From \(KnownAnswer.modelName), no web search")
         default: ("globe", "Searched the web")
         }
@@ -208,7 +274,8 @@ struct RouteFooter: View {
         HStack(spacing: 6) {
             Image(systemName: source.icon)
                 .foregroundStyle(job.route?.tint ?? .white.opacity(0.5))
-            Text(source.text)
+            Text(job.note ?? source.text)
+                .help(job.note == nil ? "" : source.text)
             // With a list showing, its header says this instead.
             if job.findingMore, job.files.count < 2 {
                 Text("·")
@@ -226,7 +293,7 @@ struct RouteFooter: View {
                     .padding(.leading, 4)
             }
             if ChatStore.canContinue(job) {
-                Button("Follow up") { ChatWindow.shared.open(from: job) }
+                Button("Follow Up") { ChatWindow.shared.open(from: job) }
                     .buttonStyle(NotchPillButtonStyle(primary: job.followUpTitle == nil, height: 20))
                     .padding(.leading, job.followUpTitle == nil ? 4 : 0)
                     .help("Keep talking about this answer in a chat window (⌘↩). Type a follow-up first to ask it there.")
@@ -239,40 +306,28 @@ struct RouteFooter: View {
                 }
                 .buttonStyle(NotchPillButtonStyle(height: 20))
             } else if job.fromKnowledge, job.state == .done {
-                Button("Search the web") { assistant.run(job.query, route: .web) }
+                Button("Search the Web") { assistant.run(job.query, route: .web) }
                     .buttonStyle(NotchPillButtonStyle(height: 20))
                     .padding(.leading, (job.followUpTitle == nil) && !ChatStore.canContinue(job) ? 4 : 0)
                     .help("Check this with a web search and sources")
             } else if job.route != .calendar, job.actionTitle == nil {
-                Button(job.route == .web || job.route == .notes ? "Search my files instead" : "Search the web instead") {
+                Button(job.route == .web || job.route == .notes ? "Search My Files" : "Search the Web") {
                     assistant.switchRoute()
                 }
                 .buttonStyle(NotchPillButtonStyle(height: 20))
                 .padding(.leading, (job.followUpTitle == nil || job.state != .done) && !ChatStore.canContinue(job) ? 4 : 0)
             }
-            let elsewhere = assistant.reroutes(for: job)
-            if !elsewhere.isEmpty {
-                Menu {
-                    ForEach(elsewhere, id: \.title) { target in
-                        if target == .guide { Divider() }
-                        Button { assistant.reroute(to: target) } label: { Label(target.title, systemImage: target.icon) }
-                            .help(target.help)
-                    }
-                } label: {
-                    Text("Try…")
-                        .padding(.horizontal, 9)
-                        .frame(height: 20)
-                        .background(Capsule().fill(.white.opacity(0.08)))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Ask this somewhere else, or have Guide do it. You can also type “actually, use Guide”.")
-            }
+            TryMenu(places: assistant.reroutes(for: job))
             Spacer()
             if !assistant.aiAvailable(for: .search) && job.route != .weather && job.route != .recall && DevResultsInfo.links(job) == nil && assistant.pullingModel == nil {
-                Text(job.route == .web ? "AI writes answers from these ·" : "AI picks the best match ·")
-                if case .modelMissing = assistant.status { DownloadModelMenu() }
+                if case .modelMissing = assistant.status {
+                    Text(job.route == .web ? "AI writes answers from these ·" : "AI picks the best match ·")
+                    DownloadModelMenu()
+                } else {
+                    Button("Set Up a Model…") { SettingsWindowController.shared.show(pane: .models) }
+                        .buttonStyle(NotchPillButtonStyle(height: 20))
+                        .help(job.route == .web ? "With a model, Search writes an answer from these pages" : "With a model, Search picks the best match")
+                }
             } else if job.route == .recall, !(job.recall?.hits.isEmpty ?? true) {
                 KeyHints(hints: [("↑↓", nil), ("↩", "open"), ("⌘Y", "preview")])
             } else if let links = DevResultsInfo.links(job), !links.isEmpty {

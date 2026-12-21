@@ -12,6 +12,11 @@ enum Suggestion: Identifiable, Equatable {
     case plan(String)
     /// Carry out an instruction in the app in front ("export this as a PDF").
     case doInApp(String, app: String)
+    /// A request sent to a place of the person's choosing: the last one again ("actually, use Guide",
+    /// "that's not what I meant"), or a new one that names it ("ask Guide to …").
+    case send(String, to: SearchReroute)
+    /// Words about the last answer ("what about tomorrow"), carried on in a chat.
+    case followUp(String, about: String)
 
     var id: String {
         switch self {
@@ -22,6 +27,8 @@ enum Suggestion: Identifiable, Equatable {
         case .command(let c): "command:\(c.title)"
         case .plan(let q): "plan:\(q)"
         case .doInApp(let q, _): "app:do:\(q)"
+        case .send(let q, let place): "send:\(place.title):\(q)"
+        case .followUp(let q, _): "follow:\(q)"
         }
     }
 }
@@ -52,13 +59,17 @@ final class SearchSuggestions: ObservableObject {
         fileTask?.cancel()
         loadingFiles = false
         guard !q.isEmpty else { set([]); return }
+        if let rows = guiding(q) {
+            set(rows)
+            return
+        }
         if q.lowercased() == "float note" {
             let show = Command.Closure(id: "floatNote") { FloatingNote.shared.show(); return nil }
             set([.command(Command(action: .perform(show), title: "Float scratchpad", icon: "note.text", verb: "Open"))])
             return
         }
         if let rows = LauncherLibrary.shared.commands(q) ?? WorkflowStore.shared.commands(q) {
-            set(rows.map { .command($0) })
+            offer(rows, for: q)
             return
         }
         AppIndex.shared.refreshIfNeeded()
@@ -68,7 +79,9 @@ final class SearchSuggestions: ObservableObject {
         // Commands ("task …", "note …", "timer 10m") lead; the "/" list shows nothing else.
         let commands = CommandParser.parse(q)
         if !commands.isEmpty, commands.allSatisfy({ if case .template = $0.action { true } else { false } }) {
-            set(commands.map { .command($0) })
+            // The "/" list is asked for as a list; anything else can be searched for too.
+            if q.hasPrefix("/") || ["?", "help", "commands"].contains(q.lowercased()) { set(commands.map { .command($0) }) }
+            else { offer(commands, for: q) }
             return
         }
         let acts = commands.contains { if case .show = $0.action { false } else if case .settings = $0.action { false } else { true } }
@@ -76,7 +89,7 @@ final class SearchSuggestions: ObservableObject {
         // Settings: "turn off haptics" / "settings glances" lead; a plain "haptics" offers them after search.
         let (settingRows, explicitSettings) = PaletteCommands.settings(q)
         if explicitSettings, !settingRows.isEmpty {
-            set(settingRows.map { .command($0) })
+            offer(settingRows, for: q)
             return
         }
         // AI Commands: "ai …" lists them; a command's name on its own offers it.
@@ -87,7 +100,7 @@ final class SearchSuggestions: ObservableObject {
                     icon: c.icon, verb: c.output == .replace ? "Replace" : "Run")
         }
         if explicitAI {
-            set(aiRows.map { .command($0) })
+            offer(aiRows, for: q)
             return
         }
         // Menus of the app in front: "menu …" searches them all; otherwise a couple of close ones.
@@ -99,8 +112,8 @@ final class SearchSuggestions: ObservableObject {
                     subtitle: ([ref.appName] + ref.item.path).joined(separator: " › ") + (ref.item.shortcut.map { "  \($0)" } ?? ""),
                     icon: "filemenu.and.selection", verb: "Run")
         } : []
-        if explicitMenu {
-            set(menuRows.map { .command($0) })
+        if explicitMenu, !menuRows.isEmpty {
+            offer(menuRows, for: q)
             return
         }
         // Shortcuts from the Shortcuts app: "shortcut …" lists them; a name (or "run …") offers it.
@@ -109,13 +122,13 @@ final class SearchSuggestions: ObservableObject {
         let lowerQ = q.lowercased()
         if let prefix = ["shortcuts", "shortcut"].first(where: { lowerQ == $0 || lowerQ.hasPrefix($0 + " ") }) {
             let rows = shortcuts.matches(String(q.dropFirst(prefix.count)), limit: 6).map { shortcuts.command($0, context: AppActions.shared.context) }
-            set(rows.isEmpty ? [.command(Command(action: .openURL(URL(string: "shortcuts://")!), title: "No Shortcut matches",
-                                                 subtitle: "Open the Shortcuts app", icon: "square.2.layers.3d", verb: "Open"))]
-                             : rows.map { .command($0) })
+            offer(rows.isEmpty ? [Command(action: .openURL(URL(string: "shortcuts://")!), title: "No Shortcut matches",
+                                          subtitle: "Open the Shortcuts app", icon: "square.2.layers.3d", verb: "Open").missed]
+                               : rows, for: q)
             return
         }
 
-        var head: [Suggestion] = commands.map { .command($0) }
+        var head: [Suggestion] = commands.filter { !$0.isMiss }.map { .command($0) }
         // "export this as pdf" with an app in front: do it there.
         if AssistantStore.shared.aiAvailable(for: .search), AppDo.looksLikeInstruction(q), let app = AppActions.shared.context?.appName {
             head.append(.doInApp(q, app: app))
@@ -137,6 +150,7 @@ final class SearchSuggestions: ObservableObject {
         let strong = apps.first.map { explicit || ($0.score >= 80 && !q.contains(" ")) } ?? false
         if strong, let top = apps.first { head.append(.app(top.app)) }
         head.append(.search(q))
+        head += commands.filter(\.isMiss).map { .command($0) }
         head += shortcutHits.filter { !leading.contains($0) }.prefix(1).map { .command(shortcuts.command($0, context: AppActions.shared.context)) }
         head += aiRows.prefix(2).map { .command($0) }
         head += settingRows.prefix(2).map { .command($0) }
@@ -159,6 +173,36 @@ final class SearchSuggestions: ObservableObject {
             self.loadingFiles = false
             self.set(Self.withFiles(head, files.map { .file($0) } + shots.map { .file($0) }))
         }
+    }
+
+    /// Commands for what's typed, with the search always there too: what looks like a command may be
+    /// the start of an ordinary question. Ones that found nothing come after it.
+    private func offer(_ rows: [Command], for q: String) {
+        set(rows.filter { !$0.isMiss }.map { .command($0) } + [.search(q)] + rows.filter(\.isMiss).map { .command($0) })
+    }
+
+    /// Words that steer Search rather than ask it something new: where to send the last request, that
+    /// its result was wrong, a follow-up to its answer, or a request that names its place.
+    private func guiding(_ q: String) -> [Suggestion]? {
+        let assistant = AssistantStore.shared
+        guard assistant.context == nil else { return nil }
+        if let asked = assistant.redirectable, asked.query.lowercased() != q.lowercased() {
+            let places = assistant.reroutes(from: asked.route)
+            if let place = SearchReroute.parse(q), places.contains(place) { return [.send(asked.query, to: place), .search(q)] }
+            if SearchReroute.isComplaint(q) { 
+                // Guide goes third, where it's seen without scrolling: it can do what the others can't.
+                var order = places.filter { $0 != .guide }
+                if places.contains(.guide) { order.insert(.guide, at: min(2, order.count)) }
+                return order.map { .send(asked.query, to: $0) } + [.search(q)]
+            }
+            if SearchReroute.looksLikeFollowUp(q), let answer = asked.answer, ChatStore.canContinue(answer) {
+                return [.followUp(q, about: asked.query), .search(q)]
+            }
+        }
+        if let (place, request) = SearchReroute.directed(q), assistant.reroutes(from: nil).contains(place) {
+            return [.send(request, to: place), .search(q)]
+        }
+        return nil
     }
 
     /// The list with the files that matched. Up to two files always get in: the end of the list

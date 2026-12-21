@@ -3,6 +3,8 @@ import SwiftUI
 /// A parts list being bought (PartsShopper): what it's doing, where each part is cheapest, the
 /// sites chosen with their totals, and the carts once they're filled. Checking out is theirs.
 struct PartsResults: View {
+    /// Where else the request can go, once nothing's being bought.
+    var elsewhere: [SearchReroute] = []
     @ObservedObject private var shop = PartsShopper.shared
     private let tint = AssistantStore.Route.parts.tint
 
@@ -73,7 +75,7 @@ struct PartsResults: View {
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 1) {
                 Text("~" + money(shop.total)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Text("with shipping").font(.system(size: 10)).foregroundStyle(.white.opacity(0.4))
+                Text("with shipping").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
             }
         }
     }
@@ -83,9 +85,11 @@ struct PartsResults: View {
             Image(systemName: "lock.shield").foregroundStyle(tint)
             Text("In your \(shop.browserName.isEmpty ? "browser" : shop.browserName) window · pages read by \(shop.readerName.isEmpty ? "…" : shop.readerName) · you check out")
                 .lineLimit(1)
+            Spacer(minLength: 4)
+            if !shop.phase.working { TryMenu(places: elsewhere) }
         }
         .font(.system(size: 10.5))
-        .foregroundStyle(.white.opacity(0.4))
+        .foregroundStyle(.white.opacity(0.5))
     }
 }
 
@@ -99,11 +103,11 @@ private struct PartRow: View {
                 .foregroundStyle(.white.opacity(0.5)).frame(width: 34, alignment: .trailing)
             VStack(alignment: .leading, spacing: 1) {
                 Text(part.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                Text(detail).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                Text(detail).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 6)
             if part.state == .suggested {
-                Button("Use this") { shop.approve(part.id) }.buttonStyle(NotchPillButtonStyle(primary: true, height: 20))
+                Button("Use This") { shop.approve(part.id) }.buttonStyle(NotchPillButtonStyle(primary: true, height: 20))
             }
             badge
         }
@@ -123,7 +127,7 @@ private struct PartRow: View {
 
     @ViewBuilder private var badge: some View {
         switch part.state {
-        case .waiting: Image(systemName: "circle.dotted").foregroundStyle(.white.opacity(0.25))
+        case .waiting: Image(systemName: "circle.dotted").foregroundStyle(.white.opacity(0.4))
         case .searching, .adding: ProgressView().controlSize(.mini)
         case .priced: Image(systemName: "tag").foregroundStyle(.white.opacity(0.5))
         case .missing: Text("Not found").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.orange)

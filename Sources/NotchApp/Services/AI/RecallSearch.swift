@@ -100,6 +100,13 @@ enum RecallSearch {
         return l.range(of: #"\b(into|to|in)\s+(a |the |my )?(new )?(folder|desktop|downloads|documents|trash)\b"#, options: .regularExpression) != nil
     }
 
+    /// Something to be done to what's in front of them, by its parts: "click the blue button", "fill out
+    /// this form", "scroll down this page". Guide's work; nothing else can press things.
+    nonisolated static func asksToOperate(_ query: String) -> Bool {
+        query.lowercased().range(of: #"^\s*(please\s+|can you\s+|could you\s+)*(click|tap|press|double[- ]click|right[- ]click|check|tick|select|choose|fill (?:out|in)|scroll(?: up| down)?(?: to| on)?|close|submit)\s+(?:on\s+)?(?:the|this|that)\s+(?:[\w'-]+\s+){0,3}(button|link|tab|form|box|checkbox|field|menu|icon|page|window|pop-?up|dialog)\b(?!\s*\?)"#,
+                                 options: .regularExpression) != nil
+    }
+
     // MARK: - Reading the question
 
     /// The filter for a question: Apple's on-device model fills it in where there is one, else

@@ -82,7 +82,7 @@ private struct TypeBoxView: View {
             Image(systemName: "cursorarrow.rays")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
-            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.38)))
+            TextField("", text: $text, prompt: Text(prompt).foregroundStyle(.white.opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.system(size: 13.5, weight: .medium))
                 .foregroundStyle(.white)
@@ -91,7 +91,7 @@ private struct TypeBoxView: View {
                 .onSubmit { GuideTypeBox.shared.send(text) }
             Text(text.isEmpty ? "esc" : "return")
                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.white.opacity(0.5))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
                 .background(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 1))

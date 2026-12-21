@@ -80,7 +80,7 @@ private struct SpeedTestCard: View {
                     ResultRow(result: last, compact: true)
                     HStack(spacing: 4) {
                         Text("Last run " + last.date.formatted(.relative(presentation: .named)) + " ·")
-                            .foregroundStyle(.white.opacity(0.4))
+                            .foregroundStyle(.white.opacity(0.5))
                         Button("Run Again") { speed.start() }
                             .buttonStyle(NotchLinkButtonStyle())
                     }
@@ -103,7 +103,7 @@ private struct SpeedTestCard: View {
                     Text(speed.phase == .connecting ? "–" : formatMbps(speed.liveSpeed))
                         .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
                         .rollingNumber(formatMbps(speed.liveSpeed))
-                    Text("Mbps").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.45))
+                    Text("Mbps").font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.5))
                 }
                 PhaseBar(phase: speed.phase)
             }
@@ -173,14 +173,14 @@ private struct ResultRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(color)
             Text(text).font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
-            Text("Mbps").font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.4))
+            Text("Mbps").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.5))
         }
     }
 
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(.system(size: 10.5, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.85))
-            Text(label).font(.system(size: 8, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
+            Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
         }
     }
 }
@@ -207,7 +207,7 @@ private struct TrafficCard: View {
         return HStack(alignment: .firstTextBaseline, spacing: 3) {
             Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundStyle(color)
             Text(r.value).font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
-            Text(r.unit).font(.system(size: 9, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.45))
+            Text(r.unit).font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.5))
         }
     }
 }
@@ -315,7 +315,7 @@ private struct PingRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text("Ping").foregroundStyle(.white.opacity(0.45))
+            Text("Ping").foregroundStyle(.white.opacity(0.5))
             Spacer(minLength: 4)
             // A glyph before each, so it's plain which is which without hovering.
             reading("wifi.router", ms(router), color(router, ok: 10, slow: 40))
@@ -359,7 +359,7 @@ struct InfoRow: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Text(label).foregroundStyle(.white.opacity(0.45))
+            Text(label).foregroundStyle(.white.opacity(0.5))
             Spacer(minLength: 4)
             Text(copied ? "Copied" : value)
                 .foregroundStyle(copied ? ToolsPalette.good : tint)

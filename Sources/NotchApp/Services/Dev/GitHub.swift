@@ -571,7 +571,9 @@ final class PushWatcher {
 enum DevKeys {
     private static let service = "com.notchapp.NotchApp.dev"
 
+    // Only the app itself, as in `APIKeys`.
     static func get(_ account: String) -> String? {
+        guard DataVault.usesKeychain else { return nil }
         var query = base(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -582,6 +584,7 @@ enum DevKeys {
     }
 
     static func set(_ key: String?, for account: String) {
+        guard DataVault.usesKeychain else { return }
         SecItemDelete(base(account) as CFDictionary)
         guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
         var item = base(account)

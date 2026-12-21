@@ -434,7 +434,11 @@ extension SettingsPane {
     }
 
     var offDetail: String {
-        "Turn it on for its tab in the notch, and its settings here."
+        switch self {
+        case .recall: "Turn it on to find things you saw earlier from Search, and for its settings here."
+        case .guide: "Turn it on to ask about your screen, and for its settings here."
+        default: "Turn it on for its tab in the notch, and its settings here."
+        }
     }
 
     /// The feature's master switch, for pages that have one.
@@ -804,7 +808,7 @@ private struct FooterButton: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Quit NotchApp")
+            .named("Quit NotchApp")
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)

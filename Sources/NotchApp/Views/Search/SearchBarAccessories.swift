@@ -22,7 +22,7 @@ struct IndexingLine: View {
                 if let left = images.timeLeft { Text("· \(left)") }
             }
             .font(.system(size: 10.5))
-            .foregroundStyle(.white.opacity(0.32))
+            .foregroundStyle(.white.opacity(0.5))
             .transition(.opacity)
         }
     }
@@ -61,7 +61,7 @@ struct ContextChip: View {
                 Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 16))
-            .help("Ask about something else")
+            .named("Ask about something else")
         }
         .font(.system(size: 11.5, weight: .medium))
         .foregroundStyle(.white.opacity(0.85))
@@ -93,7 +93,7 @@ struct RambleView: View {
                 Image(systemName: "waveform").font(.system(size: 13, weight: .semibold)).foregroundStyle(.orange)
                 Text("Ramble").font(.system(size: 14, weight: .semibold))
                 Text(RambleStore.canDictate ? "Dictate and talk, or just type" : "Type or paste it all out, or use any dictation app")
-                    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.4))
+                    .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5))
                 Spacer()
                 if RambleStore.canDictate {
                     Button { ramble.toggleDictation(); focused = true } label: {
@@ -106,7 +106,7 @@ struct RambleView: View {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 24))
-                .help("Back to search (the draft is kept)")
+                .named("Back to search (the draft is kept)")
             }
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $ramble.text)
@@ -119,7 +119,7 @@ struct RambleView: View {
                 if ramble.text.isEmpty {
                     Text("Everything on your mind: errands, deadlines, “call the dentist Tuesday”, ideas for the launch… It becomes tasks, events and a note.")
                         .font(.system(size: 14.5))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .foregroundStyle(.white.opacity(0.5))
                         .padding(.horizontal, 13)
                         .padding(.vertical, 8)
                         .allowsHitTesting(false)
@@ -138,7 +138,7 @@ struct RambleView: View {
                     .font(.system(size: 11)).foregroundStyle(.orange.opacity(0.8))
                 } else {
                     Text(ramble.wordCount == 0 ? "" : "\(ramble.wordCount) words")
-                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.35))
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
                 }
                 Spacer()
                 Button("Save as Note") { ramble.saveAsNote() }
@@ -174,7 +174,7 @@ struct ActionChip: View {
                 Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 16))
-            .help("Clear")
+            .named("Clear")
         }
         .font(.system(size: 11.5, weight: .medium))
         .foregroundStyle(.white.opacity(0.85))
@@ -373,7 +373,7 @@ struct AIStatusLine: View {
                         Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 18))
-                    .help("Cancel download")
+                    .named("Cancel download")
                 }
             } else {
                 switch assistant.status {
@@ -429,7 +429,7 @@ struct AIStatusLine: View {
             }
         }
         .font(.system(size: 11))
-        .foregroundStyle(.white.opacity(0.32))
+        .foregroundStyle(.white.opacity(0.5))
         .frame(height: 18)
         .overlay(alignment: .bottom) {
             if let error = assistant.pullError {

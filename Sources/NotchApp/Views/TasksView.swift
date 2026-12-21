@@ -80,7 +80,7 @@ struct TasksView: View {
             }
             Text(store.openCount == 0 ? "all clear" : "\(store.openCount) open")
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .contentTransition(.numericText())
                 .animation(Motion.small.animation, value: store.openCount)
             Spacer(minLength: 12)
@@ -94,8 +94,8 @@ struct TasksView: View {
         HStack(spacing: 6) {
             Image(systemName: "plus")
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.white.opacity(addFocused ? 0.9 : 0.45))
-            TextField("", text: $draft, prompt: Text("Add a task").foregroundStyle(.white.opacity(0.35)))
+                .foregroundStyle(.white.opacity(addFocused ? 0.9 : 0.5))
+            TextField("", text: $draft, prompt: Text("Add a task").foregroundStyle(.white.opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .focused($addFocused)
@@ -142,7 +142,7 @@ struct TasksView: View {
                         .accessibilityAddTraits(.isButton)
                 }
             }
-            .foregroundStyle(.white.opacity(0.4))
+            .foregroundStyle(.white.opacity(0.5))
             .padding(.horizontal, 6)
             .padding(.top, 6)
             .padding(.bottom, 2)
@@ -159,7 +159,7 @@ struct TasksView: View {
                 .font(.system(size: 12, weight: .medium))
             Text("Drag text, links, emails or files onto the notch to add them here")
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.white.opacity(0.5))
         }
         .foregroundStyle(.white.opacity(0.6))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -234,7 +234,7 @@ private struct TaskRow: View {
                         .foregroundStyle(.white.opacity(0.55))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 22))
-                .help(task.link?.isFileURL == true ? task.link!.lastPathComponent : task.link?.absoluteString ?? "")
+                .named(task.link?.isFileURL == true ? task.link!.lastPathComponent : task.link?.absoluteString ?? "")
             }
 
             if hovering && !editing {

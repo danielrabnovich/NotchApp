@@ -40,7 +40,7 @@ struct CalendarResult: View {
                                 Text(CommandParser.eventText(event.start, event.end, allDay: event.allDay)
                                      + (event.location.map { " · \($0)" } ?? ""))
                                     .font(.system(size: 10.5))
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(.white.opacity(0.5))
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 0)
@@ -55,7 +55,7 @@ struct CalendarResult: View {
                                 Text("\(slot.start.formatted(.dateTime.weekday(.abbreviated))) \(slot.start.formatted(t)) – \(slot.end.formatted(t))")
                                     .font(.system(size: 12.5, weight: .medium).monospacedDigit())
                                 Text(BriefingService.duration(slot.duration))
-                                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4))
+                                    .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5))
                                 Spacer(minLength: 0)
                             }
                             .padding(.vertical, 5)
@@ -65,7 +65,7 @@ struct CalendarResult: View {
                         if !answer.events.isEmpty || !answer.free.isEmpty {
                             Text("Tasks")
                                 .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundStyle(.white.opacity(0.35))
+                                .foregroundStyle(.white.opacity(0.5))
                                 .padding(.top, 8)
                                 .padding(.bottom, 2)
                         }
@@ -96,7 +96,7 @@ private struct TaskCheckRow: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
-            .help(done ? "Mark as not done" : "Mark as done")
+            .named(done ? "Mark as not done" : "Mark as done")
             VStack(alignment: .leading, spacing: 1) {
                 Text(task.title)
                     .font(.system(size: 12.5, weight: .medium))
@@ -158,7 +158,7 @@ struct NotesResult: View {
                             HStack(alignment: .top, spacing: 10) {
                                 Image(systemName: "text.alignleft")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.white.opacity(0.35))
+                                    .foregroundStyle(.white.opacity(0.4))
                                     .frame(width: 14)
                                     .padding(.top, 2)
                                 Text(line.text)
@@ -240,10 +240,10 @@ struct WeatherCard: View {
                             .foregroundStyle(tint(day.low).opacity(0.75))
                         if day.rainChance >= 20 {
                             Text("\(day.rainChance)%")
-                                .font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
                                 .foregroundStyle(Color(red: 0.45, green: 0.75, blue: 1))
                         } else {
-                            Text(" ").font(.system(size: 9.5))
+                            Text(" ").font(.system(size: 10))
                         }
                     }
                     .frame(width: stacked ? nil : 46)
@@ -347,19 +347,19 @@ struct MeetingResults: View {
                             .contentTransition(.symbolEffect(.replace))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 22))
-                    .help(here && player.playing ? "Pause" : "Play the call")
+                    .named(here && player.playing ? "Pause" : "Play the call")
                 }
                 if let renaming {
                     renameField(renaming, in: meeting)
                 } else {
                     Text(here ? clock(player.position) : "Transcript")
                         .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(.white.opacity(0.5))
                     Spacer()
                     if let (title, p) = progress(stage) {
                         Text("\(title) \(Int(p * 100))%")
                             .font(.system(size: 10, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.4))
+                            .foregroundStyle(.white.opacity(0.5))
                         ProgressView(value: p).progressViewStyle(.linear).frame(width: 46).tint(accent)
                     }
                 }
@@ -417,7 +417,7 @@ struct MeetingResults: View {
     /// invited, someone heard before, another name, or not sure. Its lines all follow.
     @ViewBuilder private func speaker(_ line: LiveCaptions.Line, in meeting: MeetingAssistant.Meeting) -> some View {
         let label = Text(meeting.label(line))
-            .font(.system(size: 9.5, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .foregroundStyle(line.speaker == .you ? accent.opacity(0.9) : .white.opacity(0.4))
             .lineLimit(1)
         if let n = line.voice, let voice = meeting.voices?.first(where: { $0.number == n }) {
@@ -434,7 +434,7 @@ struct MeetingResults: View {
             } label: { label }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .foregroundStyle(.white.opacity(0.4))
+            .foregroundStyle(.white.opacity(0.5))
             .help("Who's this?")
         } else {
             label
@@ -472,7 +472,7 @@ struct MeetingResults: View {
         HStack(spacing: 6) {
             Text("Speaker \(number):")
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.white.opacity(0.5))
             TextField("Name", text: $draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 11, weight: .medium))
@@ -484,7 +484,7 @@ struct MeetingResults: View {
                 Image(systemName: "checkmark").font(.system(size: 9, weight: .bold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 20))
-            .help("Name this voice")
+            .named("Name this voice")
         }
         .padding(.horizontal, 7)
         .frame(height: 22)

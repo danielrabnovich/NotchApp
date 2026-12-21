@@ -54,6 +54,7 @@ struct ShortcutsPane: View {
                         .textFieldStyle(.plain)
                     if !filter.isEmpty {
                         Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                            .named("Clear the filter")
                             .buttonStyle(.borderless)
                     }
                 }
@@ -125,7 +126,7 @@ struct ShortcutsPane: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.borderless)
-                .help(action.onByDefault ? "Reset to \(action.defaultCombo(s.hotKeyModifiers).display)" : "Reset (turns it off)")
+                .named(action.onByDefault ? "Reset to \(action.defaultCombo(s.hotKeyModifiers).display)" : "Reset (turns it off)")
                 .opacity(s.hotKeyOverrides[action.rawValue] == nil ? 0 : 1)
                 .disabled(s.hotKeyOverrides[action.rawValue] == nil)
             }
@@ -163,7 +164,7 @@ struct ShortcutsPane: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.borderless)
-                        .help("Reset to \(key.defaultCombo.display)")
+                        .named("Reset to \(key.defaultCombo.display)")
                         .opacity(s.shelfKeyOverrides[key.rawValue] == nil ? 0 : 1)
                         .disabled(s.shelfKeyOverrides[key.rawValue] == nil)
                     }

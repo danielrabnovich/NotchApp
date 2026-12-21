@@ -1,4 +1,5 @@
 import Foundation
+import Network
 
 struct WebSource: Identifiable, Equatable, Sendable {
     var id: String { url.absoluteString }
@@ -16,6 +17,8 @@ enum WebSearcher {
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 10
+        // In all, too: a page that trickles in would otherwise hold the answer up for as long as it liked.
+        config.timeoutIntervalForResource = 15
         config.httpAdditionalHeaders = ["User-Agent": userAgent, "Accept-Language": "en-US,en;q=0.9"]
         return URLSession(configuration: config)
     }()
@@ -34,6 +37,32 @@ enum WebSearcher {
     }
     private static let gate = Gate()
 
+    /// No search engine had anything for it, none could be reached, or what they had didn't answer it.
+    struct NoResults: LocalizedError {
+        let offline: Bool
+        var unanswered = false
+        var message: String {
+            offline ? "Couldn’t reach the web. Check your connection and try again."
+                : "Couldn’t find anything on the web for this. Try other words, or send it somewhere else."
+        }
+        var errorDescription: String? { message }
+    }
+
+    private static func isOffline() async -> Bool {
+        for await path in NWPathMonitor() { return path.status != .satisfied }
+        return false
+    }
+
+    private static let noAnswer = "NOT IN SOURCES"
+
+    /// The reply that the pages don't have it, as asked for or in a small model's own words.
+    static func saysNothing(_ reply: String) -> Bool {
+        let start = reply.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120).lowercased().replacingOccurrences(of: "’", with: "'")
+        return start.hasPrefix(noAnswer.lowercased())
+            || start.range(of: #"^(unfortunately,? |sorry,? )?(based on )?(none of )?(the |these )?((provided|given|numbered|web|available|search) )*(sources?|results|pages)( provided| given)?,? ((do|does|did)( not|n't)\b|contain no\b|(i|there) (cannot|can't|couldn't|is no|isn't)\b)"#,
+                           options: .regularExpression) != nil
+    }
+
     /// `screenContext` is set when the question is about what's on screen (see `ScreenQuestion`).
     /// `conversation`: the chat so far, when the question is a follow-up in one.
     static func answer(_ question: String, searchQuery: String, useAI: Bool = true, screenContext: String? = nil, conversation: String? = nil,
@@ -44,9 +73,7 @@ enum WebSearcher {
         let results = await search(searchQuery)
         await gate.leave()
         DebugHooks.log("Web search '\(searchQuery)': \(results.count) results")
-        guard !results.isEmpty else {
-            throw OllamaClient.OllamaError(message: "Couldn't reach a search engine. Check your connection and try again.")
-        }
+        guard !results.isEmpty else { throw NoResults(offline: await isOffline()) }
 
         // Without a model there's nothing to summarise with, so return the results as links.
         guard useAI else { return ("", Array(results.prefix(8))) }
@@ -73,8 +100,10 @@ enum WebSearcher {
         Today is \(Date().formatted(date: .complete, time: .omitted)). \
         Start with a one-sentence direct answer. Then, only if useful, add up to 4 short "• " bullet lines with key details. \
         Plain text only: no markdown, no headings, no bold. Under \(conversation == nil ? 110 : 180) words. Cite sources inline like [1] or [2][3]. \
-        When sources disagree or the question is about the latest/most recent thing, trust the newest information \
-        relative to today's date. If the sources don't answer the question, say so briefly.
+        Answer in the language of the question. When sources disagree or the question is about the latest/most recent thing, trust the newest information \
+        relative to today's date. \(screenContext == nil
+            ? "If the sources don't answer the question at all, reply with exactly \"\(noAnswer)\" and nothing else."
+            : "If the sources don't answer the question, say so briefly.")
         """ + (screenContext == nil ? "" : " The question is about what's on the user's screen, described before the sources; " +
             "use that to understand it. For a quiz or multiple-choice question, start with the right option exactly as " +
             "it appears on screen, letter included (\"B) Seattle Seahawks\"), then the evidence.")
@@ -82,28 +111,64 @@ enum WebSearcher {
         let sources = Array(results.prefix(6))
         let screen = screenContext.map { "On the user's screen: \($0)\n\n" } ?? ""
         let earlier = conversation.map { "Conversation so far:\n\($0)\n\n" } ?? ""
-        let text = try await OllamaClient.chatStream(system: system, user: "\(earlier)Question: \(question)\n\n\(screen)Sources:\n\(context)") { soFar in
-            await partial(soFar, sources)
+        do {
+            let text = try await OllamaClient.chatStream(system: system, user: "\(earlier)Question: \(question.prefix(6000))\n\n\(screen)Sources:\n\(context)") { soFar in
+                // Held back until it's clear it isn't the "nothing here" reply.
+                guard soFar.count > 40, !saysNothing(soFar) else { return }
+                await partial(soFar, sources)
+            }
+            if screenContext == nil, saysNothing(text) { throw NoResults(offline: false, unanswered: true) }
+            return (text, sources)
+        } catch let none as NoResults {
+            throw none
+        } catch where !Task.isCancelled {
+            // The pages were found: links to them beat an error about the model.
+            DebugHooks.log("Web: the model failed (\(error.localizedDescription)); showing links")
+            return ("", Array(results.prefix(8)))
         }
-        return (text, sources)
     }
 
     // MARK: - Search
 
-    /// With a Brave Search API key (Settings → Search & Chat), Brave's official API; otherwise Brave's,
-    /// DuckDuckGo's and Bing's result pages in turn, whichever answers. Any of them can be switched
-    /// off remotely (RemoteSwitches) if its page changes and starts returning junk.
+    /// With a Brave Search API key (Settings → Search & Chat), Brave's official API; otherwise
+    /// DuckDuckGo's result page, then Bing's. An engine that's throttling answers with pages about one
+    /// word of the question (shops for "best", a dictionary for "won"), so results have to be about
+    /// it, and the closest ones win. Either can be switched off remotely (RemoteSwitches) if its page
+    /// changes and starts returning junk.
     static func search(_ query: String) async -> [WebSource] {
         if let key = APIKeys.braveSearchKey, let results = try? await searchBraveAPI(query, key: key), !results.isEmpty {
             return results
         }
         let engines: [(RemoteSwitches.Feature, (String) async throws -> [WebSource])] = [
-            (.braveSearch, searchBrave), (.duckDuckGoSearch, searchDuckDuckGo), (.bingSearch, searchBing),
+            (.duckDuckGoSearch, searchDuckDuckGo), (.bingSearch, searchBing),
         ]
+        var best: (results: [WebSource], score: Double) = ([], 0)
         for (feature, engine) in engines where !RemoteSwitches.isOff(feature) {
-            if let results = try? await engine(query), !results.isEmpty { return results }
+            guard let results = try? await engine(query), !results.isEmpty else { continue }
+            let score = relevance(of: results, to: query)
+            if score >= 0.5 { return results }
+            if best.results.isEmpty || score > best.score { best = (results, score) }
         }
-        return []
+        return best.results
+    }
+
+    /// How much of the question the top results are about, 0 to 1: the share of its words each one
+    /// has, averaged. 1 when there are no words to go by.
+    static func relevance(of results: [WebSource], to query: String) -> Double {
+        func words(_ s: String) -> Set<String> {
+            Set(s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
+                .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { $0.count > 2 })
+        }
+        let filler: Set = ["the", "and", "for", "who", "what", "when", "where", "why", "how", "does", "did", "are", "was", "this", "that",
+                           "with", "from", "right", "now", "year", "today", "latest", "you", "can", "best", "about"]
+        let wanted = words(query).subtracting(filler)
+        guard !wanted.isEmpty else { return 1 }
+        let top = results.prefix(5)
+        let shares = top.map { r -> Double in
+            let has = words(r.title + " " + r.snippet + " " + r.url.absoluteString)
+            return Double(wanted.filter { w in has.contains { $0.hasPrefix(w) || (w.count > 4 && $0.count > 3 && w.hasPrefix($0)) } }.count) / Double(wanted.count)
+        }
+        return shares.reduce(0, +) / Double(shares.count)
     }
 
     /// Brave Search's API (api.search.brave.com): the person's own key, under Brave's terms.
@@ -140,24 +205,6 @@ enum WebSearcher {
             if url.host?.contains("duckduckgo.com") == true { continue } // ads
             let snippet = firstMatch(#"class="result__snippet"[^>]*>(.*?)</a>"#, in: block) ?? ""
             results.append(WebSource(title: clean(titleHTML), url: url, snippet: clean(snippet)))
-            if results.count == 8 { break }
-        }
-        return results
-    }
-
-    private static func searchBrave(_ query: String) async throws -> [WebSource] {
-        var comps = URLComponents(string: "https://search.brave.com/search")!
-        comps.queryItems = [URLQueryItem(name: "q", value: query), URLQueryItem(name: "source", value: "web")]
-        let (data, _) = try await session.data(from: comps.url!)
-        let html = String(decoding: data, as: UTF8.self)
-        var results: [WebSource] = []
-        for block in html.components(separatedBy: "data-type=\"web\"").dropFirst() {
-            guard let href = firstMatch(#"<a href="(https?://[^"]+)""#, in: block),
-                  let title = firstMatch(#"search-snippet-title[^"]*" title="([^"]+)""#, in: block),
-                  let url = URL(string: decodeEntities(href)),
-                  url.host?.contains("brave.com") != true else { continue }
-            let snippet = firstMatch(#"class="content[^"]*">(.*?)</div>"#, in: block) ?? ""
-            results.append(WebSource(title: decodeEntities(title), url: url, snippet: clean(snippet)))
             if results.count == 8 { break }
         }
         return results

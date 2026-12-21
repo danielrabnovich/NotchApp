@@ -177,12 +177,13 @@ struct ShelfView: View {
         HStack(spacing: 6) {
             HStack(spacing: 4) {
                 Image(systemName: "magnifyingglass").font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
-                TextField("", text: $clipQuery, prompt: Text("Search").foregroundStyle(.white.opacity(0.35)))
+                TextField("", text: $clipQuery, prompt: Text("Search").foregroundStyle(.white.opacity(0.5)))
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .frame(width: 92)
                 if !clipQuery.isEmpty {
-                    Button { clipQuery = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 10)) }
+                    Button { clipQuery = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 10)).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                        .named("Clear")
                         .buttonStyle(.plain)
                         .foregroundStyle(.white.opacity(0.4))
                 }
@@ -204,7 +205,7 @@ struct ShelfView: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help(help)
+                    .named(help)
                 }
             }
         }
@@ -246,7 +247,7 @@ struct ShelfView: View {
             Image(systemName: icon).font(.system(size: 20, weight: .medium))
             Text(text).font(.system(size: 12, weight: .medium))
         }
-        .foregroundStyle(.white.opacity(0.45))
+        .foregroundStyle(.white.opacity(0.5))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -266,7 +267,7 @@ struct ShelfView: View {
                 if settings.screenshotCatcher {
                     Text("New screenshots land here too")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.5))
                 }
             }
         }
@@ -437,7 +438,7 @@ extension View {
         .overlay(alignment: .topTrailing) {
             if let number = marks.number, let combo = ShelfKey.quickPaste.combo {
                 Text(combo.modifierSymbols + "\(number)")
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 5).frame(height: 16)
                     .background(Capsule().fill(.black.opacity(0.75)))
@@ -519,6 +520,7 @@ private struct ShelfTile: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color(white: 0.3))
                 }
+                .named("Remove from the shelf")
                 .buttonStyle(.plain)
                 .offset(x: 2, y: -2)
             }
@@ -711,7 +713,7 @@ private struct SendZone<Icon: View>: View {
                         .lineLimit(1)
                         .padding(.horizontal, 6)
                     Text(sending.progress.map { "\(Int($0 * 100))%" } ?? "Sending…")
-                        .font(.system(size: 9).monospacedDigit())
+                        .font(.system(size: 10).monospacedDigit())
                         .foregroundStyle(.white.opacity(0.5))
                 }
             } else {
@@ -832,8 +834,8 @@ private struct DeviceChip: View {
                     Circle().fill(device.online ? Color.green : Color.white.opacity(0.3)).frame(width: 5, height: 5)
                     Text(device.online ? "Online" : "Offline")
                 }
-                .font(.system(size: 9))
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(0.5))
             }
             .foregroundStyle(.white.opacity(0.9))
             .frame(width: 86, height: 84)

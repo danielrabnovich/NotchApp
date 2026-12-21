@@ -22,7 +22,7 @@ struct SearchRoutingTrapsTests {
         #expect(!Router.isAboutScreen("make a grocery list: eggs, milk, bread"))
         #expect(Router.isAboutScreen("explain this error"))
         #expect(Router.isAboutScreen("summarize this page"))
-        #expect(Router.isAboutScreen("make it shorter: we would like to inform you"))
+        #expect(Router.givesText("make it shorter: we would like to inform you"))
     }
 
     @Test func otherAppsSettingsAreNotNotchAppsHelp() {

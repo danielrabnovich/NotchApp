@@ -126,7 +126,7 @@ private struct AgentResultView: View {
                     Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 11, weight: .medium))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 26))
-                .help("Copy the write-up")
+                .named("Copy the write-up")
                 .disabled(agents.resultText(of: agent) == nil)
             }
             Spacer(minLength: 0)
@@ -135,18 +135,18 @@ private struct AgentResultView: View {
                     Image(systemName: "folder").font(.system(size: 11, weight: .medium))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 26))
-                .help("Show its folder in Finder")
+                .named("Show its folder in Finder")
                 if let file = agents.result(of: agent) {
                     Button { NSWorkspace.shared.open(file) } label: {
                         Image(systemName: "arrow.up.forward.app").font(.system(size: 11, weight: .medium))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 26))
-                    .help("Open in \(NSWorkspace.shared.urlForApplication(toOpen: file).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "another app")")
+                    .named("Open in \(NSWorkspace.shared.urlForApplication(toOpen: file).map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "another app")")
                 }
             }
             Button { AgentResultWindow.shared.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                 .buttonStyle(NotchIconButtonStyle(size: 26))
-                .help("Close (Esc)")
+                .named("Close (Esc)")
         }
         .overlay {
             Text(agent?.title ?? "Agent")
@@ -168,7 +168,7 @@ private struct AgentResultView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 stateBadge(agent)
-                Text(when(agent)).foregroundStyle(.white.opacity(0.45))
+                Text(when(agent)).foregroundStyle(.white.opacity(0.5))
             }
             .font(.system(size: 11, weight: .medium))
             Text(agent.task)
@@ -268,7 +268,7 @@ private struct AgentResultView: View {
                                 Spacer(minLength: 8)
                                 Text("+" + Duration.seconds(step.at.timeIntervalSince(agent.started)).formatted(.time(pattern: .minuteSecond)))
                                     .font(.system(size: 10, design: .rounded)).monospacedDigit()
-                                    .foregroundStyle(.white.opacity(0.3))
+                                    .foregroundStyle(.white.opacity(0.5))
                             }
                             .frame(height: 24)
                             if i < agent.steps.count - 1 {
@@ -296,9 +296,9 @@ private struct BlockTitle: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 9.5, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .tracking(0.8)
-            .foregroundStyle(.white.opacity(0.4))
+            .foregroundStyle(.white.opacity(0.5))
     }
 }
 
@@ -367,7 +367,7 @@ struct MarkdownDocument: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(ordered ? "\(i + 1)." : "•")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.4))
+                            .foregroundStyle(.white.opacity(0.5))
                             .frame(minWidth: 12, alignment: .trailing)
                         Text(inline(item.text))
                             .font(.system(size: 13))

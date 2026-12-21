@@ -293,7 +293,7 @@ struct ModelCard: View {
 private struct TightLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 4) {
-            configuration.icon.font(.system(size: 9.5, weight: .bold))
+            configuration.icon.font(.system(size: 10, weight: .bold))
             configuration.title
         }
     }

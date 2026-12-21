@@ -83,7 +83,10 @@ enum PaletteCommands {
         let q = (prefix.map { String(lower.dropFirst($0.count)) } ?? lower).trimmingCharacters(in: .whitespaces)
         let want: Bool? = prefix.map { ["turn on ", "enable ", "switch on "].contains($0) ? true
                                        : ["turn off ", "disable ", "switch off "].contains($0) ? false : nil } ?? nil
-        let explicit = prefix != nil
+        // "turn off updates on windows 11", "settings for street photography": more than one of
+        // NotchApp's settings is being asked about, so it's an ordinary search.
+        let explicit = prefix != nil && (q.count < 2 || namesSetting(q))
+        guard prefix == nil || explicit else { return ([], false) }
         guard q.count >= (explicit ? 2 : 4) else {
             return explicit ? (SettingsPane.allCases.prefix(6).map(openPane), true) : ([], false)
         }
@@ -98,6 +101,20 @@ enum PaletteCommands {
         }
         out += panes.prefix(explicit ? 3 : 1).map(openPane)
         return (Array(out), explicit)
+    }
+
+    /// Every word of it is a word for one switch or page (little words aside).
+    static func namesSetting(_ q: String) -> Bool {
+        func tokens(_ s: String) -> [String] { s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init) }
+        let filler: Set<String> = ["the", "my", "your", "a", "all", "for", "in", "on", "of", "notch", "notchapp", "please", "setting", "settings", "s"]
+        let asked = tokens(q).filter { !filler.contains($0) }
+        guard !asked.isEmpty else { return false }
+        func covered(by names: [String]) -> Bool {
+            let vocabulary = names.flatMap(tokens)
+            return asked.allSatisfy { w in vocabulary.contains { $0.hasPrefix(w) || (w.count > 3 && $0.count > 3 && w.hasPrefix($0)) } }
+        }
+        return switches.contains { covered(by: [$0.title] + $0.words) }
+            || (asked.count <= 3 && SettingsPane.allCases.contains { covered(by: [$0.title]) || $0.matches(q) })
     }
 
     private static func toggle(_ s: SettingSwitch, to want: Bool?) -> Command {
@@ -171,7 +188,9 @@ enum PaletteCommands {
         }
         return Command(action: .openURL(url), title: "Define “\(word)”",
                        subtitle: summary.map { String($0.prefix(200)) } ?? "Not in the dictionary · open Dictionary",
-                       icon: "character.book.closed", verb: "Open")
+                       icon: "character.book.closed", verb: "Open",
+                       // "define the relationship advice": not a word to look up.
+                       isMiss: summary == nil && word.contains(" "))
     }
 
     // MARK: - Web shortcuts
@@ -190,6 +209,8 @@ enum PaletteCommands {
         for s in webShortcuts {
             guard let prefix = s.prefixes.first(where: lower.hasPrefix) else { continue }
             let term = String(q.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+            // "map of middle earth" is a thing to find, not a place to open in Maps.
+            if s.name == "Maps", term.lowercased().hasPrefix("of ") { return nil }
             guard !term.isEmpty, let url = URL(string: s.url + (term.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? term))
             else { return nil }
             return Command(action: .openURL(url), title: "Search \(s.name) for “\(term)”", icon: s.icon, verb: "Open")

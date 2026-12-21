@@ -54,7 +54,7 @@ struct ControlsView: View {
                     Image(systemName: "square.grid.2x2").font(.system(size: 20))
                     Text("Pick quick actions in Settings → Controls").font(.system(size: 11))
                 }
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture { SettingsWindowController.shared.show(pane: .controls) }
@@ -284,7 +284,7 @@ private struct PortsList: View {
                 Text("Listening Ports").font(.system(size: 13, weight: .semibold))
                 if ports.loading { ProgressView().controlSize(.mini).tint(.white) }
                 Spacer()
-                Text("\(ports.listeners.count) open").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4))
+                Text("\(ports.listeners.count) open").font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5))
                 Button("Refresh") { ports.refresh() }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.55))
             }
@@ -303,7 +303,7 @@ private struct PortsList: View {
                                 Text("Docker · \(docker.containers.count) running")
                             }
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.5))
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 6)
                             .padding(.top, 10)
@@ -340,7 +340,7 @@ private struct ContainerRow: View {
                 Text(container.project.map { "\($0) › \(container.shortName)" } ?? container.name)
                     .font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                 Text("\(container.image) · \(container.status)")
-                    .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 8)
             if docker.busy.contains(container.id) {
@@ -407,14 +407,14 @@ private struct PortRow: View {
                     Text(container.project.map { "\($0) › \(container.shortName)" } ?? container.name)
                         .font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                     Text("\(container.image) · Docker · \(reach)")
-                        .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                        .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                 }
             } else {
                 AppIcon(bundlePath: listener.app?.bundleURL?.path, size: 16)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(listener.displayName).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
                     Text("PID " + String(listener.pid) + " · \(listener.isSystem ? "macOS · " : "")\(reach)")
-                        .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                        .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
@@ -535,7 +535,7 @@ private struct UpdatesCard: View {
                     .symbolEffect(.pulse, options: .repeating, isActive: busy)
             } trailing: {
                 if updates.checking || !updates.upgrading.isEmpty { ProgressView().controlSize(.mini).tint(.white) }
-                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+                Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.4))
             }
         }
         .buttonStyle(NotchRowButtonStyle())
@@ -614,7 +614,7 @@ private struct UpdateRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(update.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                 Text("\(update.installed) → \(update.available) · \(sourceLabel)")
-                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 8)
             if updates.upgrading.contains(update.name) {

@@ -21,6 +21,18 @@ enum SearchReroute: Equatable {
         }
     }
 
+    /// The row that sends a request there.
+    var asking: String {
+        switch self {
+        case .guide: "Ask Guide"
+        case .route(.web): "Search the Web"
+        case .route(.actions): "Do It with Actions"
+        case .route(.screen): "Ask About the Screen"
+        case .route(.help): "Ask NotchApp Help"
+        case .route: "Search \(title)"
+        }
+    }
+
     /// What the menu says it'll do.
     var help: String {
         switch self {
@@ -73,6 +85,11 @@ enum SearchReroute: Equatable {
         let search = #"(?:search|check|look (?:in|at|on|through)|go to)"#
         for (pattern, target) in targets {
             let t = "(?:the |my )?(?:\(pattern))"
+            // "no, I meant my files", "not the web, my notes", "wrong, it's in Recall"
+            let correction = #"^(?:(?:no|nope|nah|wrong|sorry)[,.]?\s+)?(?:i (?:meant|mean|wanted|want)|it's in|its in|look in)\s+(?:in |on |from )?"#
+            if l.hasPrefix("look in") == false, l.range(of: correction + t + tail, options: .regularExpression) != nil { return target }
+            if l.range(of: #"^(?:no[,.]?\s+)?not (?:the |my |in |on )*[a-z ]{2,16}[,.;]?\s+(?:but |try |use |in |on )?"# + t + tail, options: .regularExpression) != nil,
+               l.contains(",") || l.contains(" but ") { return target }
             // "use guide", "actually, try recall", "let guide do it", "send it to guide"
             if l.range(of: lead + reroute + #"\s+"# + t + tail, options: .regularExpression) != nil { return target }
             // "actually search the web", "no, check recall instead", "search my files instead"
@@ -83,5 +100,42 @@ enum SearchReroute: Equatable {
             if l.range(of: "^" + t + #"\s+instead$"#, options: .regularExpression) != nil { return target }
         }
         return nil
+    }
+
+    /// The last result was no good, with no word on where else to look: "that's not what I meant",
+    /// "wrong", "try something else". The bar then lists every other place it can go.
+    static func isComplaint(_ text: String) -> Bool {
+        let l = text.lowercased().replacingOccurrences(of: "’", with: "'")
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".!?")))
+        guard l.split(separator: " ").count <= 8 else { return false }
+        return l.range(of: #"^(?:(?:no|nope|nah|ugh|hmm|um)[,.]?\s*)?(?:(?:that|this|it)(?:'s| is| was)(?: just)? (?:wrong|incorrect|not (?:it|right|what i (?:meant|mean|asked(?: for)?|wanted|want|said)))|that isn't (?:it|right|what i (?:meant|asked(?: for)?|wanted))|not what i (?:meant|asked(?: for)?|wanted|said)|wrong(?: answer| place| one| thing)?|(?:try|do|look|search) (?:something|somewhere|anywhere) else|try (?:again|another way|a different way|differently)(?: differently)?|you misunderstood(?: me)?|you got it wrong)$"#,
+                       options: .regularExpression) != nil
+    }
+
+    /// A new request that says where it goes: "search the web for flights", "check my notes for the
+    /// wifi password", "ask Guide to open System Settings". The place, and the request without it.
+    static func directed(_ text: String) -> (place: SearchReroute, request: String)? {
+        let polite = #"^(?:please\s+)?(?:can you\s+|could you\s+)?"#
+        // Guide is asked to do things, or asked how.
+        let guide = polite + #"(?:(?:ask|tell|have|let|use)\s+guide\s+(?:to\s+|for\s+|about\s+|(?=(?:how|where|what|why|if|whether)\b))|(?:have|let|make)\s+guide\s+(?!(?:do|try|handle|take)\s+(?:it|this|that)\b)|(?:hey\s+)?guide[,:]\s*)(?=\S+\s+\S)"#
+        if let r = text.range(of: guide, options: [.regularExpression, .caseInsensitive]) { return (.guide, String(text[r.upperBound...])) }
+        for (pattern, target) in targets where target != .guide {
+            let look = polite + #"(?:search|check|look|look up|dig|go)\s+(?:in\s+|on\s+|through\s+|around\s+)?(?:all\s+(?:of\s+)?)?(?:the\s+|my\s+)?(?:"#
+                + pattern + #")\s+(?:for|about|to find)\s+"#
+            if let r = text.range(of: look, options: [.regularExpression, .caseInsensitive]) {
+                let rest = String(text[r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                if !rest.isEmpty { return (target, rest) }
+            }
+        }
+        return nil
+    }
+
+    /// Words that only make sense after an answer: "what about tomorrow", "and in celsius?", "why?",
+    /// "make it shorter". On their own they'd be searched for with nothing to go on.
+    static func looksLikeFollowUp(_ text: String) -> Bool {
+        let l = text.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard l.split(separator: " ").count <= 14 else { return false }
+        return l.range(of: #"^(?:(?:and|but|so|then|also|ok(?:ay)?|hmm)[,]?\s+\S|(?:what|how) about\b|are you sure|really\?|why(?: not| is that| so)?\??$|how so|how come\??$|(?:tell me|say) more|more(?: detail| details| info| about (?:that|it|this))?\??$|go on$|continue$|explain (?:that|it|more|further)|elaborate|(?:make|keep) (?:it|that) \S|(?:shorter|longer|simpler|in english|in plain english)[.!?]*$|(?:which|who|where|when) (?:one|of (?:them|those))\b|what does that mean|what do you mean|(?:translate|rewrite|shorten|summari[sz]e|simplify) (?:it|that)\b)"#,
+                       options: .regularExpression) != nil
     }
 }

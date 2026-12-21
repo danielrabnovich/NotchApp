@@ -19,7 +19,7 @@ struct DevicesPane: View {
                         Text("No Bluetooth devices with a battery are connected")
                             .font(.system(size: 11)).multilineTextAlignment(.center)
                     }
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
@@ -63,7 +63,7 @@ private struct DeviceCard: View {
     private func level(_ label: String?, _ value: Int?) -> some View {
         HStack(spacing: 6) {
             if let label {
-                Text(label).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).frame(width: 26, alignment: .leading)
+                Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.5)).frame(width: 26, alignment: .leading)
             }
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
@@ -94,7 +94,7 @@ private struct PrivacyCard: View {
                 CardTitle(title: "Mic & Camera", icon: "eye.fill", tint: privacy.isActive ? .orange : .white.opacity(0.6))
                 if !settings.privacyAlerts && !LiveActivities.shared.wantsPrivacy {
                     Text("Turn on mic and camera alerts to see which apps are listening.")
-                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
                         .fixedSize(horizontal: false, vertical: true)
                     Button("Turn On") { settings.privacyAlerts = true; PrivacyMonitor.shared.update() }
                         .buttonStyle(NotchPillButtonStyle(height: 22))
@@ -142,7 +142,7 @@ struct VPNPane: View {
                         Text(vpn.loading ? "Looking for VPNs…" : "No VPNs set up on this Mac")
                             .font(.system(size: 11.5, weight: .medium))
                         Text("Proton VPN, Tailscale, NordVPN, WireGuard and others show up once their app has added its VPN profile. PIA and Mullvad are read through their command-line tools.")
-                            .font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.35))
+                            .font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.5))
                     }
                     .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -220,7 +220,7 @@ private struct VPNRow: View {
                 if c.appURL != nil {
                     Button { vpn.open(c) } label: { Image(systemName: "arrow.up.forward.app").font(.system(size: 10, weight: .semibold)) }
                         .buttonStyle(NotchIconButtonStyle(size: 22))
-                        .help("Open \(c.name)")
+                        .named("Open \(c.name)")
                 }
                 if c.source != .tunnel {
                     Button(c.isUp || c.status == .connecting ? "Disconnect" : "Connect") { vpn.toggle(c) }
@@ -231,7 +231,7 @@ private struct VPNRow: View {
                 FlowDetails(items: details(c))
                 if let warning = vpn.dnsWarning(for: c) {
                     Label(warning, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 9.5)).foregroundStyle(.orange).lineLimit(1)
+                        .font(.system(size: 10)).foregroundStyle(.orange).lineLimit(1)
                 }
             }
         }

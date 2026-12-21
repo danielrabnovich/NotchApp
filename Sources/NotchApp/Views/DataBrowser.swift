@@ -300,7 +300,7 @@ private struct DataSidebar: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .help("Show in Finder")
+            .named("Show in Finder")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -871,7 +871,7 @@ private struct DayStrip: View {
                     Button { day = d.day } label: {
                         VStack(spacing: 0) {
                             Text(weekday(d.day))
-                                .font(.system(size: 9.5, weight: .bold))
+                                .font(.system(size: 10, weight: .bold))
                                 .tracking(0.4)
                                 .foregroundStyle(picked ? Color.white.opacity(0.85) : .secondary)
                             Text(d.day.formatted(.dateTime.day()))
@@ -1043,7 +1043,7 @@ private struct DayRibbon: View {
             BundleIcon(bundleID: run.bundleID, size: 16)
             Text(run.appName ?? "Unknown").font(.system(size: 11.5, weight: .semibold))
             Text(when).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
-            Text(DataSection.recall.counted(run.items.count)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+            Text(DataSection.recall.counted(run.items.count)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -1060,7 +1060,7 @@ private struct DayRibbon: View {
             ForEach(marks, id: \.self) { mark in
                 let at = x(mark)
                 Text(mark.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
                     .foregroundStyle(.tertiary)
                     .fixedSize()
                     .frame(width: 40, alignment: at < 20 ? .leading : at > width - 20 ? .trailing : .center)
@@ -1215,7 +1215,7 @@ private struct RecallViewer: View {
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.12), lineWidth: 1))
                     .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
             } else if entry.thumb == nil {
-                Image(systemName: "text.alignleft").font(.system(size: 40)).foregroundStyle(.white.opacity(0.3))
+                Image(systemName: "text.alignleft").font(.system(size: 40)).foregroundStyle(.white.opacity(0.4))
             }
         }
         .padding(.horizontal, 26)
@@ -1248,7 +1248,7 @@ private struct RecallViewer: View {
         .onGlass(radius: 18, minShade: 0.45)
         .opacity(enabled ? 1 : 0.25)
         .disabled(!enabled)
-        .help(help)
+        .named(help)
     }
 
     private func panel(_ entry: RecallStore.Entry) -> some View {
@@ -1263,7 +1263,7 @@ private struct RecallViewer: View {
                 Spacer(minLength: 0)
                 Button { id = nil } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                     .buttonStyle(NotchIconButtonStyle(size: 26))
-                    .help("Close (Esc)")
+                    .named("Close (Esc)")
             }
             Rectangle().fill(AppTint.of(entry.bundleID)).frame(height: 2).clipShape(Capsule())
             if let title = entry.title, !title.isEmpty {
@@ -1293,7 +1293,7 @@ private struct RecallViewer: View {
             if !text.isEmpty {
                 Text("TEXT IT READ")
                     .font(.system(size: 10, weight: .semibold)).tracking(0.6)
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                     .padding(.top, 4)
                 ScrollView(.vertical) {
                     Text(text)
@@ -1399,7 +1399,7 @@ private struct CallsBrowser: View {
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .help(here && player.playing ? "Pause" : "Play the call")
+                        .named(here && player.playing ? "Pause" : "Play the call")
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(m.title).font(.system(size: 16, weight: .semibold)).textSelection(.enabled)
@@ -1597,7 +1597,7 @@ private struct ClipboardBrowser: View {
                                     Image(systemName: "magnifyingglass")
                                 }
                                 .buttonStyle(.borderless)
-                                .help("Show in Finder")
+                                .named("Show in Finder")
                             } else {
                                 Text("Gone").font(.system(size: 11)).foregroundStyle(.tertiary)
                             }
@@ -1781,13 +1781,13 @@ private struct ConversationPanel: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(NotchIconButtonStyle(size: button))
-            .help("Copy this chat")
+            .named("Copy this chat")
             Button(action: continueInWindow) { Image(systemName: "macwindow.badge.plus").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
-                .help("Open in the chat window")
+                .named("Open in the chat window")
             Button { asking = true } label: { Image(systemName: "trash").font(.system(size: 10.5, weight: .medium)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
-                .help("Delete this chat")
+                .named("Delete this chat")
         }
         .overlay {
             // Centred on the panel, clear of the buttons on the right (and as far from the left).
@@ -1797,7 +1797,7 @@ private struct ConversationPanel: View {
                     .foregroundStyle(.white.opacity(0.85))
                 Text(chat.updated.formatted(date: .abbreviated, time: .shortened))
                     .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
             }
             .lineLimit(1)
             .padding(.horizontal, button * 3 + 14)
@@ -1875,7 +1875,7 @@ private struct ConversationPanel: View {
                     Button { NSWorkspace.shared.open(source.url) } label: {
                         HStack(spacing: 5) {
                             Favicon(host: host, size: 12) {
-                                Text("\(i + 1)").font(.system(size: 8.5, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
+                                Text("\(i + 1)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
                             }
                             Text(host).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
                         }
@@ -2013,7 +2013,7 @@ private struct OtherFilesBrowser: View {
                             NSWorkspace.shared.activateFileViewerSelecting([DataBrowserModel.root.appendingPathComponent(item.name)])
                         } label: { Image(systemName: "magnifyingglass") }
                             .buttonStyle(.borderless)
-                            .help("Show in Finder")
+                            .named("Show in Finder")
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)

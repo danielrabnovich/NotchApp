@@ -477,7 +477,7 @@ private struct ModelRow: View {
                     .frame(width: 34, alignment: .trailing)
                 Button { assistant.cancelPull() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless)
-                    .help("Cancel download")
+                    .named("Cancel download")
             } else if installed {
                 if selected {
                     Label("In use", systemImage: "checkmark").foregroundStyle(.green).font(.callout)
@@ -486,7 +486,7 @@ private struct ModelRow: View {
                 }
                 Button { confirmDelete = true } label: { Image(systemName: "trash") }
                     .buttonStyle(.borderless)
-                    .help("Delete \(title)")
+                    .named("Delete \(title)")
             } else {
                 Button("Download") { assistant.pullModel(name) }
                     .disabled(assistant.pullingModel != nil)

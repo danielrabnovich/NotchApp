@@ -111,7 +111,7 @@ struct HomeEditDecoration: ViewModifier {
         }
         .buttonStyle(.plain)
         .padding(5)
-        .help("Take \(card.title) off Home")
+        .named("Take \(card.title) off Home")
     }
 }
 
@@ -177,7 +177,7 @@ struct HomeCardGallery: View {
                                 Text(card.title)
                                     .font(.system(size: 12, weight: .semibold))
                                 Text(card.isOn(settings) ? "Add to Home" : "Off · \(card.featureHint)")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 10))
                                     .foregroundStyle(.white.opacity(0.5))
                             }
                             .lineLimit(1)

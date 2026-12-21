@@ -182,7 +182,8 @@ final class WorkflowStore: NSObject, ObservableObject {
             for flow in workflows { add(flow.name, "arrow.triangle.branch") { self.enqueue(flow) } }
         default: return nil
         }
-        rows.append(Command(action: .settingsPane(pane), title: "Manage " + pane.title, icon: "gearshape", verb: "Open"))
+        rows.append(Command(action: .settingsPane(pane), title: "Manage " + pane.title, icon: "gearshape", verb: "Open",
+                            isMiss: rows.isEmpty && !term.isEmpty))
         return rows
     }
 }

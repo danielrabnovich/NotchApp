@@ -129,7 +129,7 @@ struct AnswerText: View {
               Int(rest[rest.index(after: open)..<close]) != nil {
             result = result + linked(String(rest[..<open]))
             let n = String(rest[rest.index(after: open)..<close])
-            result = result + Text(" \(n)").font(.system(size: 9, weight: .medium)).foregroundColor(.white.opacity(0.45)).baselineOffset(4)
+            result = result + Text(" \(n)").font(.system(size: 10, weight: .medium)).foregroundColor(.white.opacity(0.45)).baselineOffset(4)
             rest = rest[rest.index(after: close)...]
         }
         return result + linked(String(rest))
@@ -184,7 +184,7 @@ private struct CodeBlock: View {
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 20))
                 .padding(3)
-                .help("Copy code")
+                .named("Copy code")
             }
     }
 }

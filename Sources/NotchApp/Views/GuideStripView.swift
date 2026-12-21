@@ -21,7 +21,7 @@ struct GuideStripView: View {
                             .lineLimit(2).truncationMode(.head) // the newest words are at the end
                     }
                 case .thinking(let what):
-                    Text(guide.heard).foregroundStyle(.white.opacity(0.45)).lineLimit(1).truncationMode(.head)
+                    Text(guide.heard).foregroundStyle(.white.opacity(0.5)).lineLimit(1).truncationMode(.head)
                     Text(what + "…").foregroundStyle(.white.opacity(0.8))
                 case .answering:
                     // A long sentence shrinks a little before it would lose its end.
@@ -65,20 +65,20 @@ struct GuideStripView: View {
                         Image(systemName: "iphone.gen3").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                     }
                     .buttonStyle(.plain)
-                    .help("Continue on iPhone: Guide does the rest, and you OK each step there")
+                    .named("Continue on iPhone: Guide does the rest, and you OK each step there")
                     .transition(.opacity)
                 }
                 Button { GuideTypeBox.shared.open() } label: {
                     Image(systemName: "keyboard").font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(.plain)
-                .help(isWaiting ? "Ask about this step in writing" : "Type a question")
+                .named(isWaiting ? "Ask about this step in writing" : "Type a question")
                 .transition(.opacity)
                 Button { guide.cancel() } label: {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(.plain)
-                .help("Stop Guide")
+                .named("Stop Guide")
                 .transition(.opacity)
             }
         }

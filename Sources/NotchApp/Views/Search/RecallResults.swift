@@ -14,7 +14,7 @@ struct RecallResults: View {
         if answer.hits.isEmpty {
             VStack(spacing: 6) {
                 Text("Nothing in Recall matches").font(.system(size: 13, weight: .medium))
-                Text(emptyHint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)).multilineTextAlignment(.center)
+                Text(emptyHint).font(.system(size: 11)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
             }
             .foregroundStyle(.white.opacity(0.8))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -42,7 +42,7 @@ struct RecallResults: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(header)
                                 .font(.system(size: 11))
-                                .foregroundStyle(.white.opacity(0.4))
+                                .foregroundStyle(.white.opacity(0.5))
                                 .lineLimit(1)
                                 .padding(.leading, 8)
                             ScrollViewReader { proxy in
@@ -147,7 +147,7 @@ private struct RecallMoment: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label)
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                 Text(hit.title?.isEmpty == false ? hit.title! : hit.appName ?? "Window")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(.white)
@@ -224,7 +224,7 @@ private struct RecallRow: View {
                     .lineLimit(1)
                 Text([hit.appName, RecallResults.when(hit.time)].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)

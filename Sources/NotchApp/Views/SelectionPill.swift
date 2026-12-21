@@ -356,7 +356,7 @@ private struct PillView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(PillButtonStyle(pointer: pointer))
-        .help(help)
+        .named(help)
     }
 }
 

@@ -60,7 +60,7 @@ private struct DiskCard: View {
                     if let disk = cleaner.disk {
                         Text(formatBytes(disk.available))
                             .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                        Text("free").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+                        Text("free").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
                     }
                 }
                 if let disk = cleaner.disk {
@@ -223,7 +223,7 @@ private struct CategoryRow: View {
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(id.tint.gradient))
             VStack(alignment: .leading, spacing: 0) {
                 Text(id.title).font(.system(size: 11.5, weight: .medium))
-                Text(id.detail).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                Text(id.detail).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 6)
             Text(formatBytes(category.size))
@@ -232,7 +232,7 @@ private struct CategoryRow: View {
             if id != .trash {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(.white.opacity(0.4))
                     .rotationEffect(.degrees(expanded ? 90 : 0))
                     .frame(width: 12)
             } else {
@@ -271,13 +271,13 @@ private struct ItemRow: View {
                 .lineLimit(1).truncationMode(.middle)
             if let date = item.date {
                 Text(date.formatted(.relative(presentation: .named)))
-                    .font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.3)).lineLimit(1)
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 6)
             if hovering {
                 Button { cleaner.reveal(item) } label: { Image(systemName: "magnifyingglass").font(.system(size: 9, weight: .semibold)) }
                     .buttonStyle(NotchIconButtonStyle(size: 18))
-                    .help("Show in Finder")
+                    .named("Show in Finder")
             }
             Text(formatBytes(item.size))
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -304,8 +304,8 @@ private struct SnapshotRow: View {
                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.green.gradient))
             VStack(alignment: .leading, spacing: 0) {
                 Text("Time Machine snapshots").font(.system(size: 11.5, weight: .medium))
-                Text("\(count) local snapshot\(count == 1 ? "" : "s") holding deleted files' space").font(.system(size: 9.5))
-                    .foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                Text("\(count) local snapshot\(count == 1 ? "" : "s") holding deleted files' space").font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer()
             Button("Delete") { cleaner.deleteSnapshots() }
@@ -347,7 +347,7 @@ private struct UninstallView: View {
                         Text("Uninstall \(target.name)").font(.system(size: 12.5, weight: .semibold))
                         Text(uninstaller.searching ? "Looking for its files…"
                              : "\(formatBytes(target.total)) · app and \(target.leftovers.count) support item\(target.leftovers.count == 1 ? "" : "s")")
-                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.45))
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
                     }
                     Spacer()
                     Button("Cancel") { uninstaller.cancel() }

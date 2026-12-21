@@ -519,7 +519,7 @@ private struct PowerCard: View {
         if top.isEmpty {
             Text(history.span == 0 ? "Starts counting now. Back in a minute." : "Nothing drew much.")
                 .font(.system(size: 10))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(0.5))
         } else {
             AppList(apps: top.map { AppUsage(pid: $0.pid, name: $0.name, bundlePath: $0.bundlePath, cpu: 0, memory: 0, power: $0.watts) },
                     limit: 5, empty: "") { appWatts($0.power) }
@@ -577,7 +577,7 @@ private struct DiskStatCard: View {
                             .fixedSize()
                         Spacer(minLength: 0)
                         Text(percent(used(startup)) + "%")
-                            .foregroundStyle(.white.opacity(0.35))
+                            .foregroundStyle(.white.opacity(0.5))
                             .fixedSize()
                     }
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
@@ -860,7 +860,7 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
                     .font(.system(size: 26, weight: .semibold, design: .rounded).monospacedDigit())
                 Text(unit)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -908,7 +908,7 @@ private struct StatCard<Graph: View, Footer: View, Note: View, Detail: View>: Vi
                 // The narrowest tiles shorten a rate's unit ("KB/s" to "K") so the figure stays whole.
                 Text(layout.narrow && unit.hasSuffix("B/s") ? " " + unit.prefix(1) : unit)
                     .font(.system(size: layout.narrow ? 8 : 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
@@ -965,11 +965,11 @@ private struct PowerBySwitch: View {
 
     private func label(_ text: String, _ value: PowerBy, help: String) -> some View {
         Text(text.uppercased())
-            .font(.system(size: 8, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .tracking(0.4)
             .lineLimit(1)
             .fixedSize()
-            .foregroundStyle(.white.opacity(by == value ? 0.85 : 0.3))
+            .foregroundStyle(.white.opacity(by == value ? 0.95 : 0.5))
             .contentShape(Rectangle())
             .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { by = value } }
             .accessibilityAddTraits(.isButton)
@@ -983,9 +983,9 @@ private struct SectionLabel: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 8, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .tracking(0.6)
-            .foregroundStyle(.white.opacity(0.35))
+            .foregroundStyle(.white.opacity(0.5))
     }
 }
 
@@ -1146,8 +1146,10 @@ private struct TemperaturePill: View {
             Text(settings.formatTemperature(celsius))
                 .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
         }
+        // "160°" whole, never "16…".
+        .fixedSize()
         .foregroundStyle(color)
-        .padding(.horizontal, 5)
+        .padding(.horizontal, compact ? 4 : 5)
         .frame(height: 16)
         .background(Capsule().fill(color.opacity(0.16)))
     }
@@ -1172,7 +1174,7 @@ private struct PressureDot: View {
             Circle().fill(color).frame(width: 5, height: 5)
             if showsLabel {
                 Text(label)
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(color.opacity(0.9))
             }
         }
@@ -1192,8 +1194,8 @@ private struct MiniStat: View {
                 .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
                 .foregroundStyle(color == .white ? .white : color)
             Text(label)
-                .font(.system(size: 8, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.4))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.5))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
@@ -1275,7 +1277,7 @@ private struct AppList: View {
             if apps.isEmpty {
                 Text(empty)
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             ForEach(apps.prefix(limit)) { app in

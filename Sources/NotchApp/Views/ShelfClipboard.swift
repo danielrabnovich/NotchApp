@@ -31,14 +31,14 @@ struct ClipboardStrip: View {
                     Image(systemName: "magnifyingglass").font(.system(size: 20, weight: .medium))
                     Text("Nothing matches").font(.system(size: 12, weight: .medium))
                 }
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if clipboard.clips.isEmpty {
                 VStack(spacing: 6) {
                     Image(systemName: "doc.on.clipboard").font(.system(size: 20, weight: .medium))
                     Text("Things you copy show up here").font(.system(size: 12, weight: .medium))
                 }
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { outer in
@@ -219,7 +219,7 @@ private struct ClipCard: View {
                         .foregroundStyle(Optional(clip.kind).tint ?? .white.opacity(0.4))
                 }
                 Text(Date().timeIntervalSince(clip.date) < 60 ? "now" : clip.date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow)))
-                    .font(.system(size: 9)).foregroundStyle(.white.opacity(0.35)).lineLimit(1)
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                 Spacer(minLength: 0)
                 if clip.pinned {
                     Image(systemName: "pin.fill").font(.system(size: 8)).foregroundStyle(.orange)
@@ -248,23 +248,23 @@ private struct ClipCard: View {
                             Image(systemName: first.icon).font(.system(size: 9, weight: .semibold))
                         }
                         .buttonStyle(NotchIconButtonStyle(size: 20))
-                        .help(first.title + (suggestions.count > 1 ? " · right-click for more" : ""))
+                        .named(first.title + (suggestions.count > 1 ? " · right-click for more" : ""))
                     }
                     Button { clipboard.paste(clip) } label: {
                         Image(systemName: "arrow.turn.down.left").font(.system(size: 9, weight: .semibold))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 20))
-                    .help("Paste into \(FrontmostTracker.shared.userApp?.localizedName ?? "the app you're in")")
+                    .named("Paste into \(FrontmostTracker.shared.userApp?.localizedName ?? "the app you're in")")
                     Button { clipboard.togglePin(clip) } label: {
                         Image(systemName: clip.pinned ? "pin.slash.fill" : "pin.fill").font(.system(size: 9, weight: .semibold))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 20))
-                    .help(clip.pinned ? "Unpin" : "Pin: kept when you clear the history")
+                    .named(clip.pinned ? "Unpin" : "Pin: kept when you clear the history")
                     Button { clipboard.delete(clip) } label: {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .bold))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 20))
-                    .help("Remove")
+                    .named("Remove")
                 }
                 .padding(3)
                 .background(Capsule().fill(.black.opacity(0.6)))
@@ -323,7 +323,7 @@ private struct ClipCard: View {
                 }
                 Text(URL(string: clip.title)?.host() ?? clip.title)
                     .font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text(clip.title).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
+                Text(clip.title).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(2)
             }
         case .image:
             if let image = clipboard.thumbnail(for: clip) {
@@ -342,14 +342,14 @@ private struct ClipCard: View {
                     FileThumbnail(path: paths[0], fill: clip.isPicture)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    Text(clip.title).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.75)).lineLimit(1).truncationMode(.middle)
+                    Text(clip.title).font(.system(size: 10)).foregroundStyle(.white.opacity(0.75)).lineLimit(1).truncationMode(.middle)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     FileFan(paths: paths, spread: hovering || marks.highlighted)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Text(clip.isPicture ? "\(paths.count) pictures" : clip.title)
-                        .font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                        .font(.system(size: 10)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 }
             }
         }

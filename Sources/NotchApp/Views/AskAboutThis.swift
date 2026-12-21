@@ -194,14 +194,14 @@ struct AskCard: View {
                 if let app = ask.source.appName {
                     Text("Selected in \(app)")
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.5))
                 }
             }
             Spacer(minLength: 0)
             Button(action: done) { Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 20, height: 20) }
                 .buttonStyle(PillHoverStyle(pointer: pointer, shape: AnyShape(Circle())))
                 .foregroundStyle(.white.opacity(0.5))
-                .help("Close (Esc)")
+                .named("Close (Esc)")
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -224,7 +224,7 @@ struct AskCard: View {
                         .frame(width: 22, height: 22).background(Circle().fill(.white.opacity(0.16)))
                 }
                 .buttonStyle(.plain)
-                .help("Stop")
+                .named("Stop")
             } else {
                 Button { ask.ask() } label: {
                     Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold))
@@ -234,7 +234,7 @@ struct AskCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
-                .help("Ask (↩)")
+                .named("Ask (↩)")
             }
         }
         .padding(.leading, 10)
@@ -275,7 +275,7 @@ struct AskCard: View {
         } else {
             VStack(alignment: .leading, spacing: 8) {
                 if ask.replaces {
-                    Text("NEW TEXT").font(.system(size: 9.5, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(0.4))
+                    Text("NEW TEXT").font(.system(size: 10, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(0.5))
                 }
                 ScrollView(.vertical, showsIndicators: false) {
                     Group {

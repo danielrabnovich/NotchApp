@@ -211,7 +211,7 @@ private struct MessageReplyView: View {
                         .lineLimit(1)
                     Text("\(item.app) · \(item.date.formatted(date: .omitted, time: .shortened))")
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -228,7 +228,7 @@ private struct MessageReplyView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 if item.replyable {
                     HStack(spacing: 6) {
-                        TextField("", text: $reply, prompt: Text("Reply to \(item.sender)…").foregroundStyle(.white.opacity(0.35)), axis: .vertical)
+                        TextField("", text: $reply, prompt: Text("Reply to \(item.sender)…").foregroundStyle(.white.opacity(0.5)), axis: .vertical)
                             .textFieldStyle(.plain)
                             .font(.system(size: 12))
                             .lineLimit(1...3)

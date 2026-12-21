@@ -75,7 +75,7 @@ struct TimerView: View {
                             .foregroundStyle(.white.opacity(0.75))
                         Text("Lap while it runs; laps are kept until you reset")
                             .font(.system(size: 10.5))
-                            .foregroundStyle(.white.opacity(0.4))
+                            .foregroundStyle(.white.opacity(0.5))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -155,7 +155,7 @@ private struct RunningTimerView: View {
                         HStack {
                             Text(subtitle)
                                 .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(.white.opacity(0.45))
+                                .foregroundStyle(.white.opacity(0.5))
                             Spacer()
                             if store.runningMode == .pomodoro {
                                 SessionDots(current: store.session, total: store.totalSessions,
@@ -213,12 +213,12 @@ private struct LapList: View {
             if laps.isEmpty {
                 Text("No laps yet")
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(.white.opacity(0.5))
             }
             ForEach(Array(laps.prefix(4).enumerated()), id: \.offset) { i, lap in
                 HStack {
                     Text("Lap \(laps.count - i)")
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.5))
                     Spacer()
                     Text(TimerStore.format(lap))
                         .foregroundStyle(.white.opacity(0.85))
@@ -280,7 +280,7 @@ private struct ModeTabs: View {
                     VStack(spacing: 4) {
                         Text(mode.label)
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(selected ? 0.95 : 0.4))
+                            .foregroundStyle(.white.opacity(selected ? 0.95 : 0.5))
                         ZStack {
                             Capsule().fill(.clear).frame(height: 2)
                             if selected {
@@ -373,7 +373,7 @@ private struct SettingStepper: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .lineLimit(1)
             HStack(spacing: 6) {
                 stepButton("minus", enabled: value > range.lowerBound) { value = max(range.lowerBound, value - step) }

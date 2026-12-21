@@ -17,7 +17,7 @@ struct GitHubResults: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(answer.headline).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                     if let detail = answer.detail {
-                        Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45))
+                        Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5))
                     }
                     Spacer(minLength: 0)
                 }
@@ -100,7 +100,7 @@ private struct PullCard: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(pull.repo).foregroundStyle(.white.opacity(0.5))
-                        Text("#\(pull.number)").foregroundStyle(.white.opacity(0.35)).monospacedDigit()
+                        Text("#\(pull.number)").foregroundStyle(.white.opacity(0.5)).monospacedDigit()
                     }
                     .font(.system(size: 11.5, weight: .medium))
                     Text(pull.title)
@@ -214,7 +214,7 @@ private struct PullCard: View {
                                 CheckMark(state: step.state)
                                 Text(step.name).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.82)).lineLimit(1)
                                 if step.job != step.name {
-                                    Text(step.job).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.35)).lineLimit(1)
+                                    Text(step.job).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                                 }
                                 Spacer(minLength: 0)
                             }
@@ -256,7 +256,7 @@ private struct ItemRow: View {
     var body: some View {
         HStack(spacing: 9) {
             mark.frame(width: 16)
-            Text("#\(item.number)").font(.system(size: 11.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.4))
+            Text("#\(item.number)").font(.system(size: 11.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
             Text(item.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(item.state == .draft ? 0.6 : 0.92))
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -265,10 +265,10 @@ private struct ItemRow: View {
                     Image(systemName: "bubble.left").font(.system(size: 9))
                     Text("\(item.comments)")
                 }
-                .foregroundStyle(.white.opacity(0.4))
+                .foregroundStyle(.white.opacity(0.5))
             }
-            Text(item.repo.split(separator: "/").last.map(String.init) ?? item.repo).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
-            Text(GitHubResults.ago(item.updated)).foregroundStyle(.white.opacity(0.32)).lineLimit(1)
+            Text(item.repo.split(separator: "/").last.map(String.init) ?? item.repo).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
+            Text(GitHubResults.ago(item.updated)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
         }
         .font(.system(size: 11))
         .padding(.horizontal, 8)
@@ -307,8 +307,8 @@ private struct RunRow: View {
             Text(run.workflow).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
             Text(run.title).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             Spacer(minLength: 8)
-            Text(run.branch).foregroundStyle(.white.opacity(0.45)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 120, alignment: .trailing)
-            Text(run.repo.split(separator: "/").last.map(String.init) ?? run.repo).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+            Text(run.branch).foregroundStyle(.white.opacity(0.5)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 120, alignment: .trailing)
+            Text(run.repo.split(separator: "/").last.map(String.init) ?? run.repo).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(run.state.isDone ? GitHubResults.ago(run.started) : ciElapsed(context.date.timeIntervalSince(run.started)))
                     .foregroundStyle(run.state.isDone ? .white.opacity(0.32) : CIRingView.color(CIStepState.running))

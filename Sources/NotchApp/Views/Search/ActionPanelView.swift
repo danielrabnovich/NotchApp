@@ -21,7 +21,7 @@ struct ActionPanelView: View {
             if shown.isEmpty {
                 Text("No matching actions")
                     .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, minHeight: Self.rowHeight * 2)
             } else {
                 list(shown)
@@ -138,7 +138,7 @@ struct ActionPanelView: View {
                     .frame(width: 16)
             }
             TextField("", text: $panel.filter, prompt: Text("Actions for \(panel.target?.title ?? "this")")
-                .foregroundStyle(.white.opacity(0.32)))
+                .foregroundStyle(.white.opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
                 .focused($focused)

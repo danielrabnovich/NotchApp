@@ -73,7 +73,7 @@ struct SuggestionList: View {
                     if let sub = subtitle(item) {
                         Text(sub)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(highlighted ? 0.7 : 0.38))
+                            .foregroundStyle(.white.opacity(highlighted ? 0.8 : 0.5))
                             .lineLimit(1)
                             .truncationMode(.tail)
                             // Ideal width small, so a long detail (a definition) truncates into
@@ -133,6 +133,11 @@ struct SuggestionList: View {
                 Image(systemName: c.icon).font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(highlighted ? AnyShapeStyle(.white) : c.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.white.opacity(0.75)))
             }
+        case .send(_, let place):
+            Image(systemName: place.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+        case .followUp:
+            Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
         case .plan:
             Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
         case .doInApp:
@@ -153,6 +158,8 @@ struct SuggestionList: View {
         case .command(let c): c.title
         case .plan: "Turn into tasks & notes"
         case .doInApp(let q, let app): "Do “\(q)” in \(app)"
+        case .send(_, let place): place.asking
+        case .followUp(let q, _): "Follow up: “\(q)”"
         }
     }
 
@@ -167,6 +174,8 @@ struct SuggestionList: View {
         case .command(let c): c.subtitle
         case .plan: "AI drafts them, you review first"
         case .doInApp(_, let app): "Picks from \(app)'s menus and actions"
+        case .send(let q, _): "“\(q)”"
+        case .followUp(_, let about): "About “\(about)”, in a chat"
         }
     }
 
@@ -177,7 +186,9 @@ struct SuggestionList: View {
         case .search: "Search"
         case .command(let c): c.verb
         case .plan: "Plan"
-        case .doInApp: "Do it"
+        case .doInApp: "Do It"
+        case .send(_, let place): place == .guide ? "Ask" : "Search"
+        case .followUp: "Ask"
         }
     }
 }

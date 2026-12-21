@@ -32,7 +32,7 @@ enum DataVault {
 
     /// Only the real app keeps its key in the Keychain. Tests (and anything else hosting this code)
     /// get a throwaway key, so they never create or touch the app's item.
-    private static let usesKeychain = Bundle.main.bundleIdentifier?.hasPrefix("com.notchapp.NotchApp") == true
+    static let usesKeychain = Bundle.main.bundleIdentifier?.hasPrefix("com.notchapp.NotchApp") == true
 
     /// The key, or nil while it isn't available. On the main thread this never waits or prompts:
     /// it's the key once `prepare()` has fetched it. Elsewhere it fetches (or makes) it first.

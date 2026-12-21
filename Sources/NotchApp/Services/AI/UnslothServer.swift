@@ -51,7 +51,7 @@ final class UnslothServer: ObservableObject {
 
     @Published private(set) var state: State = .stopped
     @Published private(set) var models: [Model] = []
-    @Published private(set) var serverPath: String?
+    @Published var serverPath: String?
     /// The model running, or the one being started.
     @Published private(set) var current: String?
     /// The last line the server printed, while it starts (download progress, loading).
@@ -194,13 +194,42 @@ final class UnslothServer: ObservableObject {
         busy += 1
         idle?.cancel()
         if state == .running, process?.isRunning == true { return true }
-        if case .starting = state {} else {
-            // One stopped a moment ago takes a few seconds to let go of the port.
-            for _ in 0..<50 where stopping?.isRunning == true { try? await Task.sleep(for: .milliseconds(200)) }
-            start()
+        // One stopped a moment ago takes a few seconds to let go of the port.
+        let left = Self.leftBehind()
+        if let left { DebugHooks.log("Unsloth: stopping one left running by an earlier NotchApp (\(left))"); kill(left, SIGTERM) }
+        for _ in 0..<50 where stopping?.isRunning == true || left.map({ kill($0, 0) == 0 }) == true {
+            try? await Task.sleep(for: .milliseconds(200))
         }
-        while case .starting = state { try? await Task.sleep(for: .milliseconds(200)) }
+        // Another request may have started it during that wait: starting again would stop it.
+        if case .starting = state {} else if state != .running || process?.isRunning != true { start() }
+        while case .starting = state {
+            // A request stopped or timed out while the model loads: a cancelled sleep returns at once, so
+            // waiting on would spin on the main thread. The model goes on loading for the next one.
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return false }
+        }
         return state == .running
+    }
+
+    /// The server an earlier NotchApp started and never got to stop (it crashed or was force-quit): it
+    /// would keep the model in memory and the port taken, so a new one couldn't start. Only ever one
+    /// this app noted down itself, still the same program, with nothing left running it.
+    static func leftBehind() -> pid_t? {
+        guard let noted = UserDefaults.standard.dictionary(forKey: startedKey),
+              let pid = (noted["pid"] as? Int).map(pid_t.init), pid > 1, let path = noted["path"] as? String,
+              pid != shared.process?.processIdentifier, pid != shared.stopping?.processIdentifier else { return nil }
+        var info = proc_bsdinfo()
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0,
+              info.pbi_ppid == 1, abs(Double(info.pbi_start_tvsec) - (noted["at"] as? Double ?? 0)) < 5 else { return nil }
+        var buffer = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        let running = URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksInPath().path
+        return running == URL(fileURLWithPath: path).resolvingSymlinksInPath().path ? pid : nil
+    }
+    private static let startedKey = "unslothStarted"
+
+    /// At launch: gives back the memory of one left behind, without waiting for the next request.
+    func stopLeftBehind() {
+        if let pid = Self.leftBehind() { kill(pid, SIGTERM) }
     }
 
     /// After a request, whether `begin()` worked or not.
@@ -213,6 +242,7 @@ final class UnslothServer: ObservableObject {
     nonisolated static func up() async throws {
         guard await shared.begin() else {
             await shared.end()
+            try Task.checkCancellation()
             throw CloudLLM.CloudError(message: "Unsloth's model didn't start. Settings › Models › Unsloth shows why.")
         }
     }
@@ -274,6 +304,7 @@ final class UnslothServer: ObservableObject {
         }
         process = p
         current = chosen
+        UserDefaults.standard.set(["pid": Int(p.processIdentifier), "path": server, "at": Date().timeIntervalSince1970], forKey: Self.startedKey)
         state = .starting(downloading: download)
         DebugHooks.log("Unsloth: starting \(alias) from \((chosen as NSString).lastPathComponent)")
         health = Task { [weak self] in

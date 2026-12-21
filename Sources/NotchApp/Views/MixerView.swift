@@ -90,7 +90,7 @@ struct MixerView: View {
                 Text("Apps playing sound show up here")
                     .font(.system(size: 12, weight: .medium))
             }
-            .foregroundStyle(.white.opacity(0.4))
+            .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView(.vertical, showsIndicators: false) {

@@ -21,7 +21,7 @@ struct NotesView: View {
                 if !store.text.isEmpty {
                     Text(wordCount)
                         .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.5))
                         .contentTransition(.numericText())
                         .padding(.trailing, 2)
                 }
@@ -37,7 +37,7 @@ struct NotesView: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 24))
-                .help("Copy all")
+                .named("Copy all")
                 .disabled(store.text.isEmpty)
                 Button { store.text = "" } label: {
                     Image(systemName: "trash")
@@ -45,7 +45,7 @@ struct NotesView: View {
                         .foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 24))
-                .help("Clear")
+                .named("Clear")
                 .disabled(store.text.isEmpty)
             }
             .notchHeaderRow()
@@ -63,7 +63,7 @@ struct NotesView: View {
                 if store.text.isEmpty {
                     Text("Jot something down…")
                         .font(.system(size: 12.5))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .foregroundStyle(.white.opacity(0.5))
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .allowsHitTesting(false)

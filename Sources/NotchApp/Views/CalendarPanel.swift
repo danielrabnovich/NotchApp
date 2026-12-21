@@ -123,7 +123,7 @@ struct TodayPanel: View {
             Spacer(minLength: 0)
             Text("Nothing on \(day.formatted(.dateTime.weekday(.wide)))")
                 .font(.system(size: 12))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         } else {
@@ -152,7 +152,7 @@ struct TodayPanel: View {
                 Text(settings.calendarEnabled ? "Nothing else today" : "Nothing due today")
             }
             .font(.system(size: 12))
-            .foregroundStyle(.white.opacity(0.45))
+            .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity)
             Spacer(minLength: 0)
         } else if layout == .roomy {
@@ -323,7 +323,7 @@ private struct WeatherTile: View {
                         Text("H \(Int(today.high.rounded()))°").foregroundStyle(report.tint(today.high))
                         Text("L \(Int(today.low.rounded()))°").foregroundStyle(report.tint(today.low))
                     }
-                    .font(.system(size: 9.5, weight: .medium).monospacedDigit())
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
                     .opacity(0.85)
                 }
             }
@@ -376,7 +376,7 @@ private struct HourlyStrip: View {
             ForEach(hours) { hour in
                 VStack(spacing: 3) {
                     Text(hour.date, format: .dateTime.hour(.defaultDigits(amPM: .narrow)))
-                        .font(.system(size: 9.5, weight: .medium))
+                        .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(HomeType.secondary)
                     Image(systemName: WeatherReport.symbol(hour.code, isDay: hour.isDay))
                         .symbolRenderingMode(.multicolor)
@@ -387,7 +387,7 @@ private struct HourlyStrip: View {
                         .foregroundStyle(report.tint(hour.temp))
                     if rainy {
                         Text(hour.rainChance >= 30 ? "\(hour.rainChance)%" : " ")
-                            .font(.system(size: 9, weight: .medium).monospacedDigit())
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
                             .foregroundStyle(Color(red: 0.45, green: 0.72, blue: 1))
                     }
                 }
@@ -468,9 +468,9 @@ private struct SectionTitle: View {
 
     var body: some View {
         Text(text.uppercased())
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .tracking(0.6)
-            .foregroundStyle(.white.opacity(0.35))
+            .foregroundStyle(.white.opacity(0.5))
     }
 }
 
@@ -490,7 +490,7 @@ private struct TodayTaskRow: View {
                     .foregroundStyle(.white.opacity(0.45))
             }
             .buttonStyle(.plain)
-            .help("Mark as done")
+            .named("Mark as done")
             Text(task.title)
                 .font(.system(size: 11.5, weight: .medium))
                 .lineLimit(1)
@@ -682,8 +682,8 @@ private struct WeekStrip: View {
                 Text(isToday ? day.formatted(.dateTime.weekday(.abbreviated)).uppercased()
                      : newMonth ? day.formatted(.dateTime.month(.abbreviated)).uppercased()
                      : day.formatted(.dateTime.weekday(.narrow)))
-                    .font(.system(size: 9, weight: newMonth ? .heavy : .semibold))
-                    .foregroundStyle(newMonth ? Color(nsColor: .systemRed).opacity(0.85) : .white.opacity(isToday || isPicked ? 0.85 : 0.4))
+                    .font(.system(size: 10, weight: newMonth ? .heavy : .semibold))
+                    .foregroundStyle(newMonth ? Color(nsColor: .systemRed).opacity(0.85) : .white.opacity(isToday || isPicked ? 0.85 : 0.5))
                     .lineLimit(1)
                     .fixedSize()
             }

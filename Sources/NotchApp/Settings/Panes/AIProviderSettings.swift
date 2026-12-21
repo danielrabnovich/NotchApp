@@ -71,7 +71,7 @@ struct CloudProviderSettings: View {
                 result = nil
                 AssistantStore.shared.refreshStatus()
             } label: { Image(systemName: "trash") }
-            .help("Remove the key")
+            .named("Remove the key")
         }
     }
 
@@ -102,7 +102,7 @@ struct CloudProviderSettings: View {
                 Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(result.ok ? .green : .orange)
                 Spacer()
-                Button("Check again", action: check)
+                Button("Check Again", action: check)
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
             }
@@ -294,22 +294,22 @@ struct CLIProviderSettings: View {
     @ViewBuilder private var actionButton: some View {
         switch availability {
         case .signedOut?:
-            Button("Sign in…") { CLIAgent.openSignIn(tool) }
+            Button("Sign In…") { CLIAgent.openSignIn(tool) }
                 .help("Opens Terminal on \(tool.command)'s own sign-in. This updates by itself when it's done.")
-            Button("Check again") { check(rescan: true) }
+            Button("Check Again") { check(rescan: true) }
         case .notInstalled?:
             Link("Install…", destination: tool.installURL)
-            Button("Check again") { check(rescan: true) }
+            Button("Check Again") { check(rescan: true) }
         case .outdated?:
             Button("Update…") { CLIAgent.openUpdate(tool) }
                 .help("This version of \(tool.command) is too old for NotchApp. "
                       + (tool.updateArguments == nil ? "Opens the page that explains updating it." : "Opens Terminal on \(tool.command)'s own update."))
-            Button("Check again") { check(rescan: true) }
+            Button("Check Again") { check(rescan: true) }
         case .checkFailed?:
-            Button("Check again") { check(rescan: true) }
+            Button("Check Again") { check(rescan: true) }
                 .help("\(tool.command) didn't answer the status check. Questions still go to it, so any real problem shows up there.")
         case .ready?:
-            Button("Check again") { check(rescan: true) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+            Button("Check Again") { check(rescan: true) }.buttonStyle(.borderless).foregroundStyle(.secondary)
         case nil:
             EmptyView()
         }

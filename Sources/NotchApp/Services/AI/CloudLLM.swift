@@ -137,6 +137,7 @@ enum APIKeys {
     /// official API instead of its result pages.
     static var braveSearchKey: String? {
         get {
+            guard DataVault.usesKeychain else { return nil }
             let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                         kSecAttrAccount as String: braveAccount, kSecReturnData as String: true,
                                         kSecMatchLimit as String: kSecMatchLimitOne]
@@ -146,6 +147,7 @@ enum APIKeys {
             return key
         }
         set {
+            guard DataVault.usesKeychain else { return }
             let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                        kSecAttrAccount as String: braveAccount]
             SecItemDelete(base as CFDictionary)
@@ -157,7 +159,10 @@ enum APIKeys {
         }
     }
 
+    /// Only the app itself reads and writes the Keychain: a test or a preview hosting this code would
+    /// put up a prompt, or change the person's real keys.
     static func get(_ provider: AIProvider) -> String? {
+        guard DataVault.usesKeychain else { return nil }
         var query = base(provider)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -168,6 +173,7 @@ enum APIKeys {
     }
 
     static func set(_ key: String?, for provider: AIProvider) {
+        guard DataVault.usesKeychain else { return }
         SecItemDelete(base(provider) as CFDictionary)
         guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return }
         var item = base(provider)
@@ -203,15 +209,16 @@ enum CloudLLM {
     @MainActor static var active: Config? {
         let s = AppSettings.shared
         let provider = s.activeProvider
-        guard provider.isCloud, provider.cliTool == nil, let config = config(for: provider) else { return nil }
-        let model = s.activeModel(for: provider)
-        return model.isEmpty ? config : Config(provider: provider, key: config.key, model: model, baseURL: config.baseURL)
+        guard provider.isCloud, provider.cliTool == nil else { return nil }
+        // The feature's own model, else the provider's: a model picked only for Search used to be
+        // dropped (and Ollama asked instead) when the provider had none of its own.
+        return config(for: provider, model: s.activeModel(for: provider))
     }
 
-    @MainActor static func config(for provider: AIProvider) -> Config? {
+    @MainActor static func config(for provider: AIProvider, model own: String = "") -> Config? {
         let s = AppSettings.shared
         let key = APIKeys.get(provider)
-        let model = s.cloudModel(for: provider)
+        let model = own.isEmpty ? s.cloudModel(for: provider) : own
         guard !model.isEmpty, key != nil || !provider.keyRequired,
               let url = URL(string: s.cloudBaseURL(for: provider)) else { return nil }
         return Config(provider: provider, key: key, model: model, baseURL: url)
@@ -245,6 +252,12 @@ enum CloudLLM {
         } catch let error as CloudError where !images.isEmpty && error.message.localizedCaseInsensitiveContains("image") {
             // A model that can't take pictures: ask again with the text alone.
             return try await run(c, system: system, user: user, images: [], json: json, quick: quick, onText: onText)
+        } catch let error as URLError where error.code != .cancelled {
+            let name = c.provider.shortName
+            throw CloudError(message: error.code == .notConnectedToInternet
+                ? "You’re offline, and \(name) needs a connection. Try again once you’re back."
+                : error.code == .timedOut ? "\(name) took too long to answer. Try again, or choose another model in Settings › Models."
+                : "Couldn’t reach \(name). Check it in Settings › Models, then try again.")
         }
     }
 

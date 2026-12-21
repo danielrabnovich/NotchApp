@@ -191,6 +191,7 @@ struct CompactMusicCard: View {
             Button { media.previousTrack() } label: {
                 Image(systemName: "backward.fill").font(.system(size: 12))
             }
+            .accessibilityLabel("Previous track")
             .buttonStyle(NotchIconButtonStyle(size: 28))
             Button { media.togglePlayPause() } label: {
                 Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
@@ -198,7 +199,7 @@ struct CompactMusicCard: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(NotchIconButtonStyle(size: 32))
-            .help(media.isPlaying ? "Pause" : "Resume")
+            .named(media.isPlaying ? "Pause" : "Resume")
             Button { media.nextTrack() } label: {
                 Image(systemName: "forward.fill").font(.system(size: 12))
             }
@@ -253,7 +254,7 @@ struct ScrubBar: View {
                     Text("-" + Self.format(max(0, media.duration - current)))
                 }
                 .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
             }
         }
     }
@@ -319,7 +320,7 @@ private struct LyricsButton: View {
         }
         .buttonStyle(.plain)
         .disabled(!media.hasTrack)
-        .help(missing ? "No synced lyrics for this song" : lyrics.enabled ? "Hide lyrics" : "Show lyrics (from LRCLIB)")
+        .named(missing ? "No synced lyrics for this song" : lyrics.enabled ? "Hide lyrics" : "Show lyrics (from LRCLIB)")
     }
 }
 

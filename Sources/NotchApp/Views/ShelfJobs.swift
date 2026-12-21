@@ -39,7 +39,7 @@ struct VideoJobTile: View {
                 .buttonStyle(NotchIconButtonStyle(size: 18))
                 .background(Circle().fill(.black.opacity(0.6)))
                 .padding(4)
-                .help(job.isActive ? "Cancel" : "Hide")
+                .named(job.isActive ? "Cancel" : "Hide")
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -66,18 +66,18 @@ struct VideoJobTile: View {
     @ViewBuilder private var status: some View {
         switch job.state {
         case .starting:
-            Text("Starting…").font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.45))
+            Text("Starting…").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
         case .downloading, .processing:
             VStack(alignment: .leading, spacing: 3) {
                 ProgressView(value: job.progress).progressViewStyle(.linear).tint(.red).controlSize(.small)
                 Text(job.state == .processing ? "Finishing up…" : detail)
-                    .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                    .font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
         case .done(let url):
             Label(url.pathExtension.uppercased() + (job.height.map { " · \($0)p" } ?? "") + " · double-click to open", systemImage: "checkmark.circle.fill")
-                .font(.system(size: 9.5)).foregroundStyle(.green).lineLimit(1)
+                .font(.system(size: 10)).foregroundStyle(.green).lineLimit(1)
         case .failed(let message):
-            Text(message).font(.system(size: 9.5)).foregroundStyle(.orange).lineLimit(2)
+            Text(message).font(.system(size: 10)).foregroundStyle(.orange).lineLimit(2)
         }
     }
 
@@ -105,7 +105,7 @@ struct ConvertPicker: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundStyle(.white.opacity(0.6))
-                    .help("Back")
+                    .named("Back")
                 } else {
                     Image(systemName: "wand.and.stars").font(.system(size: 11, weight: .semibold)).foregroundStyle(.purple)
                 }
@@ -265,8 +265,8 @@ struct ConvertJobTile: View {
                 .foregroundStyle(.white.opacity(0.8))
                 .lineLimit(1)
             Text(detail)
-                .font(.system(size: 9.5).monospacedDigit())
-                .foregroundStyle(.white.opacity(0.45))
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.white.opacity(0.5))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -280,7 +280,7 @@ struct ConvertJobTile: View {
                     if batch.total > 1 { converter.cancel(batch: batch.id) } else if let job = batch.jobs.first { converter.cancel(job) }
                 } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                     .buttonStyle(NotchIconButtonStyle(size: 18))
-                    .help(batch.total > 1 ? "Stop the rest" : "Cancel")
+                    .named(batch.total > 1 ? "Stop the rest" : "Cancel")
             }
         }
         .onHover { hovering = $0 }
@@ -353,7 +353,7 @@ struct FileFan: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .overlay(alignment: .topTrailing) {
                 Text("\(paths.count)")
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 10, weight: .bold, design: .rounded).monospacedDigit())
                     .foregroundStyle(.black)
                     .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16)
                     .background(Capsule().fill(.white.opacity(0.9)))
@@ -391,7 +391,7 @@ struct LocalSendPicker: View {
                         .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                     if !localSend.scanning {
                         Text("Open LocalSend on the other device, on the same Wi-Fi.")
-                            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.4))
+                            .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5))
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -403,7 +403,7 @@ struct LocalSendPicker: View {
                                 VStack(spacing: 5) {
                                     Image(systemName: device.icon).font(.system(size: 22)).frame(height: 26)
                                     Text(device.alias).font(.system(size: 11, weight: .medium)).lineLimit(1).truncationMode(.middle)
-                                    Text(device.deviceModel ?? device.ip).font(.system(size: 9)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                                    Text(device.deviceModel ?? device.ip).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                                 }
                                 .foregroundStyle(.white.opacity(0.9))
                                 .frame(width: 86, height: 84)

@@ -246,7 +246,7 @@ struct ShelfTrayView: View {
                         .background(Circle().fill(.white.opacity(0.16)))
                 }
                 .buttonStyle(.plain)
-                .help(items.isEmpty ? "Close" : "Close · the files stay on the Shelf")
+                .named(items.isEmpty ? "Close" : "Close · the files stay on the Shelf")
                 .padding(8)
                 .transition(.opacity)
             }

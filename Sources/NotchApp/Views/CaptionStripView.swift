@@ -18,12 +18,12 @@ struct CaptionStripView: View {
                     Text("Getting captions ready…").foregroundStyle(.white.opacity(0.5))
                 } else {
                     if let last = previous {
-                        line(last.speaker, last.text).foregroundStyle(.white.opacity(0.45))
+                        line(last.speaker, last.text).foregroundStyle(.white.opacity(0.5))
                     }
                     if let now = current {
                         line(now.speaker, now.text).foregroundStyle(.white.opacity(0.95))
                     } else if previous == nil {
-                        Text("Listening…").foregroundStyle(.white.opacity(0.45))
+                        Text("Listening…").foregroundStyle(.white.opacity(0.5))
                     }
                 }
             }
@@ -37,7 +37,7 @@ struct CaptionStripView: View {
                     Image(systemName: "xmark.circle.fill").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6))
                 }
                 .buttonStyle(.plain)
-                .help("Stop captions")
+                .named("Stop captions")
                 .transition(.opacity)
             }
         }

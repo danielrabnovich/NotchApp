@@ -29,7 +29,7 @@ struct WebResults: View {
                     if !job.fromKnowledge {
                         Text("Sources")
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.35))
+                            .foregroundStyle(.white.opacity(0.5))
                     }
                     Spacer()
                     if job.state == .done {
@@ -44,7 +44,7 @@ struct WebResults: View {
                         Image(systemName: "doc.on.doc").font(.system(size: 10))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 20))
-                    .help("Copy answer")
+                    .named("Copy answer")
                 }
                 .padding(.leading, 6)
                 if !job.fromKnowledge { SourceList(sources: Array(job.sources.prefix(5)), selection: selection) }
@@ -75,7 +75,7 @@ struct ScreenResults: View {
                 HStack {
                     Text(job.screenIsArea ? "The area" : "Your screen")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.5))
                     Spacer()
                     Button {
                         NSPasteboard.general.clearContents()
@@ -84,7 +84,7 @@ struct ScreenResults: View {
                         Image(systemName: "doc.on.doc").font(.system(size: 10))
                     }
                     .buttonStyle(NotchIconButtonStyle(size: 20))
-                    .help("Copy answer")
+                    .named("Copy answer")
                 }
                 .padding(.leading, 6)
                 if let screen = job.screen {
@@ -126,7 +126,7 @@ struct HelpResults: View {
                 Image(systemName: "doc.on.doc").font(.system(size: 10))
             }
             .buttonStyle(NotchIconButtonStyle(size: 20))
-            .help("Copy answer")
+            .named("Copy answer")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.openURL, OpenURLAction { url in HelpBrain.open(url) ? .handled : .systemAction })
@@ -170,7 +170,7 @@ private struct LinkRow: View {
                         .lineLimit(1)
                     Text(source.host)
                         .font(.system(size: 10.5))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                 }
                 if !source.snippet.isEmpty {
@@ -229,7 +229,7 @@ private struct ShelfIconButton: View {
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(NotchIconButtonStyle(size: 20))
-            .help(added ? "On your shelf" : help)
+            .named(added ? "On your shelf" : help)
             .transition(.opacity)
         }
     }
@@ -278,8 +278,8 @@ private struct SourceRow: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                     Text("\(index) · \(source.host)")
-                        .font(.system(size: 9.5).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.4))
+                        .font(.system(size: 10).monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)

@@ -18,9 +18,9 @@ struct CablesPane: View {
                         Text("Plug a USB-C cable into the Mac with a charger, phone or drive on the other end")
                             .font(.system(size: 11)).multilineTextAlignment(.center)
                         Text("Its chip says what it's rated for; the link shows what it really does.")
-                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35)).multilineTextAlignment(.center)
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).multilineTextAlignment(.center)
                     }
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else if cables.ports.count == 1, let port = cables.ports.first {
@@ -69,15 +69,15 @@ private struct CablePortView: View {
                 if let cable = port.cable {
                     Text(cable.headline).font(.system(size: 18, weight: .semibold).monospacedDigit())
                     Text([cable.kind, cable.lengthLabel, cable.maker].compactMap { $0 }.joined(separator: " · "))
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                 } else if port.talkedPD {
                     Text("Basic cable").font(.system(size: 18, weight: .semibold))
                     Text("No chip: 3 A (60 W) at most, USB 2 speed")
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                 } else {
                     Text("Reading…").font(.system(size: 18, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
                     Text("Read once the far end talks to the Mac")
-                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.4))
+                        .font(.system(size: 10.5, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                 }
                 Spacer(minLength: 2)
                 if port.partner != nil { verdict }
@@ -103,7 +103,7 @@ private struct CablePortView: View {
                             tint: cable.certified ? ToolsPalette.good : warn)
                 } else {
                     Text(port.talkedPD ? "A cable without a chip can't say what it's rated for." : "Nothing read yet.")
-                        .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.45))
+                        .font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

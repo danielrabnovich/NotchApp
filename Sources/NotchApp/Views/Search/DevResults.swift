@@ -55,14 +55,14 @@ struct DeployRow: View {
             DeployMark(d: d).frame(width: 16)
             Text(d.project).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
             Text(d.production ? "Production" : "Preview")
-                .font(.system(size: 9.5, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(d.production ? Color(red: 0.4, green: 0.75, blue: 1) : .white.opacity(0.55))
                 .padding(.horizontal, 5).frame(height: 15)
                 .background(Capsule().fill((d.production ? Color(red: 0.4, green: 0.75, blue: 1) : .white).opacity(0.13)))
             Text(d.message ?? "").foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             Spacer(minLength: 8)
             if let branch = d.branch {
-                Text(branch).foregroundStyle(.white.opacity(0.45)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 130, alignment: .trailing)
+                Text(branch).foregroundStyle(.white.opacity(0.5)).lineLimit(1).truncationMode(.middle).frame(maxWidth: 130, alignment: .trailing)
             }
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 Text(d.isDone ? GitHubResults.ago(d.created) : ciElapsed(context.date.timeIntervalSince(d.created)))
@@ -176,7 +176,7 @@ struct LinearPriorityIcon: View {
             }
             .frame(width: 12, height: 11)
         default:
-            Text("···").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.35)).frame(width: 12)
+            Text("···").font(.system(size: 10, weight: .bold)).foregroundStyle(.white.opacity(0.5)).frame(width: 12)
         }
     }
 }
@@ -188,7 +188,7 @@ private struct IssueRow: View {
     var body: some View {
         HStack(spacing: 9) {
             LinearPriorityIcon(priority: issue.priority)
-            Text(issue.identifier).font(.system(size: 11.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.45))
+            Text(issue.identifier).font(.system(size: 11.5, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
                 .frame(minWidth: 52, alignment: .leading)
             LinearStatusIcon(state: issue.state)
             Text(issue.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.92)).lineLimit(1)
@@ -199,9 +199,9 @@ private struct IssueRow: View {
                     .background(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
             }
             if let assignee = issue.assignee, issue.assigneeID != LinearService.shared.userID {
-                Text(assignee).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                Text(assignee).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
-            Text(GitHubResults.ago(issue.updated)).foregroundStyle(.white.opacity(0.32)).lineLimit(1)
+            Text(GitHubResults.ago(issue.updated)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
         }
         .font(.system(size: 11))
         .padding(.horizontal, 8)
@@ -225,8 +225,8 @@ private struct IssueCard: View {
                 HStack(spacing: 7) {
                     LinearPriorityIcon(priority: issue.priority)
                     Text(issue.identifier).foregroundStyle(.white.opacity(0.5)).monospacedDigit()
-                    if let project = issue.project { Text("· \(project)").foregroundStyle(.white.opacity(0.4)).lineLimit(1) }
-                    if let cycle = issue.cycle { Text("· \(cycle)").foregroundStyle(.white.opacity(0.4)).lineLimit(1) }
+                    if let project = issue.project { Text("· \(project)").foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+                    if let cycle = issue.cycle { Text("· \(cycle)").foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
                 }
                 .font(.system(size: 11.5, weight: .medium))
                 Text(issue.title).font(.system(size: 16, weight: .semibold)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -327,7 +327,7 @@ struct DevHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
-            if let detail { Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.45)) }
+            if let detail { Text(detail).font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.5)) }
             Spacer(minLength: 0)
         }
     }

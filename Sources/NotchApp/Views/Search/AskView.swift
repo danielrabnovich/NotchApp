@@ -88,7 +88,11 @@ struct AskView: View {
                             assistant.run(question)
                         }
                     } else if let done = commands.confirmation {
-                        ConfirmationLine(confirmation: done)
+                        HStack(spacing: 8) {
+                            ConfirmationLine(confirmation: done)
+                            // Took it for the wrong thing: send it where it was meant for.
+                            if let asked = assistant.redirectable, asked.route == .actions { TryMenu(places: assistant.reroutes(from: .actions)) }
+                        }
                     } else if let app = appActions.context, !appActions.items.isEmpty {
                         VStack(spacing: 10) {
                             AppActionsRow(context: app, items: appActions.items, perform: runAppAction, instruct: askInstructions)
@@ -258,7 +262,7 @@ struct AskView: View {
                 query = prefix
                 return
             }
-            CommandCenter.shared.run([c])
+            assistant.ran([c], for: suggestions.currentQuery)
             // A command that started a job (an AI Command, a question about the window) shows it:
             // emptying the bar would clear it.
             query = assistant.current.map(barText) ?? ""
@@ -270,6 +274,12 @@ struct AskView: View {
         case .doInApp(let q, _):
             suggestions.clear()
             assistant.run(q, route: .app)
+        case .send(let q, let place):
+            suggestions.clear()
+            assistant.send(q, to: place)
+            query = assistant.current.map(barText) ?? ""
+        case .followUp:
+            _ = continueInChat()
         }
     }
 
@@ -305,7 +315,7 @@ struct AskView: View {
     /// What the bar shows for a result: what was typed, so it can be changed and run again; nothing
     /// for one an action started (its title shows beside the bar's icon instead).
     private func barText(_ job: AssistantStore.Job) -> String {
-        job.actionTitle == nil ? job.query : ""
+        job.typed ?? (job.actionTitle == nil ? job.query : "")
     }
 
     /// Runs the ticked actions from an AI plan, then clears the bar for the next thing.
@@ -408,11 +418,14 @@ struct AskView: View {
     /// ⌘↩ on a written answer carries it on in a chat window; a follow-up typed into the bar first
     /// is asked there straight away.
     private func continueInChat() -> KeyPress.Result {
-        guard let job = assistant.current, ChatStore.canContinue(job) else { return .ignored }
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Typing takes the result away, so the follow-up is about the last one there was.
+        guard let job = assistant.current ?? (typed.isEmpty ? nil : assistant.redirectable?.answer),
+              ChatStore.canContinue(job) else { return .ignored }
         ChatWindow.shared.open(from: job)
         if !typed.isEmpty, typed != job.query { ChatStore.shared.send(typed) }
         query = ""
+        suggestions.clear()
         return .handled
     }
 
@@ -509,7 +522,7 @@ struct AskView: View {
             }
 
             TextField("", text: $query, prompt: Text(placeholder)
-                .foregroundStyle(.white.opacity(0.3)))
+                .foregroundStyle(.white.opacity(0.5)))
                 .textFieldStyle(.plain)
                 .font(.system(size: compact ? 15 : 18, weight: .regular))
                 .focused($focused)
@@ -578,9 +591,11 @@ struct AskView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: compact ? 14 : 16))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 20, height: 20)
                         .contentShape(Circle())
                 }
+                .named("Clear the search")
                 .buttonStyle(.plain)
                 // In where it lands, once the bar has moved there (a view coming in starts out in its
                 // final place, which ahead of the bar was outside it).

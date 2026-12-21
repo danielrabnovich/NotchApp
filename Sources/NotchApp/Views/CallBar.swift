@@ -33,7 +33,7 @@ struct CallBar: View {
                             .background(Capsule().fill(Color.red.opacity(0.85)))
                     }
                     .buttonStyle(.plain)
-                    .help("Leave the call")
+                    .named("Leave the call")
                 }
             }
             .task(id: call.bundleID) { actions = MeetingControls.available() }
@@ -112,7 +112,7 @@ struct CallBar: View {
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(NotchIconButtonStyle(size: 24))
-        .help(help)
+        .named(help)
     }
 
     private func elapsed(since start: Date, at now: Date) -> String {

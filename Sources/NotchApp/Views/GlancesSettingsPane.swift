@@ -284,7 +284,7 @@ private struct NotchStage: View {
                     Text(Date().formatted(.dateTime.weekday(.abbreviated).hour().minute()))
                 }
                 .font(.system(size: 11 * min(scale, 1.2), weight: .medium))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(0.5))
                 .padding(.horizontal, 16)
                 .frame(height: notchHeight)
                 .background(.white.opacity(0.04))
@@ -373,7 +373,7 @@ private struct NotchStage: View {
             } else if drag == nil {
                 Text("Drag to rearrange  ·  Click for options  ·  Drag down to remove")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                     .position(x: center, y: height - 22)
             }
         }

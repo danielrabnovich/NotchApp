@@ -1078,30 +1078,8 @@ enum RouteBench {
         let lines = ((try? String(contentsOf: input, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
         var out = "q\tlayer\tdetail\n"
         for q in lines where !q.trimmingCharacters(in: .whitespaces).isEmpty && !q.hasPrefix("#") {
-            var layer = "", detail = ""
-            let (appName, explicit) = AppIndex.stripLaunchPrefix(q)
             let instant = AssistantStore.instantCommands(q)
-            if explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
-                layer = "LAUNCH"; detail = "\(app.app.name) \(app.score)"
-            } else if instant.count == 1, instant[0].runsWithoutReview {
-                layer = "INSTANT"; detail = instant[0].title
-            } else if let r = PartsShopper.request(from: q) {
-                layer = "PARTS"; if case .noList = r { detail = "no list" } else { detail = "list" }
-            } else if RecallSearch.looksLikeRecall(q) {
-                layer = "recall"; detail = RecallSearch.resolveTime(q.lowercased())?.label ?? ""
-                detail += " apps=" + RecallSearch.apps(in: q.lowercased()).names.joined(separator: ",")
-            } else if AppSettings.shared.screenQuestions && Router.isAboutScreen(q) {
-                layer = "screen"
-            } else if AppSettings.shared.guideEnabled && RecallSearch.asksToChangeFiles(q) {
-                layer = "GUIDE"
-            } else if let dev = DevSearch.route(for: q) {
-                layer = dev.rawValue
-            } else if HelpBrain.isAvailable && Router.isAboutApp(q) {
-                layer = "help"
-            } else {
-                let routed = await Router.route(q, useAI: true)
-                layer = routed.understanding.route.rawValue; detail = "by " + routed.how
-            }
+            var (layer, detail) = await SearchLayers.layer(for: q, useAI: true)
             if !instant.isEmpty, layer != "INSTANT" { detail += " [commands: " + instant.map(\.title).joined(separator: "; ") + "]" }
             out += "\(q)\t\(layer)\t\(detail)\n"
         }

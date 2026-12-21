@@ -31,7 +31,7 @@ struct FileResults: View {
                             }
                         }
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(.white.opacity(0.5))
                         .padding(.leading, 8)
                         ScrollViewReader { proxy in
                             ScrollView(.vertical, showsIndicators: false) {
@@ -64,7 +64,7 @@ struct FileResults: View {
                         .buttonStyle(NotchPillButtonStyle(primary: true, height: 24))
                         .padding(.top, 4)
                 } else {
-                    Text("Try a word that might be in its name").font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+                    Text("Try a word that might be in its name").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
                 }
             }
             .foregroundStyle(.white.opacity(0.8))
@@ -93,7 +93,7 @@ private struct BestFile: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label)
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                 Text(hit.url.lastPathComponent)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
@@ -101,7 +101,7 @@ private struct BestFile: View {
                     .truncationMode(.middle)
                 Text(location)
                     .font(.system(size: 11))
-                    .foregroundStyle(.white.opacity(0.4))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .truncationMode(.head)
                 if let reason = hit.reason {
@@ -184,7 +184,7 @@ struct FileRow: View {
                     .truncationMode(.middle)
                 Text(hit.url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
                     .font(.system(size: 10))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                     .truncationMode(.head)
             }

@@ -1,0 +1,114 @@
+# A second set, written after the first round of fixes and before it was run on them.
+quit my job letter	search	web|write
+finish my essay for me	any	web|write|files|guide
+note the difference between affect and effect	any	*
+remember the time we went to spain?	search	web|recall|files|notes
+kill process on port 3000	any	web|actions|guide
+close reading strategies	search	web
+event loop in javascript	search	web
+events this weekend in brooklyn	search	web
+port forwarding on a netgear router	search	web
+timer app for mac	search	web
+audio books free	search	web
+theme song from the office	search	web
+workflow for editing podcasts	search	web
+shortcut to take a screenshot on windows	search	web
+menu of the french laundry	search	web
+turn off autocorrect iphone	search	web
+turn on subtitles netflix	search	web
+enable cookies in safari	search	web
+settings for minecraft server	search	web
+ai art generator free	search	web
+clip studio paint price	search	web
+meeting of waters where is it	search	web
+map of europe 1914	any	web
+define relationship goals	any	web
+define love	cmd	*
+task manager on mac	search	web|help
+to do in chicago	any	web|actions
+recall of ford explorers 2026	search	web
+remember me lyrics coco	search	web
+note card size in inches	search	web
+timer 25	cmd	*
+note dentist said to floss more	cmd	*
+remember my locker is 214	any	notes|actions
+task submit expense report friday	cmd	*
+quit safari	any	*
+turn off menu bar icon	cmd	*
+volume 55	cmd	*
+yo	any	*
+good morning	search	web|help
+i hate mondays	search	web
+i'm hungry	search	web
+you there	search	web|help
+how are you doing today	search	web|help
+i need advice about my boss	search	web
+cheer me up	search	web
+what's the meaning of life	search	web
+what can i cook with eggs and spinach	search	web
+convince me to go to the gym	search	web|write
+write a birthday message for my sister	search	web|write
+suggest a name for my boat	search	web|write
+make a packing list for iceland	any	web|write|actions
+outline a talk about bees	search	web|write
+rewrite this to be shorter: the meeting that we had planned for tomorrow has been moved	search	web|write
+what's wrong with this: for i in range(10) print(i)	search	web|write
+correct my french: je suis allé au le marché	search	web|write
+cuánto cuesta un vuelo a tokio	search	web
+où sont mes photos de vacances	search	files
+was steht morgen in meinem kalender	search	calendar
+欧州で一番高い山は	search	web
+найди мой договор аренды	search	files
+поставь таймер на 10 минут	any	actions
+нарисуй кота	search	web|write
+ฝนจะตกไหมวันนี้	search	weather
+bugün hava nasıl	search	weather|web
+qual a capital da austrália	search	web
+schrijf een kort gedicht over de zee	search	web|write
+कल मेरी कोई मीटिंग है क्या	search	calendar
+qwertyuiop zxcvb	search	web
+aaaaaaaaaaaaaaaaaaaaa	search	web
+!!!	search	*
+👍	search	web
+😂😂😂	search	web
+sqrt(144)*2	any	*
+9780131103627	any	*
++1 415 555 0132	any	*
+/usr/local/bin	any	*
+C:\Users\bob\file.txt	any	*
+<div class="a">hi</div>	search	*
+git push origin main --force what does it do	search	web|screen
+error: src refspec main does not match any	search	web|screen
+whts the captal of brzil	search	web
+recipie for bananna bred	search	web
+wheres my tax docs	search	files
+WHEN IS THE NEXT WORLD CUP	search	web
+is it	any	*
+the	any	*
+tell me about it	any	*
+which one is better	any	*
+the word doc i was editing this morning	search	files|recall
+screenshots from tuesday	search	files
+the invoice from the plumber	search	files
+do i have anything after 3 today	search	calendar
+when's my flight	search	calendar|files|web
+what's the gym code i saved	search	notes
+how cold is it outside	search	weather
+what's my ip	any	*
+why won't my airpods connect	search	web|help
+how do i take a screenshot	search	web|help
+delete all my screenshots	any	guide|actions|files|GUIDE
+email this to sarah	any	guide|screen|actions|app
+book me a table for two tonight	search	web|guide|actions
+reply yes to dave on slack	any	web|guide|actions|app
+pay my electricity bill	search	web|guide|actions
+set my status to away in slack	any	web|guide|actions|app
+print this page	any	app|actions|screen|guide
+make the text bigger on this website	any	app|actions|screen|guide|web
+convert this heic to jpg	any	guide|screen|files|actions|app|web
+compress the video on my desktop	any	guide|files|actions|app|web
+look up flight ua 512 online	search	web
+check my calendar for lunch with maria	search	calendar
+have guide clean up my downloads folder	any	guide
+look through my files for the w2	search	files
+google maps vs apple maps	any	*

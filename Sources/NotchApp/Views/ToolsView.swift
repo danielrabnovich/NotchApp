@@ -73,7 +73,7 @@ private struct PaneAccessory: View {
                 HStack(spacing: 12) {
                     if let scanned = cleaner.scanned, !cleaner.scanning {
                         Text("Scanned " + scanned.formatted(.relative(presentation: .named)))
-                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+                            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
                     }
                     TextButton(cleaner.scanning ? "Scanning…" : "Rescan") { cleaner.scan() }
                         .disabled(cleaner.scanning || cleaner.cleaning)

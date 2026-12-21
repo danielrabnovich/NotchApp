@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PowerHistory.shared.start()
         LockScreenPlayer.shared.start()
         RoutingMemory.shared.start()
+        UnslothServer.shared.stopLeftBehind()
         UnslothServer.shared.refresh()  // starts when a request needs it
         SelectionPill.shared.start()
         MediaController.shared.start()

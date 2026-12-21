@@ -74,7 +74,7 @@ private struct GuideFileList: View {
                 if job.state == .proposed, let folder { // once done, the header names it
                     Text(folder)
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1).truncationMode(.head)
                 }
             }
@@ -159,7 +159,7 @@ private struct GuideFileList: View {
                 Text(change.source?.lastPathComponent ?? "")
                     .foregroundStyle(.white.opacity(0.55))
                     .lineLimit(1).truncationMode(.middle)
-                Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.35))
+                Image(systemName: "arrow.right").font(.system(size: 9, weight: .bold)).foregroundStyle(.white.opacity(0.4))
                 Text(change.kind == .rename ? change.target.lastPathComponent : GuideFiles.short(change.target.deletingLastPathComponent()) + "/")
                     .foregroundStyle(.white)
                     .lineLimit(1).truncationMode(.middle)

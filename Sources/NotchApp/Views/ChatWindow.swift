@@ -131,7 +131,7 @@ private struct SweepText: View {
             let x = (t.truncatingRemainder(dividingBy: 1.8) / 1.8) * 1.8 - 0.4
             Text(text)
                 .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.45))
+                .foregroundStyle(.white.opacity(0.5))
                 .overlay {
                     Text(text)
                         .font(.system(size: 12.5, weight: .medium))
@@ -247,11 +247,11 @@ private struct ChatView: View {
             Spacer(minLength: 0)
             Button { chat.newChat(); focused = true } label: { Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
-                .help("New chat")
+                .named("New chat")
                 .disabled(chat.messages.isEmpty)
             Button { ChatWindow.shared.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
-                .help("Close (Esc)")
+                .named("Close (Esc)")
         }
         .overlay {
             Text(chat.title.isEmpty ? "New Chat" : chat.title)
@@ -388,7 +388,7 @@ private struct ChatView: View {
             Button { chat.notice = nil } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
                 .buttonStyle(NotchIconButtonStyle(size: 16))
                 .foregroundStyle(.white.opacity(0.5))
-                .help("Dismiss")
+                .named("Dismiss")
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
@@ -424,7 +424,7 @@ private struct ChatView: View {
                             .background(Circle().fill(.white.opacity(0.16)))
                             .overlay(StopRing())
                     }
-                    .help("Stop")
+                    .named("Stop")
                     .transition(.scale(scale: 0.7).combined(with: .opacity))
                 } else {
                     Button(action: send) {
@@ -619,7 +619,7 @@ private struct MessageRow: View {
                     Button { NSWorkspace.shared.open(source.url) } label: {
                         HStack(spacing: 5) {
                             Favicon(host: source.host, size: 12) {
-                                Text("\(i + 1)").font(.system(size: 8.5, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
+                                Text("\(i + 1)").font(.system(size: 10, weight: .bold).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
                             }
                             Text(source.host).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
                         }
@@ -649,9 +649,9 @@ private struct MessageRow: View {
                     .foregroundStyle(copied ? AnyShapeStyle(Color.green) : AnyShapeStyle(.white.opacity(0.55)))
                     .contentTransition(.symbolEffect(.replace))
             }
-                .help("Copy")
+                .named("Copy")
             Button { chat.retry() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold)) }
-                .help("Try again")
+                .named("Try again")
         }
         .buttonStyle(NotchIconButtonStyle(size: 22))
         .foregroundStyle(.white.opacity(0.55))
@@ -818,7 +818,7 @@ private struct ChatResult: View {
                 if job.findingMore {
                     HStack(spacing: 6) {
                         ThinkingRing(size: 12, speed: 0.9, disc: false)
-                        Text("Finding more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                        Text("Finding more").font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
                     }
                     .padding(.top, 4)
                 }
@@ -869,7 +869,7 @@ private struct AnswererLabel: View {
                 .foregroundStyle(reach.tint.opacity(0.85))
             Text(by.name + (by.local ? " · this Mac" : ""))
                 .font(.system(size: 10.5))
-                .foregroundStyle(.white.opacity(0.38))
+                .foregroundStyle(.white.opacity(0.5))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -988,7 +988,7 @@ private struct AttachmentChip: View {
                 Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 14))
-            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.45))
+            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.5))
             .accessibilityLabel("Remove \(attachment.name)")
             .help("Remove")
         }

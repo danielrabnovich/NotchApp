@@ -112,7 +112,7 @@ final class LauncherLibrary: ObservableObject {
         }
         rows.append(Command(action: .settingsPane(.library), title: "Manage Snippets & Quicklinks",
                             subtitle: rows.isEmpty ? "No matches · Create or edit a keyword" : "Open Settings",
-                            icon: "gearshape", verb: "Open"))
+                            icon: "gearshape", verb: "Open", isMiss: rows.isEmpty && !term.isEmpty))
         return rows
     }
 }

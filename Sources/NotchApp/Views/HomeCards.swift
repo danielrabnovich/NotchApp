@@ -163,7 +163,7 @@ struct StatsCard: View {
                 HStack(spacing: 5) {
                     if !compact { Circle().fill(r.color).frame(width: 6, height: 6).frame(width: 12) }
                     Text(compact ? r.short : r.label)
-                        .font(compact ? .system(size: 9.5, weight: .medium) : HomeType.label)
+                        .font(compact ? .system(size: 10, weight: .medium) : HomeType.label)
                         .foregroundStyle(compact ? r.color : HomeType.secondary)
                     Spacer(minLength: 2)
                     Text(r.value)
@@ -541,7 +541,7 @@ struct TimerCard: View {
                 .background(Circle().fill(timer.state == .running ? Color.white.opacity(0.14) : Color.orange.opacity(0.2)))
         }
         .buttonStyle(.plain)
-        .help(timer.state == .running ? "Pause" : timer.state == .paused ? "Resume" : "Start")
+        .named(timer.state == .running ? "Pause" : timer.state == .paused ? "Resume" : "Start")
     }
 
     private var compact: some View {
@@ -609,6 +609,7 @@ struct MusicTile: View {
                 Button { media.previousTrack() } label: {
                     Image(systemName: "backward.fill").font(.system(size: 11))
                 }
+                .accessibilityLabel("Previous track")
                 .buttonStyle(NotchIconButtonStyle(size: 26))
                 Button { media.togglePlayPause() } label: {
                     Image(systemName: media.isPlaying ? "pause.fill" : "play.fill")
@@ -616,7 +617,7 @@ struct MusicTile: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 30))
-                .help(media.isPlaying ? "Pause" : "Play")
+                .named(media.isPlaying ? "Pause" : "Play")
                 Button { media.nextTrack() } label: {
                     Image(systemName: "forward.fill").font(.system(size: 11))
                 }
@@ -656,7 +657,7 @@ struct MusicTile: View {
                 .background(Circle().fill(.white.opacity(0.14)))
         }
         .buttonStyle(.plain)
-        .help(media.isPlaying ? "Pause" : "Play")
+        .named(media.isPlaying ? "Pause" : "Play")
     }
 }
 
@@ -815,7 +816,7 @@ struct ScratchpadCard: View {
             if store.text.isEmpty {
                 Text("Jot something down…")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.3))
+                    .foregroundStyle(.white.opacity(0.5))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .allowsHitTesting(false)
@@ -898,7 +899,7 @@ struct NetworkCard: View {
         return HStack(alignment: .firstTextBaseline, spacing: 2) {
             Image(systemName: icon).font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5))
             Text(r.value).font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-            Text(r.unit.replacingOccurrences(of: "/s", with: "")).font(.system(size: 9)).foregroundStyle(.white.opacity(0.5))
+            Text(r.unit.replacingOccurrences(of: "/s", with: "")).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
         }
         .fixedSize()
     }

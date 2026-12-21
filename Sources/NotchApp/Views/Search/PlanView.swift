@@ -7,6 +7,8 @@ struct PlanView: View {
     let apply: (CommandPlanner.Plan) -> Void
     /// Cancel; by default it clears the Search tab's result.
     var cancel: (() -> Void)?
+    /// Where else the request can go, when it was typed.
+    var elsewhere: [SearchReroute] = []
     @EnvironmentObject private var assistant: AssistantStore
 
     private var included: [Command] { plan.commands.filter { !excluded.contains($0.id) } }
@@ -37,7 +39,8 @@ struct PlanView: View {
             HStack(spacing: 8) {
                 Text("Untick anything you don't want")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.32))
+                    .foregroundStyle(.white.opacity(0.5))
+                TryMenu(places: elsewhere)
                 Spacer()
                 Button("Cancel") { if let cancel { cancel() } else { assistant.clear() } }
                     .buttonStyle(NotchPillButtonStyle())
@@ -64,8 +67,8 @@ struct PlanView: View {
 
     private var applyTitle: String {
         let tasks = included.reduce(0) { n, c in if case .addTasks(let items) = c.action { n + items.count } else { n } }
-        if tasks == included.count { return tasks == 1 ? "Add task" : "Add \(tasks) tasks" }
-        return included.count == 1 ? "Do it" : "Do all \(included.count)"
+        if tasks == included.count { return tasks == 1 ? "Add Task" : "Add \(tasks) Tasks" }
+        return included.count == 1 ? "Do It" : "Do All \(included.count)"
     }
 
     private func row(_ command: Command) -> some View {
@@ -85,13 +88,13 @@ struct PlanView: View {
                     .frame(width: 14)
                 Text(title)
                     .font(.system(size: 12.5))
-                    .foregroundStyle(.white.opacity(on ? 0.92 : 0.4))
+                    .foregroundStyle(.white.opacity(on ? 0.92 : 0.5))
                     .strikethrough(!on, color: .white.opacity(0.3))
                     .lineLimit(1)
                 if let detail {
                     Text(detail)
                         .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.38))
+                        .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -126,16 +129,16 @@ struct ConfirmationLine: View {
                 .foregroundStyle(.white.opacity(0.8))
                 .lineLimit(1)
             if let undo = confirmation.undo {
-                Text("·").foregroundStyle(.white.opacity(0.3))
+                Text("·").foregroundStyle(.white.opacity(0.5))
                 Button("Undo") { CommandCenter.shared.undo(undo) }
                     .buttonStyle(NotchLinkButtonStyle())
             }
             if let destination = confirmation.destination, case .show(let tab, let pane) = destination {
-                Text("·").foregroundStyle(.white.opacity(0.3))
+                Text("·").foregroundStyle(.white.opacity(0.5))
                 Button("Show") { CommandCenter.shared.show(tab, pane: pane) }
                     .buttonStyle(NotchLinkButtonStyle())
             } else if let destination = confirmation.destination, case .settingsPane(let pane) = destination {
-                Text("·").foregroundStyle(.white.opacity(0.3))
+                Text("·").foregroundStyle(.white.opacity(0.5))
                 Button("Settings") { CommandCenter.shared.run([Command(action: .settingsPane(pane), title: pane.title, icon: pane.icon)]) }
                     .buttonStyle(NotchLinkButtonStyle())
             }

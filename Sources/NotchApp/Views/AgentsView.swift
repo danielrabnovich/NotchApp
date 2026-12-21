@@ -82,7 +82,7 @@ private struct LimitsStrip: View {
         HStack(spacing: 5) {
             AgentGlyph(tool: tool, size: 13)
             Text(text).font(.system(size: 10, weight: .medium).monospacedDigit()).foregroundStyle(.white.opacity(0.6))
-            Text(detail).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.4))
+            Text(detail).font(.system(size: 10, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
         }
         .lineLimit(1)
     }
@@ -97,7 +97,7 @@ private struct PeriodPicker: View {
                 Button { withAnimation(.easeOut(duration: 0.15)) { period = p } } label: {
                     Text(p.label)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(.white.opacity(period == p ? 0.95 : 0.45))
+                        .foregroundStyle(.white.opacity(period == p ? 0.95 : 0.5))
                         .padding(.horizontal, 8)
                         .frame(height: 20)
                         .background(Capsule().fill(.white.opacity(period == p ? 0.14 : 0)))
@@ -122,7 +122,7 @@ private struct SessionsList: View {
                 Text(agents.installed.isEmpty ? "No coding agents found on this Mac" : "No agent sessions in the last hour")
                     .font(.system(size: 11.5, weight: .medium))
                 Text("Claude Code, Codex, OpenCode and ZCode show up here")
-                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+                    .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
             }
             .foregroundStyle(.white.opacity(0.5))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -145,7 +145,7 @@ private struct Badge: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(color)
             .padding(.horizontal, 6)
             .frame(height: 16)
@@ -182,7 +182,7 @@ private struct SessionRow: View {
             AgentGlyph(tool: session.tool)
             VStack(alignment: .leading, spacing: 0) {
                 Text(session.project).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                Text(subtitle).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.4)).lineLimit(1)
+                Text(subtitle).font(.system(size: 10)).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 6)
             if hovering {
@@ -217,7 +217,7 @@ private struct SessionRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 6) {
-                TextField("", text: $reply, prompt: Text(sentNote ?? "Reply to \(session.tool.name)…").foregroundStyle(.white.opacity(0.35)))
+                TextField("", text: $reply, prompt: Text(sentNote ?? "Reply to \(session.tool.name)…").foregroundStyle(.white.opacity(0.5)))
                     .textFieldStyle(.plain)
                     .font(.system(size: 11))
                     .onSubmit(send)
@@ -267,7 +267,7 @@ private struct SessionRow: View {
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
         case .idle:
             Text(session.updated.formatted(.relative(presentation: .named)))
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
         }
     }
 
@@ -277,20 +277,20 @@ private struct SessionRow: View {
                 Image(systemName: "arrow.up.forward.app").font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 22))
-            .help(session.pid != nil ? "Go to its terminal" : "Open \(session.tool.name)")
+            .named(session.pid != nil ? "Go to its terminal" : "Open \(session.tool.name)")
             if session.directory != nil {
                 Button { agents.openFolder(session) } label: {
                     Image(systemName: "folder").font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 22))
-                .help("Show the project in Finder")
+                .named("Show the project in Finder")
             }
             if session.pid != nil, session.state == .working {
                 Button { agents.interrupt(session) } label: {
                     Image(systemName: "stop.fill").font(.system(size: 9, weight: .semibold))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 22))
-                .help("Interrupt (like pressing Esc/Ctrl-C)")
+                .named("Interrupt (like pressing Esc/Ctrl-C)")
             }
         }
     }
@@ -308,13 +308,13 @@ private struct TodayCard: View {
                 Image(systemName: "chart.bar.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.purple)
                 Text("Today").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.6))
                 Spacer()
-                Text("\(formatTokens(s.tokens.total)) tokens").font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.4))
+                Text("\(formatTokens(s.tokens.total)) tokens").font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
             }
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(formatDollars(s.cost))
                     .font(.system(size: 20, weight: .semibold, design: .rounded).monospacedDigit())
                     .rollingNumber(formatDollars(s.cost))
-                Text("API value").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+                Text("API value").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
             }
             ValueBars(series: s.series.map(\.cost), highlightLast: true)
                 .frame(height: 22)
@@ -322,9 +322,9 @@ private struct TodayCard: View {
                 ForEach(s.tools.prefix(3)) { t in
                     HStack(spacing: 6) {
                         AgentGlyph(tool: t.tool, size: 12)
-                        Text(t.tool.name).font(.system(size: 9.5, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                        Text(t.tool.name).font(.system(size: 10, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
                         Spacer(minLength: 2)
-                        Text(formatDollars(t.cost)).font(.system(size: 9.5, weight: .semibold).monospacedDigit())
+                        Text(formatDollars(t.cost)).font(.system(size: 10, weight: .semibold).monospacedDigit())
                     }
                 }
             }
@@ -354,7 +354,7 @@ private struct UsagePane: View {
         HStack(spacing: 10) {
             if s.tools.isEmpty {
                 Text(store.scanning ? "Reading agent logs…" : "No agent usage in this period")
-                    .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white.opacity(0.45))
+                    .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.white.opacity(0.5))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
@@ -373,11 +373,11 @@ private struct UsagePane: View {
                     Text(formatDollars(s.cost))
                         .font(.system(size: 24, weight: .semibold, design: .rounded).monospacedDigit())
                         .rollingNumber(formatDollars(s.cost))
-                    Text("API value").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.45))
+                    Text("API value").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
                 }
                 Text(subtitle(s))
                     .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
                     .lineLimit(1)
                 ValueBars(series: s.series.map(\.cost), highlightLast: true, labels: barLabels(s))
                     .frame(maxHeight: .infinity)
@@ -441,12 +441,12 @@ private struct ToolUsageRow: View {
                     }
                 }
                 .frame(height: 4)
-                Text(detail).font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                Text(detail).font(.system(size: 10).monospacedDigit()).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 1) {
                 Text(formatDollars(summary.cost)).font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                if let roi { Text(roi).font(.system(size: 9.5, weight: .semibold)).foregroundStyle(.green) }
+                if let roi { Text(roi).font(.system(size: 10, weight: .semibold)).foregroundStyle(.green) }
             }
         }
         .padding(.horizontal, 9)
@@ -480,7 +480,7 @@ struct PlanBadge: View {
 
     var body: some View {
         Text(plan.monthly.map { "\(plan.name) · $\(Int($0))/mo" } ?? plan.name)
-            .font(.system(size: 9, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(plan.isAPI ? Color.orange : .white.opacity(0.75))
             .padding(.horizontal, 5)
             .frame(height: 15)
@@ -515,8 +515,8 @@ private struct ValueBars: View {
                     Spacer()
                     Text(labels.1)
                 }
-                .font(.system(size: 8.5, weight: .medium))
-                .foregroundStyle(.white.opacity(0.35))
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
             }
         }
     }
@@ -542,8 +542,8 @@ private struct GuideAgentRow: View {
                     }
                     Text(agent.status).lineLimit(1)
                 }
-                .font(.system(size: 9.5))
-                .foregroundStyle(.white.opacity(agent.state == .failed ? 0.55 : 0.4))
+                .font(.system(size: 10))
+                .foregroundStyle(.white.opacity(agent.state == .failed ? 0.65 : 0.5))
             }
             Spacer(minLength: 6)
             if hovering { actions } else { status }
@@ -584,12 +584,12 @@ private struct GuideAgentRow: View {
             }
         case .done:
             Text((agent.finished ?? agent.started).formatted(.relative(presentation: .named)))
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
         case .failed:
             Label("Didn't finish", systemImage: "exclamationmark.triangle.fill")
                 .font(.system(size: 10, weight: .semibold)).foregroundStyle(.orange)
         case .stopped:
-            Text("Stopped").font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+            Text("Stopped").font(.system(size: 10)).foregroundStyle(.white.opacity(0.5))
         }
     }
 
@@ -600,19 +600,19 @@ private struct GuideAgentRow: View {
                     Image(systemName: "stop.fill").font(.system(size: 9, weight: .semibold))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 22))
-                .help("Stop this agent")
+                .named("Stop this agent")
             } else if GuideAgents.shared.result(of: agent) != nil {
                 Button { GuideAgents.shared.open(agent) } label: {
                     Image(systemName: "doc.text").font(.system(size: 10, weight: .semibold))
                 }
                 .buttonStyle(NotchIconButtonStyle(size: 22))
-                .help("Open what it made")
+                .named("Open what it made")
             }
             Button { GuideAgents.shared.showInFinder(agent) } label: {
                 Image(systemName: "folder").font(.system(size: 10, weight: .semibold))
             }
             .buttonStyle(NotchIconButtonStyle(size: 22))
-            .help("Show its folder in Finder")
+            .named("Show its folder in Finder")
         }
     }
 }
