@@ -371,6 +371,8 @@ final class AppSettings: ObservableObject {
     @Published var guideVoice: GuideVoice.Mode { didSet { defaults.set(guideVoice.rawValue, forKey: "guideVoice") } }
     /// The colour of Guide's pointer and the outline it draws.
     @Published var guidePointer: GuidePointer { didSet { defaults.set(guidePointer.rawValue, forKey: "guidePointer") } }
+    /// The edge of the screen while Guide (or the parts shopper) is in control.
+    @Published var controlGlow: ControlGlowStyle { didSet { defaults.set(controlGlow.rawValue, forKey: "controlGlow") } }
     @Published var guidePointerHex: String { didSet { defaults.set(guidePointerHex, forKey: "guidePointerHex") } }
     /// Asked how to do something that takes several steps, Guide gives one, waits for them to do
     /// it, then looks again and gives the next, until it's done.
@@ -705,6 +707,7 @@ final class AppSettings: ObservableObject {
         toolModels = defaults.dictionary(forKey: "toolModels") as? [String: String] ?? [:]
         guideEnabled = defaults.object(forKey: "guideEnabled") as? Bool ?? true
         guidePointer = GuidePointer(rawValue: defaults.string(forKey: "guidePointer") ?? "") ?? .accent
+        controlGlow = ControlGlowStyle(rawValue: defaults.string(forKey: "controlGlow") ?? "") ?? .glow
         guidePointerHex = defaults.string(forKey: "guidePointerHex") ?? "#FF6B3D"
         guideSteps = defaults.object(forKey: "guideSteps") as? Bool ?? true
         guideClicks = defaults.object(forKey: "guideClicks") as? Bool ?? true

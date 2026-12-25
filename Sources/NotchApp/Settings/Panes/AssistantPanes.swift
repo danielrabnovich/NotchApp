@@ -408,6 +408,14 @@ struct GuidePane: View {
                 Toggle(isOn: $s.guideClicks) {
                     RowLabel(title: "Does it for you", subtitle: "Say “do it for me”, or ask for a task (“find a USB-C cable on Amazon and add it to my cart”), and Guide does it a step at a time while you watch. The edge of the screen glows while it’s in control: hands off until it fades, or press Esc to stop. It asks you first before anything that sends, buys, deletes or can't be undone, and never types passwords or payment details.")
                 }
+                if s.guideClicks {
+                    ChoiceRow(selection: $s.controlGlow, options: ControlGlowStyle.allCases, title: { $0.label }) {
+                        RowLabel(title: "Screen edge while it works", subtitle: s.controlGlow == .glow ? "The search bar's colours flow around your whole screen until it's your turn."
+                                 : s.controlGlow == .subtle ? "The same colours as a thin line, with a faint glow."
+                                 : "A white light runs along the edge, without colour.")
+                    }
+                    .onChange(of: s.controlGlow) { ControlGlow.shared.preview() }
+                }
                 if s.guideVoice == .spoken {
                     LabeledContent {
                         Button("Try It") { GuideVoice.shared.test() }
