@@ -137,10 +137,17 @@ final class GuideAgents: ObservableObject {
         return agent
     }
 
+    /// A symbol for a line of Guide's own log.
+    nonisolated static func icon(forStep text: String) -> String {
+        let icons = [("Collected", "text.bubble"), ("Wrote", "square.and.pencil"), ("Typed", "keyboard"), ("Pressed", "keyboard"),
+                     ("Opened", "arrow.up.forward.app"), ("Scrolled", "scroll"), ("Waited", "clock"), ("Read", "doc.text"), ("Couldn't", "exclamationmark.triangle")]
+        return icons.first { text.hasPrefix($0.0) }?.1 ?? "cursorarrow.rays"
+    }
+
     /// Something Guide wrote itself (a channel's messages, summed up), kept and opened like an agent's work.
-    func keep(title: String, task: String, summary: String, markdown: String) throws -> Agent {
-        let agent = Agent(id: UUID(), title: Self.tidyTitle(title, task: task), task: task, started: Date(), finished: Date(),
-                          state: .done, summary: summary, steps: [], costUSD: nil)
+    func keep(title: String, task: String, summary: String, markdown: String, started: Date, steps: [Step]) throws -> Agent {
+        let agent = Agent(id: UUID(), title: Self.tidyTitle(title, task: task), task: task, started: started, finished: Date(),
+                          state: .done, summary: summary, steps: steps, costUSD: nil)
         let folder = folder(of: agent)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(markdown.utf8).write(to: folder.appendingPathComponent("result.md"), options: .atomic)

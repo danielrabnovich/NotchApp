@@ -26,7 +26,12 @@ final class GuideRemote {
         var number = 0
         /// Finished, stopped or failed: nothing more is shown for it.
         var isOver = false
-        var log: [String] = []
+        let started = Date()
+        var log: [String] = [] {
+            didSet { while logged.count < log.count { logged.append(Date()) } }
+        }
+        /// When each line of the log was added.
+        private(set) var logged: [Date] = []
         /// What they said along the way (answers, corrections), for the model.
         var notes: [String] = []
         /// "Do the Safe Steps": safe steps run without asking.
@@ -501,9 +506,10 @@ final class GuideRemote {
                 }
             }
             guard !Task.isCancelled else { return }
+            run.log.append("Wrote “\(title)”")
+            let steps = zip(run.log, run.logged).map { GuideAgents.Step(at: $1, icon: GuideAgents.icon(forStep: $0), text: $0) }
             let agent = try GuideAgents.shared.keep(title: title, task: run.request.text, summary: "Read \(entries) entries and wrote them up.",
-                                                    markdown: made.markdown)
-            run.log.append("Wrote “\(agent.title)”")
+                                                    markdown: made.markdown, started: run.started, steps: steps)
             if run.onMac {
                 GuideAgents.shared.open(agent)
                 finish(run, kind: .done, say: "Done: \(entries) entries read. The summary's open, with every one word for word below it.")
