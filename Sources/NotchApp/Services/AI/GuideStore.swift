@@ -472,6 +472,15 @@ final class GuideStore: ObservableObject {
     private func ask(_ question: String, stepDone: String? = nil) async {
         let cloud = Self.allowsCloud()
         note(question: stepDone.map { "(\($0))" } ?? question)
+        // Reading through a channel or a chat takes scrolling: a task from the start, not an answer from
+        // what happens to be on screen.
+        if stepDone == nil, area == nil, AppSettings.shared.guideClicks, RecallSearch.asksToReadThrough(question) {
+            DebugHooks.log("Guide: reading through it → a task: \(question.prefix(120))")
+            endWalkthrough()
+            show(.doing)
+            GuideRemote.shared.startOnMac(goal: question)
+            return
+        }
         do {
             guard let sceneTask else { throw GuideScene.Failure(message: "Couldn't look at the screen.") }
             let scene = try await sceneTask.value
@@ -1055,6 +1064,10 @@ final class GuideStore: ObservableObject {
         do, then end with [DO: their goal written out in full, with what's on screen that it needs: names, addresses, \
         the app]. Guide then does it a step at a time on its own while they watch, and asks them first before anything \
         that sends, buys, deletes, posts or can't be undone. Never [CLICK] anything like that yourself.
+        Reading more than fits on the screen (a channel's or chat's messages from a day, a long thread, feed or list, to \
+        copy, summarize or search it): Guide can scroll through all of it and write it up. Never say you can't scroll, and \
+        never answer from only the part that's showing: say you'll read through it, then end with [DO: …] naming the app, \
+        the server, channel or chat, the exact dates, and what they want back.
         """
 
     static let stepRules = """

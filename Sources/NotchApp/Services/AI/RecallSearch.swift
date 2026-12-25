@@ -62,7 +62,7 @@ enum RecallSearch {
         let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
         if l.hasPrefix("recall ") { return true }
         // Something to do ("find the .opus files in Finder and rename them"), not something seen before.
-        if Self.asksToChangeFiles(l) { return false }
+        if Self.asksToChangeFiles(l) || Self.asksToReadThrough(l) { return false }
         let phrases = ["when did i see", "where did i see", "did i see", "i saw", "have i seen", "i've seen", "i was looking at",
                        "i looked at", "i was reading", "i was on", "was on my screen", "on my screen earlier", "i had open",
                        "i had up", "what was that", "that thing i", "the one i saw", "did i have open", "did i have up",
@@ -105,6 +105,24 @@ enum RecallSearch {
     nonisolated static func asksToOperate(_ query: String) -> Bool {
         query.lowercased().range(of: #"^\s*(please\s+|can you\s+|could you\s+)*(click|tap|press|double[- ]click|right[- ]click|check|tick|select|choose|fill (?:out|in)|scroll(?: up| down)?(?: to| on)?|close|submit)\s+(?:on\s+)?(?:the|this|that)\s+(?:[\w'-]+\s+){0,3}(button|link|tab|form|box|checkbox|field|menu|icon|page|window|pop-?up|dialog)\b(?!\s*\?)"#,
                                  options: .regularExpression) != nil
+    }
+
+    /// Messages in an app to be read through and handed back ("read all my messages in the dev channel on
+    /// Discord and summarize them", "catch me up on #design in Slack"): Guide scrolls through them. It takes
+    /// what to do, whose messages, and where they are; one word alone never does.
+    nonisolated static func asksToReadThrough(_ query: String) -> Bool {
+        let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
+        func has(_ pattern: String) -> Bool { l.range(of: pattern, options: .regularExpression) != nil }
+        // Asked how, or about something seen before.
+        if has(#"^\s*(how (do|can|to|does)|why|where|when|what (is|are|does)|is there|does)\b"#) { return false }
+        if has(#"\bi (just |recently )?(saw|read|was reading|was looking at)\b"#) { return false }
+        let doing = #"(read|go|look|scroll|dig) (all |back )?(through|over|thru)|read (all|every|the|my|me)|summari[sz]e|sum up|recap|transcribe|catch me up|copy (all|every|the|down|out)|(give|get|write|make) (me )?(a |the )?(\w+ )?(summary|recap|rundown|transcript)"#
+        guard has("\\b(\(doing))\\b") else { return false }
+        let app = #"discord|slack|teams|telegram|whatsapp|signal|messenger|imessage|messages app"#
+        let messages = #"\b(messages?|chats?|conversations?|convos?|dms?|threads?|discussions?|channels?)\b"#
+        let place = #"(\b[\w-]+ (server|channel|workspace|group chat)\b|\b(server|channel|workspace) (called |named )?["“'#]?\w|(^|\s)#[a-z][\w-]*)"#
+        if has("\\b(\(app))\\b") { return has(messages) || has(place) }
+        return has(#"\b(messages?|chat|conversation|discussion)\b"#) && has(place) || has(#"\b(catch me up|recap|summari[sz]e)\b"#) && has(#"(^|\s)#[a-z][\w-]*"#)
     }
 
     // MARK: - Reading the question

@@ -137,6 +137,18 @@ final class GuideAgents: ObservableObject {
         return agent
     }
 
+    /// Something Guide wrote itself (a channel's messages, summed up), kept and opened like an agent's work.
+    func keep(title: String, task: String, summary: String, markdown: String) throws -> Agent {
+        let agent = Agent(id: UUID(), title: Self.tidyTitle(title, task: task), task: task, started: Date(), finished: Date(),
+                          state: .done, summary: summary, steps: [], costUSD: nil)
+        let folder = folder(of: agent)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(markdown.utf8).write(to: folder.appendingPathComponent("result.md"), options: .atomic)
+        agents.insert(agent, at: 0)
+        save(agent)
+        return agent
+    }
+
     func stop(_ agent: Agent) {
         runs[agent.id]?.cancel()
     }

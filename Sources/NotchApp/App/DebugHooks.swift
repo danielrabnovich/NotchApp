@@ -315,6 +315,7 @@ enum DebugHooks {
             let decision = GuideRemote.decision(for: said)
             GuideRemote.shared.answerOnMac(decision, text: decision == .reply ? said : nil)
         case "guideblind": GuideStore.shared.ask(typed: parts.dropFirst().joined(separator: " "), picture: false) // guide without the screenshot
+        case "controlglow": ControlGlow.shared.set(.preview, parts.count < 2 || parts[1] != "off") // controlglow [off]
         case "guidefilesok": GuideStore.shared.confirmFiles()       // the OK on Guide's file list
         case "guidefilescancel": GuideStore.shared.cancelFiles()
         case "guidefilesundo": GuideStore.shared.undoFiles()

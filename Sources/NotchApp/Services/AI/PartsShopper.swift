@@ -158,7 +158,12 @@ final class PartsShopper: ObservableObject {
     }
 
     @Published private(set) var parts: [Part] = []
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle {
+        didSet {
+            // Filling a cart clicks and types in the browser: the glow says hands off.
+            if case .filling = phase { ControlGlow.shared.set(.parts, true) } else { ControlGlow.shared.set(.parts, false) }
+        }
+    }
     /// The chosen sites and what each costs: (parts, shipping).
     @Published private(set) var plan: [(site: Site, parts: Double, shipping: Double, count: Int)] = []
     @Published private(set) var browserName = ""

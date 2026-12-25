@@ -26,7 +26,7 @@ enum SearchLayers {
         }
         if AppSettings.shared.screenQuestions, Router.isAboutScreen(q) { return ("screen", "by words") }
         if useAI, Router.givesText(q) { return ("write", "text given") }
-        if AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(q) || RecallSearch.asksToOperate(q) { return ("GUIDE", "") }
+        if AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(q) || RecallSearch.asksToOperate(q) || RecallSearch.asksToReadThrough(q) { return ("GUIDE", "") }
         if let dev = DevSearch.route(for: q) { return (dev.rawValue, "") }
         if HelpBrain.isAvailable, Router.isAboutApp(q) { return ("help", "by words") }
         let routed = await Router.route(q, useAI: useAI)

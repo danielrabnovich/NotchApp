@@ -406,7 +406,7 @@ struct GuidePane: View {
                     RowLabel(title: "One step at a time", subtitle: "For things that take several steps, Guide gives you one, waits until you've done it, then looks again and gives the next.")
                 }
                 Toggle(isOn: $s.guideClicks) {
-                    RowLabel(title: "Does it for you", subtitle: "Say “do it for me”, or ask for a task (“find a USB-C cable on Amazon and add it to my cart”), and Guide does it a step at a time while you watch. It asks you first before anything that sends, buys, deletes or can't be undone, and never types passwords or payment details.")
+                    RowLabel(title: "Does it for you", subtitle: "Say “do it for me”, or ask for a task (“find a USB-C cable on Amazon and add it to my cart”), and Guide does it a step at a time while you watch. The edge of the screen glows while it’s in control: hands off until it fades, or press Esc to stop. It asks you first before anything that sends, buys, deletes or can't be undone, and never types passwords or payment details.")
                 }
                 if s.guideVoice == .spoken {
                     LabeledContent {

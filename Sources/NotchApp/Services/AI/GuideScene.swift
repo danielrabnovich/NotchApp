@@ -391,10 +391,13 @@ enum ScreenElements {
 
         // A web page reports parts of itself that aren't showing (a menu slid away, a layer behind
         // another): what's really at a control's middle has to be it, or inside it.
-        found = found.filter { item in
+        let onTop = found.filter { item in
             guard let element = item.web else { return true }
             return isOnTop(element, at: CGPoint(x: item.frame.midX, y: item.frame.midY), app: app)
         }
+        // Discord keeps an empty layer over its whole page, so none of its controls pass: then the test
+        // says nothing. (Over a dialog's backdrop, the dialog's own controls do pass.)
+        if onTop.contains(where: { $0.web != nil }) || !found.contains(where: { $0.web != nil }) { found = onTop }
 
         // Too many: the menu bar, then the rest in the order they were found (top of the window first).
         var kept = found

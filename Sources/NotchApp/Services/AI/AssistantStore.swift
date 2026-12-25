@@ -756,7 +756,7 @@ final class AssistantStore: ObservableObject {
             }
             // "Rename the .opus files in Downloads to…": a task on files. Guide does those (it finds them,
             // lays out old → new names and waits for an OK), so it takes it from here.
-            if chosen == nil, AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(trimmed) || RecallSearch.asksToOperate(trimmed) {
+            if chosen == nil, AppSettings.shared.guideEnabled, RecallSearch.asksToChangeFiles(trimmed) || RecallSearch.asksToOperate(trimmed) || RecallSearch.asksToReadThrough(trimmed) {
                 guard !job.fromPhone else { throw OllamaClient.OllamaError(message: Self.guideFromPhone) }
                 DebugHooks.log("Search: file task → Guide: \(trimmed.prefix(120))")
                 handToGuide(trimmed, id: id)
