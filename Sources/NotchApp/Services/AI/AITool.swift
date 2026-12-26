@@ -62,12 +62,38 @@ extension AppSettings {
         if let own = toolModels[tool.rawValue].flatMap(ToolModel.init(encoded:)), !tool.onDeviceOnly || runsOnThisMac(own.provider) {
             return own
         }
-        // On the default, work that must stay on this Mac runs on Ollama when the default is in
-        // the cloud (as the model client does): Recall always, Guide unless the screen may be sent.
-        if !runsOnThisMac(aiProvider), tool.onDeviceOnly || (tool == .guide && !cloudScreenQuestions) {
-            return ToolModel(provider: .local)
+        return defaultRoute(for: tool)
+    }
+
+    /// The model a feature uses when it has none of its own.
+    func defaultRoute(for tool: AITool) -> ToolModel {
+        // On the default, work that must stay on this Mac runs on a model here when the
+        // default is in the cloud: Recall always, Guide (on Ollama) unless the screen may be sent.
+        if !runsOnThisMac(aiProvider) {
+            if tool.onDeviceOnly { return onDeviceDefault }
+            if tool == .guide, !cloudScreenQuestions { return ToolModel(provider: .local) }
         }
         return ToolModel(provider: aiProvider)
+    }
+
+    /// The model on this Mac to use when none was picked: Ollama where there is one, else a server
+    /// here (Unsloth), else Apple's.
+    private var onDeviceDefault: ToolModel {
+        Self.onDeviceDefault(ollama: OllamaClient.isPresent, server: serversOnThisMac.first, apple: AppleModel.isAvailable)
+    }
+
+    static func onDeviceDefault(ollama: Bool, server: AIProvider?, apple: Bool) -> ToolModel {
+        if ollama { return ToolModel(provider: .local) }
+        if let server { return ToolModel(provider: server) }
+        return ToolModel(provider: apple ? .apple : .local)
+    }
+
+    /// OpenAI- or Anthropic-compatible servers on this Mac that are set up.
+    var serversOnThisMac: [AIProvider] {
+        [.custom, .customAnthropic].filter { provider in
+            guard runsOnThisMac(provider), !cloudModel(for: provider).isEmpty else { return false }
+            return cloudBaseURL(for: provider) != UnslothServer.baseURL || UnslothServer.shared.canRun
+        }
     }
 
     /// Whether the feature has a model of its own (rather than the default).
@@ -86,7 +112,7 @@ extension AppSettings {
     func runsOnThisMac(_ provider: AIProvider) -> Bool {
         if !provider.isCloud { return true }
         guard [.custom, .customAnthropic].contains(provider), let url = URL(string: cloudBaseURL(for: provider)) else { return false }
-        return CloudLLM.isLocal(url)
+        return CloudLLM.isThisMac(url)
     }
 
     func setModel(_ choice: ToolModel?, for tool: AITool) {

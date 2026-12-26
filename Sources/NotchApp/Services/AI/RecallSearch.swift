@@ -425,8 +425,13 @@ enum RecallSearch {
         which window looks closest. No preamble, no markdown.
         """
         return try await AITool.$current.withValue(.recall) {
-            try await OllamaClient.chatStream(system: system, user: "Question: \(query)\n\nWhat was on screen:\n\(context)",
-                                              allowCloud: false, onText: onText)
+            // A server on this Mac is reached the way a cloud one is; anything else is refused here too.
+            let server = await MainActor.run { () -> Bool in
+                let provider = AppSettings.shared.activeProvider
+                return provider.isCloud && AppSettings.shared.runsOnThisMac(provider)
+            }
+            return try await OllamaClient.chatStream(system: system, user: "Question: \(query)\n\nWhat was on screen:\n\(context)",
+                                                     allowCloud: server, onText: onText)
         }
     }
 

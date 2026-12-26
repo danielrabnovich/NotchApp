@@ -381,8 +381,13 @@ enum CloudLLM {
 
     /// A server on this Mac or the local network.
     static func isLocal(_ url: URL) -> Bool {
+        isThisMac(url) || url.host?.lowercased().hasSuffix(".local") == true
+    }
+
+    /// This very Mac, not another one on the network (which a .local name can be).
+    static func isThisMac(_ url: URL) -> Bool {
         guard let host = url.host?.lowercased() else { return false }
-        return ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].contains(host) || host.hasSuffix(".local")
+        return ["localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0"].contains(host)
     }
 
     /// Anthropic takes the key as x-api-key; Anthropic-compatible services (DeepSeek, Z.ai…) also

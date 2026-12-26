@@ -10,7 +10,7 @@ import SwiftUI
 @MainActor
 final class MarkupWindow {
     static let shared = MarkupWindow()
-    private var window: NSWindow?
+    private var window: NSPanel?
 
     func open(_ url: URL) {
         guard let image = NSImage(contentsOf: url), let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
@@ -30,12 +30,11 @@ final class MarkupWindow {
         w.center()
         w.onCancel = { [weak self] in self?.close() }
         window = w
-        NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
+        w.showOverApps()
     }
 
     func close() {
-        window?.orderOut(nil)
+        window?.closeOverApps()
         window = nil
     }
 }

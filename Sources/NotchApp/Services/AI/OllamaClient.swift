@@ -103,6 +103,10 @@ enum OllamaClient {
             .contains { FileManager.default.fileExists(atPath: $0) }
     }
 
+    /// It has answered since launch (wherever it's installed).
+    @MainActor static var hasAnswered = false
+    @MainActor static var isPresent: Bool { hasAnswered || isInstalled }
+
     /// Starts the Homebrew-installed server if it isn't running.
     static func startServer() {
         for brew in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] where FileManager.default.fileExists(atPath: brew) {

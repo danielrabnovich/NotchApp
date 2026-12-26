@@ -69,6 +69,22 @@ struct ChatModelsTests {
         #expect(AITool.pinned == nil)
     }
 
+    @Test func recallsDefaultIsAModelThatIsHere() {
+        #expect(AppSettings.onDeviceDefault(ollama: true, server: .custom, apple: true).provider == .local)
+        #expect(AppSettings.onDeviceDefault(ollama: false, server: .custom, apple: true).provider == .custom)
+        #expect(AppSettings.onDeviceDefault(ollama: false, server: nil, apple: true).provider == .apple)
+        #expect(AppSettings.onDeviceDefault(ollama: false, server: nil, apple: false).provider == .local)
+        // Whatever the default, Recall's is on this Mac.
+        let s = AppSettings.shared
+        #expect(s.runsOnThisMac(s.defaultRoute(for: .recall).provider))
+    }
+
+    @Test func anotherMacOnTheNetworkIsNotThisOne() {
+        #expect(CloudLLM.isThisMac(URL(string: "http://127.0.0.1:8091/v1")!))
+        #expect(!CloudLLM.isThisMac(URL(string: "http://studio.local:8091/v1")!))
+        #expect(CloudLLM.isLocal(URL(string: "http://studio.local:8091/v1")!))
+    }
+
     @Test func theStreamedCallIsWhatAnswered() {
         let usage = ModelUsage()
         #expect(usage.answered == nil)

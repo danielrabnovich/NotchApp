@@ -461,7 +461,9 @@ final class AssistantStore: ObservableObject {
         lastStatusCheck = Date()
         Task {
             var s = await OllamaClient.status()
-            self.installed = (try? await OllamaClient.installedModelDetails()) ?? []
+            let found = try? await OllamaClient.installedModelDetails()
+            if found != nil { OllamaClient.hasAnswered = true }
+            self.installed = found ?? []
             // Earlier versions saved "qwen3:8b" as the default; move to the current default unless it's installed.
             if case .modelMissing("qwen3:8b") = s, AppSettings.shared.ollamaModel != OllamaModelCatalog.defaultModel {
                 AppSettings.shared.ollamaModel = OllamaModelCatalog.defaultModel
@@ -1043,7 +1045,7 @@ final class AssistantStore: ObservableObject {
         // A sentence only from a model on this Mac: what was on screen never goes to the cloud.
         // Recall's route is never a cloud model (route(for:)), whatever the default is.
         guard !hits.isEmpty, RecallSearch.wantsSentence(query), aiAvailable(for: .recall),
-              !AppSettings.shared.route(for: .recall).provider.isCloud else { return }
+              AppSettings.shared.runsOnThisMac(AppSettings.shared.route(for: .recall).provider) else { return }
         let sentence = try? await RecallSearch.answer(query, hits: hits) { soFar in
             await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.recall?.sentence = soFar } }
         }

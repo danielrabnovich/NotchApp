@@ -19,11 +19,10 @@ final class AgentResultWindow {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible { place(panel) }
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.showOverApps()
     }
 
-    func close() { panel?.orderOut(nil) }
+    func close() { panel?.closeOverApps() }
 
     private func makePanel() -> ResultPanel {
         let panel = ResultPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 660))

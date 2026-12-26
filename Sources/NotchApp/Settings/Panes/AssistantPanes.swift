@@ -172,7 +172,7 @@ struct ModelCard: View {
                 }
                 Spacer(minLength: 8)
                 if own {
-                    Button("Use Default") { withAnimation(.snappy) { s.setModel(nil, for: tool) } }
+                    Button("Use Default") { withAnimation(.snappy) { s.setModel(nil, for: tool) }; assistant.refreshStatus() }
                         .buttonStyle(.link)
                 } else {
                     Button("Open Models") { router.pane = .models }
@@ -204,7 +204,10 @@ struct ModelCard: View {
             return AppleModel.isAvailable ? nil : (AppleModel.unavailableReason ?? "Apple Intelligence isn't available on this Mac.")
         case .local:
             let wanted = s.activeModelName(for: tool)
-            if assistant.status == .notRunning { return "Ollama isn't running. Start it in Models." }
+            // This feature's own status: the default model's says nothing about Ollama when it's another one.
+            if (assistant.toolStatus[tool] ?? assistant.status) == .notRunning {
+                return OllamaClient.isPresent ? "Ollama isn't running. Start it in Models." : "Ollama isn't installed. Set up a model in Models."
+            }
             if !assistant.installed.isEmpty, !assistant.isInstalled(wanted) { return "\(OllamaModelCatalog.displayName(wanted)) isn't downloaded. Download it in Models." }
             return nil
         case .claudeCode:
@@ -220,8 +223,8 @@ struct ModelCard: View {
 
     private var picker: some View {
         Menu {
-            Button { s.setModel(nil, for: tool) } label: {
-                choiceLabel("Default · \(AppSettings.describe(ToolModel(provider: s.aiProvider), settings: s))", on: !own)
+            Button { s.setModel(nil, for: tool); assistant.refreshStatus() } label: {
+                choiceLabel("Default · \(AppSettings.describe(s.defaultRoute(for: tool), settings: s))", on: !own)
             }
             Divider()
             Section("On this Mac") {
@@ -233,7 +236,12 @@ struct ModelCard: View {
                         choiceLabel("Ollama · \(OllamaModelCatalog.displayName(name))", on: own && route == ToolModel(provider: .local, model: name))
                     }
                 }
-                if ollamaModels.isEmpty && !AppleModel.isAvailable {
+                ForEach(s.serversOnThisMac) { provider in
+                    Button { pick(ToolModel(provider: provider)) } label: {
+                        choiceLabel(AppSettings.describe(ToolModel(provider: provider), settings: s), on: own && route.provider == provider)
+                    }
+                }
+                if ollamaModels.isEmpty && !AppleModel.isAvailable && s.serversOnThisMac.isEmpty {
                     Text("Download one in Models")
                 }
             }
@@ -252,7 +260,7 @@ struct ModelCard: View {
                         }
                     }
                 }
-                let keyed = AIProvider.allCases.filter { $0.isCloud && $0.cliTool == nil && CloudLLM.config(for: $0) != nil }
+                let keyed = AIProvider.allCases.filter { $0.isCloud && $0.cliTool == nil && !s.runsOnThisMac($0) && CloudLLM.config(for: $0) != nil }
                 if !keyed.isEmpty {
                     Section("With your key") {
                         ForEach(keyed) { provider in
@@ -277,6 +285,7 @@ struct ModelCard: View {
 
     private func pick(_ choice: ToolModel) {
         withAnimation(.snappy) { s.setModel(choice, for: tool) }
+        assistant.refreshStatus()
     }
 
     private var ollamaModels: [String] { assistant.installed.map(\.name).sorted() }

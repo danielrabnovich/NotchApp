@@ -14,10 +14,10 @@ final class TerminalWindow: NSObject, LocalProcessTerminalViewDelegate {
     private var panel: TerminalPanel?
     private var terminal: LocalProcessTerminalView?
 
-    var isOpen: Bool { panel?.isVisible ?? false }
+    var isOpen: Bool { panel?.isShowing ?? false }
 
     func toggle() {
-        if let panel, panel.isVisible, panel.isKeyWindow { return hide() }
+        if let panel, panel.isShowing, panel.isKeyWindow { return hide() }
         show()
     }
 
@@ -26,12 +26,11 @@ final class TerminalWindow: NSObject, LocalProcessTerminalViewDelegate {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible { place(panel) }
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.showOverApps()
         if let terminal { panel.makeFirstResponder(terminal) }
     }
 
-    func hide() { panel?.orderOut(nil) }
+    func hide() { panel?.closeOverApps() }
 
     private func makePanel() -> TerminalPanel {
         let panel = TerminalPanel(contentRect: NSRect(x: 0, y: 0, width: 720, height: 380))
@@ -114,7 +113,7 @@ final class TerminalWindow: NSObject, LocalProcessTerminalViewDelegate {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let me = TerminalWindow.shared
-                me.panel?.orderOut(nil)
+                me.panel?.closeOverApps()
                 me.panel = nil
                 me.terminal = nil
             }

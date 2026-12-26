@@ -11,7 +11,7 @@ final class ChatWindow {
 
     private var panel: ChatPanel?
 
-    var isOpen: Bool { panel?.isVisible ?? false }
+    var isOpen: Bool { panel?.isShowing ?? false }
 
     /// Carries a Search answer on as a chat and shows it; the notch closes so the window has the keys.
     func open(from job: AssistantStore.Job) {
@@ -24,13 +24,12 @@ final class ChatWindow {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible { place(panel) }
-        NSApp.activate(ignoringOtherApps: true)
-        panel.makeKeyAndOrderFront(nil)
+        panel.showOverApps()
     }
 
     /// The chat shortcut: a fresh conversation to type into, or, with the window in front, away.
     func toggleNewChat() {
-        if let panel, panel.isVisible, panel.isKeyWindow { return close() }
+        if let panel, panel.isShowing, panel.isKeyWindow { return close() }
         ChatStore.shared.newChat()
         NotchPresenter.shared.primary?.close()
         show()
@@ -39,7 +38,7 @@ final class ChatWindow {
     func close() {
         ChatStore.shared.stop()
         ChatStore.shared.browsing = false
-        panel?.orderOut(nil)
+        panel?.closeOverApps()
     }
 
     private func makePanel() -> ChatPanel {
