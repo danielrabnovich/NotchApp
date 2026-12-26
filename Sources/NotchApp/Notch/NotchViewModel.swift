@@ -472,7 +472,7 @@ final class NotchViewModel: ObservableObject {
         }
     }
 
-    /// The tab before (-1) or after (1), from the keyboard. At either end it stays put, as a swipe
+    /// The tab before (-1) or after (1), from the keyboard or a mouse's side buttons. At either end it stays put, as a swipe
     /// does. Returns whether the key was for this (the tabs are showing).
     func step(_ step: Int) -> Bool {
         guard isOpen, overlay == nil, !mirror, !isDragActive else { return false }

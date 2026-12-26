@@ -673,6 +673,15 @@ final class GuideRemote {
         #endif
     }
 
+    /// The steps' pictures show the screen and aren't encrypted: they last as long as the run. (Also
+    /// called at launch, for a run cut short.)
+    static func clearStepPictures(in folder: URL = DebugHooks.logFile.deletingLastPathComponent()) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.wholeMatch(of: #/guide-step-\d+\.jpg/#) != nil {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     #if NOTCH_DEBUG
     /// Answers the step waiting, as the phone would (debug hook `remoteanswer`).
     func debugAnswer(_ decision: GuideAnswer.Decision, text: String?, point: [Double]? = nil) {
@@ -742,6 +751,9 @@ final class GuideRemote {
         run.isOver = true
         runs[run.request.id] = nil
         if runs.isEmpty { ControlGlow.shared.set(.guide, false) }
+        #if NOTCH_DEBUG
+        if runs.isEmpty { Self.clearStepPictures() }
+        #endif
         if runs.isEmpty, let escapeMonitor {
             NSEvent.removeMonitor(escapeMonitor)
             self.escapeMonitor = nil

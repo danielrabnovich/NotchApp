@@ -11,6 +11,7 @@ final class NotchWindowController {
     private var openWork: DispatchWorkItem?
     private var closeWork: DispatchWorkItem?
     private var scrollMonitor: Any?
+    private var sideButtonMonitor: Any?
     private var swipe = SwipeState()
     private var cancellables = Set<AnyCancellable>()
     private let settings = AppSettings.shared
@@ -43,6 +44,11 @@ final class NotchWindowController {
             // Local monitors run on the main thread; NSEvent just isn't marked Sendable.
             nonisolated(unsafe) let event = event
             let swallow = MainActor.assumeIsolated { self?.swallowsScroll(event) ?? false }
+            return swallow ? nil : event
+        }
+        sideButtonMonitor = NSEvent.addLocalMonitorForEvents(matching: [.otherMouseDown, .otherMouseUp]) { [weak self] event in
+            nonisolated(unsafe) let event = event
+            let swallow = MainActor.assumeIsolated { self?.swallowsSideButton(event) ?? false }
             return swallow ? nil : event
         }
 
@@ -95,6 +101,8 @@ final class NotchWindowController {
         closeWork?.cancel()
         if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
         scrollMonitor = nil
+        if let sideButtonMonitor { NSEvent.removeMonitor(sideButtonMonitor) }
+        sideButtonMonitor = nil
         panel.orderOut(nil)
         panel.close()
     }
@@ -285,6 +293,28 @@ final class NotchWindowController {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    // MARK: - A mouse's side buttons
+
+    /// Which way a mouse button moves through the tabs: the back button goes to the one before,
+    /// the forward button to the one after. Any other button isn't for this.
+    nonisolated static func tabStep(forButton number: Int) -> Int? {
+        switch number {
+        case 3: -1
+        case 4: 1
+        default: nil
+        }
+    }
+
+    /// A side button pressed over the open notch switches tabs. Only the notch's own events come
+    /// here, so everywhere else the buttons stay the browser's or Finder's back and forward.
+    private func swallowsSideButton(_ e: NSEvent) -> Bool {
+        guard e.window === panel, let step = Self.tabStep(forButton: e.buttonNumber) else { return false }
+        // The release goes with its press: nothing in the notch has a use for either alone.
+        guard e.type == .otherMouseDown else { return true }
+        guard hotRect.contains(NSEvent.mouseLocation) else { return false }
+        return viewModel.step(step)
+    }
+
     // MARK: - Two-finger swipe between tabs
 
     private struct SwipeState {
@@ -308,8 +338,12 @@ final class NotchWindowController {
             if e.momentumPhase.contains(.ended) { swipe.swallowMomentum = false }
             return swallow ? nil : e
         }
-        // Mouse wheels have no phase: leave them to the views.
-        guard e.phase != [] else { return e }
+        // Mouse wheels have no phase: over the tab icons they step through the tabs, elsewhere they're the views'.
+        guard e.phase != [] else {
+            guard isOverTabIcons(e) else { return e }
+            let step = wheel.step(dx: e.scrollingDeltaX, dy: e.scrollingDeltaY, precise: e.hasPreciseScrollingDeltas, at: e.timestamp)
+            return step == 0 || viewModel.step(step) ? nil : e
+        }
 
         let fingerDX = e.isDirectionInvertedFromDevice ? e.scrollingDeltaX : -e.scrollingDeltaX
 
@@ -353,6 +387,16 @@ final class NotchWindowController {
             return nil
         }
         return e
+    }
+
+    private var wheel = WheelSteps()
+
+    /// The row above the pages, left of the hardware notch: the tab icons.
+    private func isOverTabIcons(_ e: NSEvent) -> Bool {
+        guard let host = viewModel.pagesHost, viewModel.tabs.count > 1, hotRect.contains(NSEvent.mouseLocation) else { return false }
+        let p = panel.convertPoint(toScreen: e.locationInWindow)
+        let pages = panel.convertToScreen(host.convert(host.bounds, to: nil))
+        return p.y > pages.maxY && p.x < screen.notchCenterX - viewModel.notchSize.width / 2
     }
 
     private var rawOffset: CGFloat = 0

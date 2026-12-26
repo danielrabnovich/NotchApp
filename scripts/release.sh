@@ -35,6 +35,18 @@ if ! git merge-base --is-ancestor HEAD "origin/$(git rev-parse --abbrev-ref HEAD
   echo "✗ Push this branch first (the release's commit isn't on GitHub yet)"; exit 1
 fi
 
+# macOS hides the notary login while the screen is locked, and notarizing comes after the tests and the
+# build: find out now. (A login that looks missing is almost always this; don't store it again.)
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+  if [ "$(ioreg -n Root -d1 -a | plutil -extract IOConsoleLocked raw - 2>/dev/null)" = "true" ]; then
+    echo "✗ The screen is locked, so notarizing can't sign in. Unlock the Mac, keep it unlocked, and run this again"; exit 1
+  fi
+  if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+    echo "✗ Can't sign in to Apple's notary service with \"$NOTARY_PROFILE\" (offline, or the login isn't stored):"
+    echo "  xcrun notarytool history --keychain-profile $NOTARY_PROFILE"; exit 1
+  fi
+fi
+
 # Home's snapshots against the baseline, when there is one and a debug-enabled NotchApp runs
 # (normally this build, swapped in). SKIP_SHOTS=1 skips it.
 if [ "${SKIP_SHOTS:-}" != "1" ] && [ -d .build/homeshots/baseline ]; then

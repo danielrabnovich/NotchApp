@@ -57,6 +57,8 @@ enum RouteClassifier {
         // "How to turn off wifi on iphone", "mute button on zoom not working", "open my resume": the
         // words of an action, but a question or a file. The model tells them apart.
         if guess.route == .actions, Self.asksRatherThanDoes(query) { return nil }
+        // "Mute swan", "stop snoring", "timer switch for outdoor lights": a control's word, about something else.
+        if guess.route == .actions, namesSomethingElse(query) { return nil }
         let l = query.lowercased()
         // "Enable dark mode in slack", "turn off updates on windows 11": somewhere else's switch.
         if guess.route == .actions, l.range(of: #"\b(in|on|for|with|from) (my |the )?"# + Router.elsewhere, options: .regularExpression) != nil { return nil }
@@ -108,6 +110,41 @@ enum RouteClassifier {
         let odds = recognizer.languageHypotheses(withMaximum: 3)
         return (odds[.english] ?? 0) > 0.15 || (odds.values.max() ?? 0) < 0.6
     }
+
+    /// Starts with a word for one of the Mac's controls (mute, stop, lock, timer…) but goes on to something
+    /// none of them work on. Those few verbs only ever take a short list of things, unlike "play", "open"
+    /// or "remind me to", so a word outside it means the request may be about anything: the model decides.
+    @MainActor
+    static func namesSomethingElse(_ query: String) -> Bool {
+        let l = query.lowercased().replacingOccurrences(of: "’", with: "'")
+        let start = #"^\s*((please|pls|can you|could you|just|hey|now)\s+)*"#
+        guard let verb = l.range(of: start + #"(turn (on|off|up|down)|(mute|unmute|silence|stop|pause|resume|lock|unlock|sleep|wake|restart|hide|skip|clear|empty|launch|timer|stopwatch|countdown|volume|brightness|enable|disable)\b)"#,
+                                 options: .regularExpression) else { return false }
+        // A timer can be for anything, once it says how long: "timer for tea 3 min".
+        if l[verb].hasSuffix("timer") || l[verb].hasSuffix("countdown"),
+           l.range(of: #"\d+\s*(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)\b"#, options: .regularExpression) != nil { return false }
+        let words = l[verb.upperBound...].split(whereSeparator: { !$0.isLetter && !$0.isNumber && $0 != "-" && $0 != "'" }).map(String.init)
+        return words.contains { word in
+            !controlled.contains(word) && word.first?.isNumber != true
+                && !AppIndex.shared.search(word, limit: 1).contains { $0.app.name.lowercased().split(separator: " ").contains(Substring(word)) }
+        }
+    }
+
+    /// What those verbs work on here, and the small words around it.
+    private static let controlled: Set<String> = Set("""
+        mac macbook computer laptop system screen screens display displays monitor keyboard sound sounds audio volume mic \
+        microphone speaker speakers headphones airpods output input music song songs track tracks playback podcast video media \
+        player playing notification notifications alert alerts banners timer timers alarm stopwatch pomodoro countdown \
+        recording recordings clipboard history trash bin downloads desktop dock icons task tasks todo todos to-do to-dos \
+        reminders shelf notch scratchpad notes window windows app apps tab tabs wifi wi-fi bluetooth airplane mode dark light \
+        focus dnd do not disturb night shift true tone low power battery saver airdrop hotspot vpn location brightness \
+        backlight caffeine caffeinate awake sleep call calls meeting camera teleprompter captions everything all other others \
+        the a an my this that these those it its me us and or to for in at on off up down of from by with until till after \
+        please pls now again then right just next previous last current whole entire both every completed done finished old \
+        half full max maximum min minimum percent bit little lot more less louder quieter brighter dimmer \
+        one two three five ten fifteen twenty thirty second seconds sec secs minute minutes mins hour hours hr hrs \
+        am pm noon midnight today tonight tomorrow morning afternoon evening while i i'm working
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// A question, a complaint or a search for something of theirs, though worded like a command.
     static func asksRatherThanDoes(_ query: String) -> Bool {
