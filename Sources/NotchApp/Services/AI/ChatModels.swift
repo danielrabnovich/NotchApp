@@ -210,6 +210,46 @@ enum ChatAttachments {
         return ChatAttachment(name: name, url: url, content: .text(trimmed ? String(clean.prefix(textLimit)) : clean), trimmed: trimmed)
     }
 
+    /// Files whose whole path is in a message, and the message without them. Dropping or pasting a file
+    /// into the text field types its path there; what's meant is the file. Only kinds a chat can read
+    /// count, and a path on its own stays as the message.
+    static func paths(in message: String) -> (text: String, files: [URL]) {
+        var rest = message[...]
+        var text = "", files: [URL] = []
+        while let slash = rest.firstIndex(of: "/") {
+            let startsWord = slash == rest.startIndex ? (text.last?.isWhitespace ?? true) : rest[rest.index(before: slash)].isWhitespace
+            if startsWord, let end = pathEnd(rest[slash...]) {
+                text += rest[..<slash]
+                files.append(URL(fileURLWithPath: String(rest[slash..<end])))
+                rest = rest[end...]
+            } else {
+                let next = rest.index(after: slash)
+                text += rest[..<next]
+                rest = rest[next...]
+            }
+        }
+        guard !files.isEmpty else { return (message, []) }
+        text = (text + rest).replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (text.isEmpty ? message : text, files)
+    }
+
+    /// Where the longest path to a readable file ends (names have spaces, so each word is tried).
+    private static func pathEnd(_ s: Substring) -> String.Index? {
+        let line = s.prefix { !$0.isNewline }.prefix(1024)
+        var end = line.endIndex
+        while end > line.startIndex {
+            let path = String(line[..<end])
+            var folder: ObjCBool = false
+            if let type = UTType(filenameExtension: (path as NSString).pathExtension),
+               [UTType.image, .pdf, .text, .json, .xml].contains(where: type.conforms(to:)),
+               FileManager.default.fileExists(atPath: path, isDirectory: &folder), !folder.boolValue { return end }
+            guard let space = line[..<end].lastIndex(where: \.isWhitespace) else { return nil }
+            end = space
+        }
+        return nil
+    }
+
     /// Text if it reads as text: UTF-8 (or Latin-1 for older files) with no NUL bytes near the start,
     /// which only binary files have.
     static func decodeText(_ data: Data) -> String? {

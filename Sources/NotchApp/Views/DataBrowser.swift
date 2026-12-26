@@ -1659,10 +1659,7 @@ private struct ChatsBrowser: View {
     /// Chats with every word searched for somewhere in them.
     private var found: [ChatStore.Saved] {
         guard !words.isEmpty else { return chats.history }
-        return chats.history.filter { chat in
-            let all = (chat.title + "\n" + chat.lines.map(\.text).joined(separator: "\n")).lowercased()
-            return words.allSatisfy { all.contains($0) }
-        }
+        return chats.history.filter { $0.matches(words) }
     }
 
     var body: some View {
@@ -1699,23 +1696,14 @@ private struct ChatsBrowser: View {
                 .background(Circle().fill(messageGradient))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(chat.title.isEmpty ? "Untitled" : chat.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    Text(chat.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(short(chat.updated)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.tertiary)
+                    Text(chat.updated.inList).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.tertiary)
                 }
                 Text(snippet(chat))
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
             }
         }
-    }
-
-    /// Today's time, a weekday this week, a date before that: as Messages' list has it.
-    private func short(_ date: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
-        if let week = calendar.date(byAdding: .day, value: -6, to: Date()), date > week { return date.formatted(.dateTime.weekday(.wide)) }
-        return date.formatted(.dateTime.month(.abbreviated).day())
     }
 
     /// The first answer, or with a search, the words around the first match.

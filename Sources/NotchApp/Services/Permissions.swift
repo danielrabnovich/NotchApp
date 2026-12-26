@@ -36,7 +36,7 @@ final class Permissions: ObservableObject {
                  level: .essential)
         case .screenRecording:
             Info(title: "Screen Recording", icon: "rectangle.dashed.badge.record", tint: .systemRed,
-                 unlocks: "Ask about the window in front, and Summarize page or email. Nothing is saved.",
+                 unlocks: "Ask about the window in front, and Summarize page or email. The picture is never saved.",
                  level: .recommended)
         case .files:
             Info(title: "Files & Folders", icon: "folder.fill", tint: .systemBlue,

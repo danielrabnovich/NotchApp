@@ -213,3 +213,135 @@ struct ChatAttachmentTests {
         #expect(blind.contains("“p.png”, which you can't see"))
     }
 }
+
+/// What a chat's follow-ups see: files whose path was typed, pictures sent before, a window that changed.
+@MainActor
+struct ChatContextTests {
+    private func file(_ name: String) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chat context \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name)
+        try Data("x".utf8).write(to: url)
+        return url
+    }
+
+    private func screen(_ text: String, title: String) -> ScreenContext {
+        ScreenContext(image: nil, appName: "Safari", bundleID: nil, windowTitle: title, location: nil, selection: nil,
+                      text: text, textSource: .accessibility)
+    }
+
+    @Test func aDroppedPathIsTheFile() throws {
+        let url = try file("CleanShot 2026-12-25 at 21.33.29.png")
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let before = ChatAttachments.paths(in: "\(url.path) This should be no right")
+        #expect(before.text == "This should be no right")
+        #expect(before.files.map(\.path) == [url.path])
+        let after = ChatAttachments.paths(in: "and/or this one \(url.path)")
+        #expect(after.text == "and/or this one")
+        #expect(after.files.map(\.path) == [url.path])
+        // Two at once, and one with nothing said.
+        #expect(ChatAttachments.paths(in: "\(url.path) \(url.path)").files.count == 2)
+        let alone = ChatAttachments.paths(in: url.path)
+        #expect(alone.text == url.path && alone.files.count == 1)
+    }
+
+    @Test func otherSlashesStayWords() {
+        for text in ["yes/no", "/Users is a folder", "see https://example.com/a.png", "/nowhere/at all.png", "/"] {
+            let found = ChatAttachments.paths(in: text)
+            #expect(found.text == text && found.files.isEmpty)
+        }
+    }
+
+    @Test func theLastPicturesCarryOn() {
+        func message(_ names: String...) -> ChatStore.Message {
+            var m = ChatStore.Message(role: .user, text: "q")
+            m.attachments = names.map { .init(name: $0, url: URL(fileURLWithPath: "/" + $0), content: .image(Data()), trimmed: false) }
+            return m
+        }
+        #expect(ChatStore.lastPictures([message("a.png"), message("b.png", "c.png"), message()]).map(\.name) == ["b.png", "c.png"])
+        #expect(ChatStore.lastPictures([message()]).isEmpty)
+    }
+
+    @Test func aChangedWindowIsToldApart() {
+        let first = screen("Card number", title: "Page 2"), next = screen("Which branch do you use?", title: "Page 3")
+        let changed = ScreenQuestion.prompt("No, right?", context: next, before: first)
+        #expect(changed.contains("When the conversation started"))
+        #expect(changed.contains("Card number"))
+        #expect(changed.hasSuffix("Which branch do you use?"))
+        #expect(!ScreenQuestion.prompt("q", context: first, before: first).contains("When the conversation started"))
+    }
+
+    @Test func attachedPicturesAreToldFromTheWindow() {
+        #expect(ScreenQuestion.pictureNote(window: true, attached: 0) == " (the image)")
+        #expect(ScreenQuestion.pictureNote(window: true, attached: 1).contains("the first image; the other one is a picture"))
+        #expect(ScreenQuestion.pictureNote(window: false, attached: 2).contains("the images are pictures"))
+    }
+
+    // MARK: The list of chats
+
+    private func answered(_ change: (inout AssistantStore.Job) -> Void = { _ in }) -> AssistantStore.Job {
+        var job = AssistantStore.Job(query: "red panda diet", route: .web)
+        job.typed = "red panda diet"
+        job.answer = "Bamboo."
+        job.state = .done
+        change(&job)
+        return job
+    }
+
+    @Test func answersInWordsAreKeptAndResultsAreNot() {
+        #expect(ChatStore.keeps(answered()))
+        #expect(ChatStore.keeps(answered { $0.route = .screen }))
+        #expect(!ChatStore.keeps(answered { $0.answer = nil }))
+        #expect(!ChatStore.keeps(answered { $0.typed = nil }))
+        #expect(!ChatStore.keeps(answered { $0.state = .failed("no") }))
+        #expect(!ChatStore.keeps(answered { $0.ranTitle = "Timer" }))
+        #expect(!ChatStore.keeps(answered { $0.fromPhone = true }))
+    }
+
+    @Test func titlesStayOnOneLine() {
+        #expect(ChatStore.oneLine("what goes\n\n  here?\t ok") == "what goes here? ok")
+        #expect(ChatStore.titleLine("/Users/me/My Files/Shot 1.png Is this no?") == "Shot 1.png Is this no?")
+        #expect(ChatStore.titleLine("yes/no at https://example.com/a/b") == "yes/no at https://example.com/a/b")
+        #expect(ChatStore.Saved(id: UUID(), title: " \n", updated: Date(), lines: []).name == "Untitled")
+    }
+
+    @Test func chatsAreGroupedByDay() {
+        let now = Calendar.current.date(bySettingHour: 12, minute: 0, second: 0, of: Date())!
+        let chats = [0.0, 0, 1, 3, 20, 90].map {
+            ChatStore.Saved(id: UUID(), title: "t", updated: now.addingTimeInterval(-$0 * 86_400), lines: [])
+        }
+        let days = ChatStore.days(chats.reversed(), now: now)
+        #expect(days.map(\.title) == ["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "Older"])
+        #expect(days.map(\.chats.count) == [2, 1, 1, 1, 1])
+    }
+}
+
+/// These write chats: only in a throwaway home (see `ScreenRenders`).
+@MainActor
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil)) struct ChatListTests {
+    @Test func followingUpGoesOnInTheSameChat() {
+        let store = ChatStore.shared
+        store.clearHistory()
+        store.newChat()
+        var job = AssistantStore.Job(query: "red panda diet", route: .web)
+        job.typed = "red panda diet"; job.answer = "Bamboo."; job.state = .done
+        store.keepAnswer(job)
+        store.keepAnswer(job)
+        #expect(store.history.map(\.id) == [job.id])
+        store.start(from: job)
+        #expect(store.history.map(\.id) == [job.id])
+        #expect(store.messages.count == 2)
+        // Asked again after being carried on: a chat of its own.
+        var again = AssistantStore.Job(query: "red panda diet", route: .web)
+        again.typed = job.typed; again.answer = "Mostly bamboo."; again.state = .done
+        store.keepAnswer(again)
+        #expect(store.history.map(\.id) == [again.id, job.id])
+        // Followed up from Search once more, after going further: nothing said since is lost.
+        store.newChat()
+        store.record(job.id, title: job.query, lines: (0..<4).map { .init(user: $0 % 2 == 0, text: "line \($0)") }, kind: ChatStore.Saved.search)
+        store.start(from: job)
+        #expect(store.messages.count == 4)
+        store.clearHistory()
+        store.newChat()
+    }
+}

@@ -14,22 +14,47 @@ enum ScreenQuestion {
         let answer: String
     }
 
-    static func answer(_ question: String, context: ScreenContext, history: [Exchange] = [],
+    /// The question as the model gets it, with what's on screen. `before` is the window as it was when
+    /// the conversation started, told apart when it has changed since.
+    static func prompt(_ question: String, context: ScreenContext, before: ScreenContext? = nil, history: [Exchange] = []) -> String {
+        var user = ""
+        if let before, before.text != context.text || before.windowTitle != context.windowTitle || before.selection != context.selection {
+            user += "When the conversation started, the window was different:\n"
+            if !before.header.isEmpty { user += before.header + "\n" }
+            if let selection = before.selection, before.hasSelection { user += "Selected text then: \(selection.prefix(3000))\n" }
+            user += "Text then:\n\(before.text.prefix(4000))\n\nThe window now:\n"
+        }
+        if !context.header.isEmpty { user += context.header + "\n\n" }
+        if let selection = context.selection, context.hasSelection { user += "Selected text:\n\(selection.prefix(6000))\n\n" }
+        for exchange in history.suffix(3) { user += "Earlier question: \(exchange.question)\nYour answer: \(exchange.answer.prefix(600))\n\n" }
+        let screenText = context.text.isEmpty ? "(no readable text)" : String(context.text.prefix(8000))
+        return user + "Question: \(question)\n\nText in \(context.isArea ? "the area" : "the window"):\n\(screenText)"
+    }
+
+    /// Which picture is which, when some were attached in the chat.
+    static func pictureNote(window: Bool, attached: Int) -> String {
+        guard attached > 0 else { return window ? " (the image)" : "" }
+        return window ? " (the first image; the \(attached == 1 ? "other one is a picture" : "\(attached) after it are pictures") the user attached)"
+            : " (as text only; \(attached == 1 ? "the image is a picture" : "the images are pictures") the user attached)"
+    }
+
+    /// `attached`: pictures added in the chat, shown after the window's. `live`: false when `context`
+    /// is from earlier and couldn't be looked at again.
+    static func answer(_ question: String, context: ScreenContext, before: ScreenContext? = nil, live: Bool = true,
+                       attached: [Data] = [], history: [Exchange] = [],
                        progress: @escaping @Sendable (String) async -> Void,
                        partial: @escaping @Sendable (String, [WebSource]) async -> Void) async throws -> (answer: String, sources: [WebSource]) {
         // The window goes to a cloud model only if Settings allows it; otherwise the local one reads it.
         let cloud = await AppSettings.shared.cloudScreenQuestions
         let vision = await OllamaClient.supportsVision(allowCloud: cloud)
         await progress(vision ? "Looking at \(context.appName ?? "your screen")" : "Reading \(context.appName ?? "your screen")")
-        let images = vision ? [context.image.flatMap { jpeg($0, maxSide: 1600) }].compactMap { $0 } : []
-        let screenText = context.text.isEmpty ? "(no readable text)" : String(context.text.prefix(8000))
+        let window = vision ? context.image.flatMap { jpeg($0, maxSide: 1600) } : nil
+        let attached = vision ? attached : []
+        let images = [window].compactMap { $0 } + attached
         let what = context.isArea ? "an area of the user's Mac screen that they picked on purpose (\"this\" means all of it)"
             : context.image == nil ? "the user's Mac screen" : "the window in front on the user's Mac"
-        var user = ""
-        if !context.header.isEmpty { user += context.header + "\n\n" }
-        if let selection = context.selection, context.hasSelection { user += "Selected text:\n\(selection.prefix(6000))\n\n" }
-        for exchange in history.suffix(3) { user += "Earlier question: \(exchange.question)\nYour answer: \(exchange.answer.prefix(600))\n\n" }
-        user += "Question: \(question)\n\nText in \(context.isArea ? "the area" : "the window"):\n\(screenText)"
+        let user = prompt(question, context: context, before: before, history: history)
+        let when = live ? "as it is right now" : "as it was at \(context.capturedAt.formatted(date: .omitted, time: .shortened)) (it may have changed since)"
 
         // Only where there's a quiz: given always, small models put "A." in front of everything.
         let quizRule = looksLikeQuiz(context.hasSelection ? (context.selection ?? "") : context.text)
@@ -39,12 +64,13 @@ enum ScreenQuestion {
             Only if the question needs outside facts you aren't sure of (recent events, scores, prices, specific figures), \
             don't guess: reply with ONLY these two lines and nothing else:
             SEARCH: <a concise search-engine query>
-            SCREEN: <one sentence on what's on screen that matters for the question>
+            SCREEN: <one sentence on what's on screen\(attached.isEmpty ? "" : " or in the attached pictures") that matters for the question>
 
             """ : ""
             let system = """
-            You can see \(what) as it is right now\(vision ? " (the image)" : ""), and its text\(context.textSource == .accessibility ? " as the app reports it" : ", read from the picture"), \
+            You can see \(what) \(when)\(pictureNote(window: window != nil, attached: attached.count)), and its text\(context.textSource == .accessibility ? " as the app reports it" : ", read from the picture"), \
             top to bottom. Answer their question about it. Today is \(Date().formatted(date: .complete, time: .omitted)).
+            \(attached.isEmpty ? "" : "- They attached pictures on purpose: look at those first. Where they differ from the window, go by the pictures.\n")\
             - If they selected text, "this" means the selection.
             \(quizRule)- An error or code: say what's wrong and how to fix it.
             - Summarize / explain / translate / rewrite: do exactly that, nothing else.
@@ -104,9 +130,9 @@ enum ScreenQuestion {
     @MainActor static var privacyLine: String {
         let s = AppSettings.shared
         if s.aiProvider.isCloud, s.cloudScreenQuestions, CloudLLM.active != nil || s.aiProvider.cliTool != nil {
-            return "Sent to \(s.aiProvider.shortName) · nothing is saved"
+            return "Sent to \(s.aiProvider.shortName) · the picture isn’t saved"
         }
-        return "Only on this Mac · nothing is saved"
+        return "Only on this Mac · the picture isn’t saved"
     }
 
     /// A SEARCH line that isn't a query: "[No search needed - all info is in the window]", "none", "N/A".

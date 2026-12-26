@@ -38,6 +38,7 @@ final class ChatWindow {
 
     func close() {
         ChatStore.shared.stop()
+        ChatStore.shared.browsing = false
         panel?.orderOut(nil)
     }
 
@@ -87,6 +88,8 @@ private final class ChatPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 
     override func cancelOperation(_ sender: Any?) {
+        // Esc in the list of chats goes back to the conversation first.
+        if ChatStore.shared.browsing { return ChatStore.shared.browsing = false }
         ChatWindow.shared.close()
     }
 
@@ -181,7 +184,7 @@ private struct ChipButtonStyle: ButtonStyle {
     }
 }
 
-private struct ChatView: View {
+struct ChatView: View {
     @EnvironmentObject private var chat: ChatStore
     @EnvironmentObject private var settings: AppSettings
     @State private var draft = ""
@@ -200,8 +203,12 @@ private struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if chat.messages.isEmpty { empty } else { messages }
-            input
+            if chat.browsing {
+                ChatHistoryList(gutter: gutter, fieldRadius: fieldRadius)
+            } else {
+                if chat.messages.isEmpty { empty } else { messages }
+                input
+            }
         }
         .background(TrayGlass(look: DynamicGlass.Look(amount: settings.glassAmount), glass: settings.usesGlass, radius: radius, minShade: 0.93))
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .circular))
@@ -237,26 +244,27 @@ private struct ChatView: View {
         .onAppear { focused = true }
         // A new or reopened conversation: the keys go straight to the field.
         .onChange(of: chat.title) { _, _ in focused = true }
+        .onChange(of: chat.browsing) { _, browsing in if !browsing { Task { focused = true } } }
     }
 
     /// The buttons line up with the field's edges below; the title is centred on the window,
     /// whatever the buttons on either side add up to.
     private var header: some View {
         HStack(spacing: 2) {
-            historyMenu
+            historyButton
             Spacer(minLength: 0)
             Button { chat.newChat(); focused = true } label: { Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
                 .named("New chat")
-                .disabled(chat.messages.isEmpty)
+                .disabled(chat.messages.isEmpty && !chat.browsing)
             Button { ChatWindow.shared.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
                 .named("Close (Esc)")
         }
         .overlay {
-            Text(chat.title.isEmpty ? "New Chat" : chat.title)
+            Text(chat.browsing ? "Chats" : chat.title.isEmpty ? "New Chat" : ChatStore.titleLine(chat.title))
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(chat.title.isEmpty ? 0.5 : 0.85))
+                .foregroundStyle(.white.opacity(chat.title.isEmpty && !chat.browsing ? 0.5 : 0.85))
                 .lineLimit(1)
                 .contentTransition(.opacity)
                 .animation(.easeOut(duration: 0.2), value: chat.title)
@@ -271,33 +279,15 @@ private struct ChatView: View {
         .background(WindowDragArea())
     }
 
-    /// Earlier conversations, newest first.
-    private var historyMenu: some View {
-        Menu {
-            if chat.history.isEmpty {
-                Text("No earlier chats")
-            } else {
-                ForEach(chat.history.prefix(30)) { saved in
-                    Button {
-                        chat.open(saved)
-                    } label: {
-                        Text((saved.isGuide ? "Guide: " : "") + (saved.title.isEmpty ? "Untitled" : saved.title))
-                        Text(saved.updated.formatted(.relative(presentation: .named)))
-                    }
-                }
-                Divider()
-                Button("Copy This Chat", action: copyAll).disabled(chat.messages.isEmpty)
-                Button("Clear History", role: .destructive) { chat.clearHistory() }
-            }
-        } label: {
-            Image(systemName: "clock.arrow.circlepath").font(.system(size: 11, weight: .medium))
+    /// Earlier conversations, in place of this one until one is picked.
+    private var historyButton: some View {
+        Button { withAnimation(.easeOut(duration: 0.18)) { chat.browsing.toggle() } } label: {
+            Image(systemName: chat.browsing ? "chevron.left" : "clock.arrow.circlepath")
+                .font(.system(size: 11, weight: chat.browsing ? .bold : .medium))
+                .contentTransition(.symbolEffect(.replace))
         }
-        // A button-style menu, so it sits and lights up exactly like the buttons opposite.
-        .menuStyle(.button)
         .buttonStyle(NotchIconButtonStyle(size: button))
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Earlier chats")
+        .named(chat.browsing ? "Back (Esc)" : "Earlier chats")
     }
 
     private var empty: some View {
@@ -480,13 +470,6 @@ private struct ChatView: View {
         guard !chat.isRunning, canSend else { return }
         chat.send(draft)
         draft = ""
-    }
-
-    private func copyAll() {
-        let text = chat.messages.map { ($0.role == .user ? "> " : "") + $0.text }.joined(separator: "\n\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        Haptics.tap()
     }
 }
 

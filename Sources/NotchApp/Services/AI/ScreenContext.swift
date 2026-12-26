@@ -68,7 +68,11 @@ extension ScreenContext {
         // Accessibility first (fast, and it names the window the picture should be of).
         let ax = await Task.detached(priority: .userInitiated) { app.map { AXReader.read(pid: $0.processIdentifier) } ?? nil }.value
         let image = try await captureImage(windowID: ax?.windowID, pid: app?.processIdentifier)
+        return await reading(image, ax: ax, app: app)
+    }
 
+    /// The window's words, with its picture.
+    private static func reading(_ image: CGImage?, ax: AXReader.Result?, app: NSRunningApplication?) async -> ScreenContext {
         // Enough real text from Accessibility? Otherwise (pictures, canvases, PDFs, some apps
         // expose nothing) read the picture.
         var text = ax?.text ?? ""
@@ -83,6 +87,17 @@ extension ScreenContext {
         return ScreenContext(image: image, pid: app?.processIdentifier, appName: app?.localizedName, bundleID: app?.bundleIdentifier,
                              windowTitle: ax?.title, location: ax?.location, selection: ax?.selection,
                              text: text, textSource: source)
+    }
+
+    /// The same app's window as it is now, for a follow-up: the page may have changed since. Nil when
+    /// there's nothing to look at again (a picked area, or its app or window is gone); never another
+    /// app's window, nor the whole display, which the conversation wasn't about.
+    func now() async -> ScreenContext? {
+        guard !isArea, let pid, CGPreflightScreenCaptureAccess(),
+              let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated, app.bundleIdentifier == bundleID else { return nil }
+        let ax = await Task.detached(priority: .userInitiated) { AXReader.read(pid: pid) }.value
+        guard let image = try? await Self.captureImage(windowID: ax?.windowID, pid: pid, orDisplay: false) else { return nil }
+        return await Self.reading(image, ax: ax, app: app)
     }
 
     /// "Ask about an area": the system's own area picker (drag, or Space for a window), then the
@@ -133,12 +148,14 @@ extension ScreenContext {
         FrontmostTracker.shared.userApp
     }
 
-    /// The window by its ID (or the app's largest on-screen window), else the display under the pointer.
-    private static func captureImage(windowID: CGWindowID?, pid: pid_t?) async throws -> CGImage? {
+    /// The window by its ID (or the app's largest on-screen window), else the display under the pointer
+    /// (nil without `orDisplay`).
+    private static func captureImage(windowID: CGWindowID?, pid: pid_t?, orDisplay: Bool = true) async throws -> CGImage? {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
         let window = content.windows.first { windowID != nil && $0.windowID == windowID }
             ?? content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 && $0.frame.width > 120 }
                 .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        if window == nil, !orDisplay { return nil }
         let config = SCStreamConfiguration()
         config.showsCursor = false
         let filter: SCContentFilter

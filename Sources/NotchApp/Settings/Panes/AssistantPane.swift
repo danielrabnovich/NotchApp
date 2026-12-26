@@ -102,7 +102,7 @@ struct AssistantPane: View {
             }
             Section {
                 ToggleRow("Answer questions about your screen",
-                          subtitle: "“What’s the answer to this question” (or Ask about this) looks at the window in front. It’s never saved.",
+                          subtitle: "“What’s the answer to this question” (or Ask about this) looks at the window in front. The picture is never saved; the answer is kept in your chats.",
                           isOn: $s.screenQuestions)
                 if s.screenQuestions, s.route(for: .search).provider.isCloud {
                     let name = s.route(for: .search).provider.shortName

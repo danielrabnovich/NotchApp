@@ -18,7 +18,7 @@ Scratchpad changes from workflows and the floating editor follow your existing i
 | Themes, workflows and layouts | NotchApp’s local preferences | Unencrypted. Includes workflow text, selected app identifiers and window IDs, positions and sizes. Layouts store no window titles or screenshots. |
 | Snippets and quicklinks | NotchApp’s local preferences | Unencrypted. Copying a snippet puts it on the system clipboard. Opening a quicklink sends the URL and substituted search terms to your browser and the chosen site. |
 | Clipboard history (off until you turn it on) | `~/Library/Application Support/NotchApp/Clipboard` | Encrypted (AES-GCM) with a key in your login Keychain |
-| Chats with Search | `~/Library/Application Support/NotchApp/Chats.json` | Encrypted |
+| Chats, and questions answered in Search | `~/Library/Application Support/NotchApp/Chats.json` | Encrypted |
 | Call recordings and transcripts (only when you ask NotchApp to record) | `~/Library/Application Support/NotchApp/Meetings` | Encrypted once the call has been transcribed |
 | Recall: what was on screen (off until you turn it on) | `~/Library/Application Support/NotchApp/Recall` | Pictures and text encrypted; a search index of words stays on disk so Recall can search them |
 | Tasks, notes, the scratchpad, the Shelf, settings | `~/Library/Application Support/NotchApp`, NotchApp's preferences | Readable only by your macOS account |
@@ -27,7 +27,7 @@ Scratchpad changes from workflows and the floating editor follow your existing i
 
 Recall never captures password managers, private browser windows or a screen you're sharing, and you
 can pause it or erase it at any time. Screen questions ("what's this error") capture the screen in
-memory and never save it. Clipboard history skips anything a password manager marks as private.
+memory and never save it; the question and its answer are kept with your chats. Clipboard history skips anything a password manager marks as private.
 
 Settings › About › **Uninstall NotchApp** removes everything above (when you tick "Also erase my
 NotchApp data") and undoes every change NotchApp made to your Mac.

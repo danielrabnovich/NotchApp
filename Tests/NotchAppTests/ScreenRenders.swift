@@ -81,6 +81,47 @@ import Testing
         await notch("tab-ask") { AskView(viewModel: model) }
     }
 
+    /// The chat window: its list of earlier chats (long, many-line and odd titles included), and a conversation.
+    @Test(.enabled(if: only == nil || only == "chat")) func chat() async {
+        let store = ChatStore.shared
+        func window(_ name: String, _ size: CGSize = CGSize(width: 480, height: 540)) async {
+            await draw("chat-" + name, size: size, ChatView().environmentObject(store).notchEnvironment().background(Color.gray))
+        }
+        store.clearHistory()
+        store.newChat()
+        store.browsing = true
+        await window("history-empty")
+        let long = "what am I supposed to put here\n\nI have the form open and it asks for a number I can't find anywhere, and the page before it asked for the same one"
+        let day: TimeInterval = 86_400
+        let chats: [(String, String, TimeInterval, String)] = [
+            ("old one from last year", "It was the second one.", 400 * day, "chat"), ("Paint for the hallway", "Warm white, eggshell.", 40 * day, "chat"),
+            ("Rename the invoices", "Renamed 12 files.", 12 * day, ChatStore.Saved.guide), ("red panda diet", "Mostly bamboo [1], about 1 to 2 kg a day [2].", 3 * day, ChatStore.Saved.search),
+            ("/Users/someone/Documents/Mac/Cleanshot/CleanShot 2026-12-25 at 21.33.29.png This should be no right", "I can’t see the question.\nCould you add it?", day, "chat"),
+            ("", "An answer with no title.", 60, "chat"), (long, "It’s the number printed on the back of the card.\n\n• Look under the barcode", 30, ChatStore.Saved.search),
+        ]
+        for c in chats {
+            store.record(UUID(), title: c.0, lines: [.init(user: true, text: c.0.isEmpty ? "?" : c.0), .init(user: false, text: c.1)],
+                         kind: c.3, updated: Date().addingTimeInterval(-c.2))
+        }
+        await window("history")
+        await window("history-narrow", CGSize(width: 360, height: 320))
+        store.open(store.history[0])
+        await window("conversation")
+        func list(_ name: String, _ list: ChatHistoryList) async {
+            await draw("chat-list-" + name, size: CGSize(width: 360, height: 320),
+                       list.environmentObject(store).foregroundStyle(.white).background(Color.black).environment(\.colorScheme, .dark).notchEnvironment())
+        }
+        await list("selected", ChatHistoryList(gutter: 10, fieldRadius: 17, selected: store.history[0].id))
+        await list("clearing", ChatHistoryList(gutter: 10, fieldRadius: 17, clearing: true))
+        await list("search", ChatHistoryList(gutter: 10, fieldRadius: 17, query: "panda"))
+        await list("no-match", ChatHistoryList(gutter: 10, fieldRadius: 17, query: "zebra"))
+        await draw("chat-list-hover", size: CGSize(width: 360, height: 60),
+                   ChatHistoryRow(saved: store.history[0], selected: false, open: {}, delete: {}, hovering: true)
+                       .foregroundStyle(.white).background(Color.black).environment(\.colorScheme, .dark).notchEnvironment())
+        store.clearHistory()
+        store.newChat()
+    }
+
     @Test(.enabled(if: only == nil || only == "search")) func search() async {
         let store = AssistantStore.shared
         func result(_ name: String, height: CGFloat = 230, _ make: (inout AssistantStore.Job) -> Void) async {

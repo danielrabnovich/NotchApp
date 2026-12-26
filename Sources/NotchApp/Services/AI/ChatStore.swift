@@ -4,7 +4,7 @@ import SwiftUI
 /// A Search answer carried on as a conversation, in its own small window (`ChatWindow`): ask a
 /// follow-up, add what was missing, or have the last reply done again, without starting over.
 /// Follow-ups see the whole conversation; the model searches the web again when it needs facts it
-/// doesn't have, and a chat that started from the screen keeps looking at that screen.
+/// doesn't have, and a chat that started from the screen looks at that app's window again each time.
 @MainActor
 final class ChatStore: ObservableObject {
     static let shared = ChatStore()
@@ -25,6 +25,8 @@ final class ChatStore: ObservableObject {
         var by: Answerer?
         /// Files sent with a message of yours (their names show under it; the contents go to the model).
         var attachments: [ChatAttachment] = []
+        /// Files sent with it that are still to be read.
+        var unread: [URL] = []
         /// Names of files that went with it, for a conversation brought back from the history.
         var fileNames: [String] = []
         /// What of the files the model got, for later turns to remember.
@@ -40,6 +42,8 @@ final class ChatStore: ObservableObject {
     @Published private(set) var title = ""
     /// Earlier conversations, newest first (kept in Application Support, on this Mac).
     @Published private(set) var history: [Saved] = []
+    /// The list of earlier chats is showing in the window, in place of the conversation.
+    @Published var browsing = false
     /// The conversation showing, as it's kept in `history` (nil until it has something to keep).
     private var conversationID: UUID?
 
@@ -58,12 +62,52 @@ final class ChatStore: ObservableObject {
         var title: String
         var updated: Date
         var lines: [Line]
-        /// Where it was had: nil for the chat window, "guide" for Guide. (Optional, so files
+        /// Where it was had: nil for the chat window, "guide" for Guide, "search" for an answer in Search
+        /// not carried on yet. (Optional, so files
         /// written before it read as they are, and older builds skip it.)
         var kind: String? = nil
 
         var isGuide: Bool { kind == Self.guide }
         static let guide = "guide"
+        static let search = "search"
+
+        /// The title on one line: a pasted paragraph is a title too.
+        var name: String {
+            let name = ChatStore.titleLine(title)
+            return name.isEmpty ? "Untitled" : name
+        }
+
+        /// How the first reply starts.
+        var preview: String { ChatStore.oneLine(ChatStore.uncited(String((lines.first { !$0.user }?.text ?? "").prefix(600)))) }
+
+        func matches(_ words: [Substring]) -> Bool {
+            guard !words.isEmpty else { return true }
+            let all = (title + "\n" + lines.map(\.text).joined(separator: "\n")).lowercased()
+            return words.allSatisfy { all.contains($0) }
+        }
+    }
+
+    /// Text run together on one line, for a row in a list.
+    nonisolated static func oneLine(_ text: String) -> String {
+        text.prefix(1000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// A title as a list shows it: a file's whole path is just its name.
+    nonisolated static func titleLine(_ title: String) -> String {
+        oneLine(title).replacingOccurrences(of: #"(^|\s)/(?:[^/]+/)+(?=[^/\s])"#, with: "$1", options: .regularExpression)
+    }
+
+    /// Chats under the day they were last used, newest first.
+    static func days(_ chats: [Saved], now: Date = Date()) -> [(title: String, chats: [Saved])] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        var out: [(title: String, chats: [Saved])] = []
+        for chat in chats.sorted(by: { $0.updated > $1.updated }) {
+            let ago = calendar.dateComponents([.day], from: calendar.startOfDay(for: chat.updated), to: today).day ?? 0
+            let title = ago <= 0 ? "Today" : ago == 1 ? "Yesterday" : ago < 7 ? "Previous 7 Days" : ago < 30 ? "Previous 30 Days" : "Older"
+            if out.last?.title == title { out[out.count - 1].chats.append(chat) } else { out.append((title, [chat])) }
+        }
+        return out
     }
 
     /// Whether the saved history has been read (or found missing): until then it isn't written,
@@ -98,7 +142,10 @@ final class ChatStore: ObservableObject {
     /// Something to tell you plainly: a file too big to add, pictures the model can't see.
     @Published var notice: String?
 
-    /// The screen the conversation is about, when it started from one.
+    /// Files being read for the next message.
+    private var reading: [URL] = []
+
+    /// The screen the conversation is about, as it was when it started from one.
     private var screen: ScreenContext?
     private var task: Task<Void, Never>?
     /// Replies stopped mid-search: a search's late updates mustn't set them running again.
@@ -113,17 +160,47 @@ final class ChatStore: ObservableObject {
 
     /// Starts a conversation from a Search answer (its question, answer and sources).
     func start(from job: AssistantStore.Job) {
+        // Carried on before: it goes on from there, rather than starting over and losing the rest.
+        if conversationID == job.id, !messages.isEmpty { browsing = false; return }
+        let seen = job.route == .screen ? AssistantStore.shared.lastScreen : nil
+        if let saved = history.first(where: { $0.id == job.id }), saved.lines.count > 2 {
+            open(saved)
+            screen = seen
+            return
+        }
         task?.cancel()
         title = job.actionTitle ?? job.query
-        screen = job.route == .screen ? AssistantStore.shared.lastScreen : nil
-        conversationID = nil
+        screen = seen
+        // The one its answer was kept under.
+        conversationID = job.id
+        messages = Self.exchange(job)
+        resetChoices()
+        keep()
+    }
+
+    /// A Search question and its answer, as a conversation has them.
+    private static func exchange(_ job: AssistantStore.Job) -> [Message] {
         var reply = Message(role: .assistant, text: "")
         reply.show(job)
         // A written answer came from Search's model.
         if job.answer?.isEmpty == false { reply.by = Answerer(AppSettings.shared.route(for: .search)) }
-        messages = [Message(role: .user, text: job.actionTitle ?? job.query), reply]
-        resetChoices()
-        keep()
+        return [Message(role: .user, text: job.actionTitle ?? job.query), reply]
+    }
+
+    /// Whether an answer in Search goes in the chat list by itself: a typed question answered in words.
+    /// Files, timers and the like are results, not conversations; Guide keeps its own.
+    static func keeps(_ job: AssistantStore.Job) -> Bool {
+        canContinue(job) && job.typed != nil && job.answer?.isEmpty == false && job.ranTitle == nil && job.route != nil
+            && !job.fromPhone
+    }
+
+    /// Puts an answer from Search in the chat list, to come back to. Asked again before it was
+    /// carried on, the new answer takes the old one's place.
+    func keepAnswer(_ job: AssistantStore.Job) {
+        guard Self.keeps(job), !history.contains(where: { $0.id == job.id }) else { return }
+        let title = job.actionTitle ?? job.query
+        history.removeAll { $0.kind == Saved.search && $0.title.lowercased() == title.lowercased() }
+        record(job.id, title: title, lines: Self.lines(Self.exchange(job)), kind: Saved.search)
     }
 
     /// Starts a conversation from a question already answered elsewhere (Ask about this).
@@ -153,7 +230,9 @@ final class ChatStore: ObservableObject {
     private func resetChoices() {
         pinned = nil
         attachments = []
+        reading = []
         notice = nil
+        browsing = false
     }
 
     /// Switches this conversation's model (nil: back to Search's). The conversation carries on.
@@ -179,28 +258,41 @@ final class ChatStore: ObservableObject {
 
     /// Reads files to go with the next message; says plainly what can't be added and why.
     func attach(_ urls: [URL]) {
-        let urls = urls.filter { url in !attachments.contains { $0.url == url } }
+        let urls = urls.filter { url in !reading.contains(url) && !attachments.contains { $0.url == url } }
         guard !urls.isEmpty else { return }
-        let room = ChatAttachments.maxFiles - attachments.count
+        let room = max(ChatAttachments.maxFiles - attachments.count - reading.count, 0)
+        let taken = Array(urls.prefix(room))
+        reading += taken
         Task {
-            let results = await Task.detached(priority: .userInitiated) {
-                urls.prefix(max(room, 0)).map { url in Result { try ChatAttachments.load(url) } }
-            }.value
-            var problems: [String] = []
-            for result in results {
-                switch result {
-                case .success(let attachment):
-                    attachments.append(attachment)
-                    if attachment.trimmed {
-                        problems.append("“\(attachment.name)” is long, so only its first \(ChatAttachments.textLimit.formatted()) characters go to the model.")
-                    }
-                case .failure(let error):
-                    problems.append(error.localizedDescription)
-                }
-            }
+            var (loaded, problems) = await Self.read(taken)
+            // Sent (or a new chat begun) before they were read: that message reads them itself.
+            loaded.removeAll { !reading.contains($0.url) }
+            guard taken.isEmpty || taken.contains(where: reading.contains) else { return }
+            reading.removeAll(where: taken.contains)
+            attachments += loaded
             if urls.count > room { problems.append("A chat message takes up to \(ChatAttachments.maxFiles) files.") }
             notice = problems.isEmpty ? nil : problems.joined(separator: " ")
         }
+    }
+
+    /// Reads files off the main thread, with what to say about any that can't go, or not whole.
+    private static func read(_ urls: [URL]) async -> (loaded: [ChatAttachment], problems: [String]) {
+        let results = await Task.detached(priority: .userInitiated) {
+            urls.map { url in Result { try ChatAttachments.load(url) } }
+        }.value
+        var loaded: [ChatAttachment] = [], problems: [String] = []
+        for result in results {
+            switch result {
+            case .success(let attachment):
+                loaded.append(attachment)
+                if attachment.trimmed {
+                    problems.append("“\(attachment.name)” is long, so only its first \(ChatAttachments.textLimit.formatted()) characters go to the model.")
+                }
+            case .failure(let error):
+                problems.append(error.localizedDescription)
+            }
+        }
+        return (loaded, problems)
     }
 
     func removeAttachment(_ id: UUID) {
@@ -211,6 +303,8 @@ final class ChatStore: ObservableObject {
     /// Brings back an earlier conversation, to read or carry on. (The screen it may have been
     /// about isn't kept, so follow-ups go by what was said.)
     func open(_ saved: Saved) {
+        // Already the one in the window: back to it as it is.
+        if saved.id == conversationID, !messages.isEmpty { browsing = false; return }
         stop()
         conversationID = saved.id
         title = saved.title
@@ -242,11 +336,11 @@ final class ChatStore: ObservableObject {
 
     /// Keeps a conversation had somewhere else (Guide) in the history, at the top, as it is now:
     /// called again with the same id as it goes on. The chat window's own conversation is untouched.
-    func record(_ id: UUID, title: String, lines: [Saved.Line], kind: String) {
+    func record(_ id: UUID, title: String, lines: [Saved.Line], kind: String, updated: Date = Date()) {
         let lines = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !lines.isEmpty else { return }
         history.removeAll { $0.id == id }
-        history.insert(Saved(id: id, title: title, updated: Date(), lines: lines, kind: kind), at: 0)
+        history.insert(Saved(id: id, title: title, updated: updated, lines: lines, kind: kind), at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
         writeHistory()
     }
@@ -266,10 +360,15 @@ final class ChatStore: ObservableObject {
     func send(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isRunning else { return }
-        if title.isEmpty { title = text }
-        var message = Message(role: .user, text: text)
+        // A command keeps its path ("open /Users/…"); otherwise a path to a file is that file, attached.
+        let (words, typed) = Self.isCommand(text) ? (text, []) : ChatAttachments.paths(in: text)
+        if title.isEmpty { title = words }
+        var message = Message(role: .user, text: words)
         message.attachments = attachments
+        let new = typed.filter { url in !reading.contains(url) && !attachments.contains { $0.url == url } }
+        message.unread = Array((reading + new).prefix(max(ChatAttachments.maxFiles - attachments.count, 0)))
         attachments = []
+        reading = []
         notice = nil
         messages.append(message)
         reply()
@@ -294,20 +393,24 @@ final class ChatStore: ObservableObject {
 
     nonisolated static let historyURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("NotchApp/Chats.json")
-    private static let historyLimit = 100
+    private static let historyLimit = 300
 
-    /// Puts the conversation as it is now at the top of the history.
-    private func keep() {
-        let lines = messages.filter { !$0.isRunning && !$0.text.isEmpty }.map { m in
+    private static func lines(_ messages: [Message]) -> [Saved.Line] {
+        messages.filter { !$0.isRunning && !$0.text.isEmpty }.map { m in
             Saved.Line(user: m.role == .user, text: m.text,
                        sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) },
                        by: m.by, files: m.files.isEmpty ? nil : m.files)
         }
+    }
+
+    /// Puts the conversation as it is now at the top of the history.
+    private func keep() {
+        let lines = Self.lines(messages)
         guard lines.contains(where: { !$0.user }) else { return }
         let id = conversationID ?? UUID()
         conversationID = id
         // A Guide conversation carried on in the window stays marked as one.
-        let kind = history.first { $0.id == id }?.kind
+        let kind = history.first { $0.id == id }?.isGuide == true ? Saved.guide : nil
         history.removeAll { $0.id == id }
         history.insert(Saved(id: id, title: title, updated: Date(), lines: lines, kind: kind), at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
@@ -330,7 +433,7 @@ final class ChatStore: ObservableObject {
     private func reply() {
         guard let asked = messages.lastIndex(where: { $0.role == .user }) else { return }
         let question = messages[asked].text
-        let files = messages[asked].attachments
+        let sent = messages[asked].attachments, unread = messages[asked].unread
         // Everything before the latest question, oldest first.
         let earlier = Array(messages.dropLast())
         messages.append(Message(role: .assistant, text: "", state: .running("Thinking")))
@@ -350,6 +453,17 @@ final class ChatStore: ObservableObject {
                 await MainActor.run { ChatStore.shared.update(id) { $0.text = text; if !sources.isEmpty { $0.sources = sources } } }
             }
             do {
+                var files = sent
+                var left: [String] = []
+                if !unread.isEmpty {
+                    let (loaded, problems) = await Self.read(unread)
+                    try Task.checkCancellation()
+                    files += loaded
+                    left = problems
+                    let all = files
+                    update(askedID) { $0.attachments = all; $0.unread = [] }
+                    if !left.isEmpty { notice = left.joined(separator: " ") }
+                }
                 // "Actually, use Guide", "try Recall": the request before, sent there instead.
                 if files.isEmpty, let target = SearchReroute.parse(question),
                    let original = earlier.last(where: { $0.role == .user && SearchReroute.parse($0.text) == nil })?.text {
@@ -372,14 +486,15 @@ final class ChatStore: ObservableObject {
                 // The files go along with the question, the pictures only to a model that can see.
                 var asking = question
                 var images: [Data] = []
+                // A screen's chat goes to a cloud model only if Settings allows it, its pictures too.
+                let cloud = screen == nil || AppSettings.shared.cloudScreenQuestions
                 if !files.isEmpty {
                     guard available else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
-                    let canSee = files.contains(where: \.isImage) ? await OllamaClient.supportsVision() : false
+                    let canSee = files.contains(where: \.isImage) ? await OllamaClient.supportsVision(allowCloud: cloud) : false
                     let packed = ChatAttachments.pack(files, canSee: canSee)
                     asking = ChatAttachments.message(question, packed)
                     images = packed.images
                     update(askedID) { $0.attachedText = packed.text.isEmpty ? nil : packed.text }
-                    var left: [String] = []
                     if !packed.skippedImages.isEmpty {
                         let names = packed.skippedImages.map { "“\($0)”" }.joined(separator: ", ")
                         left.append(canSee ? "Only \(ChatAttachments.maxImages) pictures go with a message: \(names) stayed behind."
@@ -390,10 +505,23 @@ final class ChatStore: ObservableObject {
                     }
                     if !left.isEmpty { notice = left.joined(separator: " ") }
                 }
+                // "And the box below it?": the pictures sent last are still what it's about.
+                if images.isEmpty, !files.contains(where: \.isImage), available {
+                    let last = Self.lastPictures(earlier)
+                    if !last.isEmpty, await OllamaClient.supportsVision(allowCloud: cloud) {
+                        images = ChatAttachments.pack(last, canSee: true).images
+                        asking += "\n\n(Shown again with this message, from earlier in the conversation: \(last.prefix(images.count).map(\.name).joined(separator: ", ")).)"
+                    }
+                }
                 if let screen {
-                    // About the screen it started from: that window, with what's been asked of it.
+                    // About the screen it started from: that app's window as it is now, with what's been
+                    // asked of it, and what it showed at first if that has changed.
                     guard available else { throw OllamaClient.OllamaError(message: AssistantStore.needsModel) }
-                    let (text, sources) = try await ScreenQuestion.answer(asking, context: screen, history: Self.exchanges(earlier),
+                    let now = await screen.now()
+                    try Task.checkCancellation()
+                    DebugHooks.log("Chat: screen \(now == nil ? "as it was" : "looked at again"), \(images.count) attached pictures")
+                    let (text, sources) = try await ScreenQuestion.answer(asking, context: now ?? screen, before: now == nil ? nil : screen,
+                                                                          live: now != nil, attached: images, history: Self.exchanges(earlier),
                                                                           progress: progress, partial: partial)
                     try Task.checkCancellation()
                     update(id) { $0.text = text; $0.sources = sources; $0.state = .done }
@@ -445,11 +573,18 @@ final class ChatStore: ObservableObject {
         change(&messages[i])
     }
 
+    /// The pictures of the latest message that had any.
+    static func lastPictures(_ messages: [Message]) -> [ChatAttachment] {
+        messages.last { $0.attachments.contains(where: \.isImage) }?.attachments.filter(\.isImage) ?? []
+    }
+
     /// Questions and their answers, for the screen answerer's memory.
     private static func exchanges(_ messages: [Message]) -> [ScreenQuestion.Exchange] {
         stride(from: 0, to: messages.count - 1, by: 2).compactMap { i in
             guard messages[i].role == .user, messages[i + 1].role == .assistant else { return nil }
-            return .init(question: messages[i].text, answer: messages[i + 1].text)
+            let files = messages[i].attachedText.map { "\n(Files the user attached:\n\($0.prefix(3000)))" }
+                ?? (messages[i].files.isEmpty ? "" : " (Attached: \(messages[i].files.joined(separator: ", ")))")
+            return .init(question: messages[i].text + files, answer: messages[i + 1].text)
         }
     }
 

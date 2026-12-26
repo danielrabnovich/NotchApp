@@ -27,7 +27,7 @@ ask a question, do a sum, or tell it to do something. Hover and start typing.
 <img src="docs/screenshots/search-web.webp" alt="A web answer about the Golden Gate Bridge with three numbered sources" width="700">
 
 - **Files** from vague descriptions: who you sent it to, roughly when, what kind of file, even what a picture shows or the text in a screenshot. Preview it (⌘Y), open it, or put it on the Shelf.
-- **Web answers** written from the top pages, with numbered sources you can open or save. Follow up, or carry it on as a **chat** (⌘↩, or ⌃⌥N for a new one) in its own window.
+- **Web answers** written from the top pages, with numbered sources you can open or save. Follow up, or carry it on as a **chat** (⌘↩, or ⌃⌥N for a new one) in its own window. Every answer is kept in the chat list, by day and searchable.
 - **Instant answers as you type**: maths, percentages, units, currencies, time zones and day counts. No model needed.
 - **Apps and files as you type**, fuzzy-matched and learning what you open. **⌘K** on a result lists everything you can do with it: open with, show in Finder, copy the path, Get Info, quit, force quit or uninstall an app, AirDrop a file.
 - **Emoji and symbols**: type `:` (or press ⌃⌥E), then a word. Skin tones, most-used first, and the symbols people look for that aren't emoji (⌘ ⌥ ⇧ ↩ ✓ ° €).

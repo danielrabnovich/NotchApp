@@ -265,7 +265,7 @@ final class AssistantStore: ObservableObject {
         var recall: RecallAnswer?
         /// Proposed commands for the user to review (the actions route).
         var plan: CommandPlanner.Plan?
-        /// What the screen looked like, for a question about it (a small preview; nothing is saved).
+        /// What the screen looked like, for a question about it (a small preview, never saved).
         var screen: NSImage?
         /// Sent from the iPhone.
         var fromPhone = false
@@ -958,7 +958,10 @@ final class AssistantStore: ObservableObject {
             }
         }
         guard let finished = self.job(id) else { return }
-        if detached[id] == nil { remember(finished) }
+        if detached[id] == nil {
+            remember(finished)
+            ChatStore.shared.keepAnswer(finished)
+        }
         DebugHooks.log("JOB [\(finished.route?.rawValue ?? "?")] \(finished.query) → \(finished.state) \(Int(Date().timeIntervalSince(finished.startedAt)))s | files: \(finished.files.map { $0.url.lastPathComponent + " (" + ($0.reason ?? "") + ")" }) | answer: \(finished.answer ?? "")")
         if detached[id] == nil { announce(finished) }
 
