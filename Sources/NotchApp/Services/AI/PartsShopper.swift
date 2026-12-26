@@ -362,10 +362,11 @@ final class PartsShopper: ObservableObject {
                 }
                 // Read while the next pages load.
                 let id = part.id
+                let shown = page
                 let before = oneAtATime ? reading.last : nil
                 reading.append(Task { [weak self] in
                     await before?.value
-                    let r = await PageReader.reading(on: page, site: site, mpn: part.mpn, about: part.about, tool: reader)
+                    let r = await PageReader.reading(on: shown, site: site, mpn: part.mpn, about: part.about, tool: reader)
                     await MainActor.run {
                         if let offer = r.offer { self?.update(id) { $0.offers[site] = offer } }
                         if let link = r.follow { self?.follow.append((id, site, link)) }

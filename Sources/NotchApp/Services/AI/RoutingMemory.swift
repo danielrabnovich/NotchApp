@@ -2,6 +2,7 @@ import CoreML
 import CreateML
 import Foundation
 import NaturalLanguage
+import TabularData
 import NotchKit
 
 /// What Search has learned from where the person sent searches it routed elsewhere: the row under an
@@ -106,7 +107,9 @@ final class RoutingMemory: ObservableObject {
         }
         let started = Date()
         do {
-            let table = try MLDataTable(dictionary: ["text": texts, "label": labels])
+            var table = DataFrame()
+            table.append(column: Column(name: "text", contents: texts))
+            table.append(column: Column(name: "label", contents: labels))
             let params = MLTextClassifier.ModelParameters(validation: .none, algorithm: .maxEnt(revision: 1), language: .english)
             let classifier = try MLTextClassifier(trainingData: table, textColumn: "text", labelColumn: "label", parameters: params)
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("NotchApp-routing-\(UUID().uuidString)")
