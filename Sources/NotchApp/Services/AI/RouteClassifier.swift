@@ -19,6 +19,11 @@ enum RouteClassifier {
     /// guess this sure was right; below it, the model routes.
     static let threshold = 0.7
 
+    /// It learned from short requests (99 in 100 of ten words or fewer). It only counts words, so in a
+    /// long question a "due date" and an "every month" add up to a calendar, 95% sure. Past this many
+    /// words it isn't trusted to say something is theirs, or for doing: the model reads the sentence.
+    static let longest = 10
+
     nonisolated(unsafe) static let builtIn: NLModel? = {
         var url = Bundle.main.url(forResource: "RouterModel", withExtension: "mlmodelc")
         #if DEBUG
@@ -54,6 +59,7 @@ enum RouteClassifier {
     @MainActor
     static func understanding(_ query: String) -> (Router.Understanding, Guess)? {
         guard let guess = guess(query), guess.confidence >= threshold else { return nil }
+        if guess.route != .web, query.split(whereSeparator: \.isWhitespace).count > longest { return nil }
         // "How to turn off wifi on iphone", "mute button on zoom not working", "open my resume": the
         // words of an action, but a question or a file. The model tells them apart.
         if guess.route == .actions, Self.asksRatherThanDoes(query) { return nil }

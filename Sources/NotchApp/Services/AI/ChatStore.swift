@@ -621,8 +621,8 @@ final class ChatStore: ObservableObject {
                     case .answer(let text):
                         try Task.checkCancellation()
                         update(id) { $0.text = text; $0.state = .done }
-                    case .search(let request):
-                        DebugHooks.log("Chat: searching '\(request)' for: \(question)")
+                    case .search(let request, let place):
+                        DebugHooks.log("Chat: searching \(place?.rawValue ?? "anywhere") '\(request)' for: \(question)")
                         update(id) { $0.text = "" }
                         await search(request, conversation: conversation, into: id, route: place)
                     }
@@ -714,12 +714,47 @@ final class ChatStore: ObservableObject {
         text.replacingOccurrences(of: #"\s?(\[\d+\])+"#, with: "", options: .regularExpression)
     }
 
-    private enum FollowUp { case answer(String), search(String) }
+    enum FollowUp { case answer(String), search(String, AssistantStore.Route?) }
+
+    /// A reply that hands the question to Search: "SEARCH web: standard deduction 2026". The model has
+    /// read the conversation, so the place it names is where it goes; the request alone, sorted again by
+    /// its words, once sent a question about a card's "due date" to the calendar.
+    struct SearchLine: Equatable {
+        var place: AssistantStore.Route?
+        var request: String
+
+        static let places: [AssistantStore.Route] = [.web, .files, .calendar, .notes, .weather, .recall, .actions]
+
+        private static let pattern = try! NSRegularExpression(
+            pattern: #"^[\s*`]*SEARCH(?:\s*[\[(<]?\s*("# + places.map(\.rawValue).joined(separator: "|") + #")\s*[\])>]?)?\s*:[*`]*[ \t]*([^\n]*)"#,
+            options: .caseInsensitive)
+
+        init?(_ text: String) {
+            guard let match = Self.pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let words = Range(match.range(at: 2), in: text) else { return nil }
+            request = text[words].trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "`*")))
+            place = Range(match.range(at: 1), in: text).flatMap { AssistantStore.Route(rawValue: text[$0].lowercased()) }
+            // What to do is planned from the words, and answered if it turns out there's nothing to do.
+            if place == .actions { place = nil }
+        }
+
+        init(place: AssistantStore.Route?, request: String) { self.place = place; self.request = request }
+
+        /// Whether what's arrived so far may still turn out to be one, so it isn't shown yet.
+        static func mayBe(_ soFar: String) -> Bool {
+            let head = soFar.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "*`"))).uppercased()
+            if "SEARCH".hasPrefix(head) || SearchLine(soFar) != nil { return true }
+            guard head.hasPrefix("SEARCH"), head.count < 20, !head.contains(":") else { return false }
+            // "Search" and the start of a place; "Search for it in…" is an answer.
+            let rest = head.dropFirst(6).trimmingCharacters(in: CharacterSet(charactersIn: " [](<>)"))
+            return places.contains { $0.rawValue.uppercased().hasPrefix(rest) }
+        }
+    }
 
     /// A follow-up: answered from the conversation, or, when it needs anything Search can reach
     /// (the web, files, calendar, notes, weather, Recall, doing something), handed back as a request
     /// that stands on its own, for Search to route.
-    private static func followUp(_ question: String, conversation: String, images: [Data] = [], attached: Bool = false,
+    static func followUp(_ question: String, conversation: String, images: [Data] = [], attached: Bool = false,
                                  partial: @escaping @Sendable (String, [WebSource]) async -> Void) async throws -> FollowUp {
         let system = """
         You're carrying on a conversation in NotchApp's search. Today is \(Date().formatted(date: .complete, time: .omitted)).
@@ -728,7 +763,11 @@ final class ChatStore: ObservableObject {
         Search can also reach things you can't see: the web (recent events, prices, specifics you aren't sure of), \
         the user's files, calendar, notes and tasks, the weather, Recall (what was on their screen before), and actions \
         (timers, events, reminders, settings). If the message needs any of those, don't guess: reply with ONLY this line:
-        SEARCH: <the request rewritten so it stands on its own, e.g. "weather in Paris tomorrow", "find the invoice PDF from March">
+        SEARCH <place>: <the request rewritten so it stands on its own>
+        <place> is one of: web, files, calendar, notes, weather, recall, actions. For example "SEARCH weather: Paris tomorrow" or \
+        "SEARCH files: the invoice PDF from March". calendar and notes hold only the user's own events and what they wrote down: \
+        a question about rules, forms, money, dates or deadlines in general is web.
+        If an earlier reply looked in the wrong place, or the user says it made no sense, go back to what they asked and answer that.
         \(attached ? "The user attached files to their latest message: they're in it (pictures, if any, are shown with it). Answer about them directly; never SEARCH for an attached file.\n" : "")\
         Otherwise answer in plain text: no headings, no bold. Code goes in a ``` block. Never cite [numbers], list sources \
         or repeat the background notes; just answer. Keep it short unless asked for more.
@@ -736,14 +775,12 @@ final class ChatStore: ObservableObject {
         let user = (conversation.isEmpty ? "" : "Conversation so far:\n\(conversation)\n\n") + "Latest message: \(question)"
         // Held back until it's clear the reply isn't a search request.
         let text = try await OllamaClient.chatStream(system: system, user: user, images: images) { soFar in
-            let head = soFar.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            guard head.count >= 7, !head.hasPrefix("SEARCH:") else { return }
+            guard !SearchLine.mayBe(soFar) else { return }
             await partial(uncited(soFar), [])
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.uppercased().hasPrefix("SEARCH:") else { return .answer(uncited(trimmed)) }
-        let request = trimmed.dropFirst("SEARCH:".count).split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-        return .search(request.isEmpty || ScreenQuestion.isPlaceholderQuery(request) ? question : request)
+        guard let line = SearchLine(trimmed) else { return .answer(uncited(trimmed)) }
+        return .search(line.request.isEmpty || ScreenQuestion.isPlaceholderQuery(line.request) ? question : line.request, line.place)
     }
 }
 

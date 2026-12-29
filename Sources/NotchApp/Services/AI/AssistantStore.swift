@@ -695,9 +695,11 @@ final class AssistantStore: ObservableObject {
         }
         var job = Job(query: trimmed)
         job.fromPhone = !allowScreen
-        let instant = Self.instantCommands(trimmed)
+        // Sent somewhere to be looked up, it's never something to do, however it's worded.
+        let mayAct = forced == nil || forced == .actions
+        let instant = mayAct ? Self.instantCommands(trimmed) : []
         let (appName, explicit) = AppIndex.stripLaunchPrefix(trimmed)
-        if explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
+        if mayAct, explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
             NSWorkspace.shared.openApplication(at: app.app.url, configuration: .init())
             AppIndex.shared.noteOpened(app.app.url, query: appName)
             job.ranTitle = "Opened \(app.app.name)"
