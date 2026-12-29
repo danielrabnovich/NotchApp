@@ -5,7 +5,7 @@ import Testing
 
 /// Screens drawn offscreen to look over: RENDER_DIR=<folder> swift test --filter ScreenRenders.
 /// Run it with CFFIXED_USER_HOME set to a throwaway folder: it adds tasks and notes to show, and stops
-/// before touching anything unless that folder is the one in use. Nothing is run. RENDER_ONLY=settings|search|tabs draws one group.
+/// before touching anything unless that folder is the one in use. Nothing is run. RENDER_ONLY=settings|search|tabs|chat|chatfiles|chatrows draws one group.
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["RENDER_DIR"] != nil)) struct ScreenRenders {
     nonisolated private static let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RENDER_DIR"] ?? "/tmp", isDirectory: true)
@@ -120,6 +120,163 @@ import Testing
                        .foregroundStyle(.white).background(Color.black).environment(\.colorScheme, .dark).notchEnvironment())
         store.clearHistory()
         store.newChat()
+    }
+
+    /// Files in chats: sent, waiting to go, being read, gone; and a reply's other endings.
+    @Test(.enabled(if: only == nil || only == "chatfiles")) func chatFiles() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("render files \(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let kept = ChatPictures.folder
+        ChatPictures.folder = folder.appendingPathComponent("kept")
+        defer { ChatPictures.folder = kept; try? FileManager.default.removeItem(at: folder) }
+        func picture(_ name: String, _ w: Int, _ h: Int, _ color: NSColor) throws -> URL {
+            let image = NSImage(size: NSSize(width: w, height: h), flipped: false) { rect in
+                NSGradient(starting: color, ending: .white)?.draw(in: rect, angle: 60)
+                NSString(string: "\(w) × \(h)").draw(at: NSPoint(x: 12, y: 8), withAttributes: [.font: NSFont.systemFont(ofSize: CGFloat(min(w, h)) / 5, weight: .bold)])
+                return true
+            }
+            let url = folder.appendingPathComponent(name)
+            try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:])).write(to: url)
+            return url
+        }
+        let wide = try picture("Screenshot 2026-01-15 at 09.30.00 with a very long name indeed.png", 900, 560, .systemBlue)
+        let sliver = try picture("one line.png", 900, 60, .systemOrange)
+        let tall = try picture("page.png", 400, 1400, .systemGreen)
+        let tiny = try picture("icon.png", 48, 48, .systemRed)
+        let notes = folder.appendingPathComponent("meeting notes from the long planning day, final version (2).txt")
+        try Data("Hello".utf8).write(to: notes)
+        let long = folder.appendingPathComponent("log.txt")
+        try Data(String(repeating: "line of the log\n", count: 4000).utf8).write(to: long)
+
+        let store = ChatStore.shared
+        store.clearHistory()
+        store.newChat()
+        func window(_ name: String, _ size: CGSize = CGSize(width: 480, height: 540)) async {
+            await draw("files-" + name, size: size, wait: 0.7, ChatView().environmentObject(store).notchEnvironment().background(Color.gray))
+        }
+        func sent(_ urls: [URL]) throws -> [SentFile] {
+            try urls.map { url in
+                let a = try ChatAttachments.load(url)
+                if case .image(let data) = a.content { ChatPictures.save(data, as: a.id) }
+                var file = SentFile(a)
+                file.path = url.path
+                return file
+            }
+        }
+        func line(_ text: String, _ files: [SentFile]) -> ChatStore.Saved.Line {
+            .init(user: true, text: text, files: files.map(\.name), attached: files)
+        }
+        let answer = ChatStore.Saved.Line(user: false, text: "Leave them all unticked [1]. See https://example.com/help/forms, or [the guide](https://example.com/guide).",
+                                          sources: [.init(title: "Help", url: URL(string: "https://example.com/help")!, snippet: "")])
+        func open(_ lines: [ChatStore.Saved.Line]) { store.open(.init(id: UUID(), title: "which of these should I pick", updated: Date(), lines: lines)) }
+
+        open([line("which of these should I pick", try sent([wide])), answer])
+        await window("one")
+        await window("one-narrow", CGSize(width: 360, height: 320))
+        open([line("", try sent([sliver])), answer, line("and this", try sent([tall]))])
+        await window("sliver-tall")
+        open([line("compare these", try sent([wide, sliver, tall, tiny])), answer, line("these too", try sent([notes, tiny]))])
+        await window("several")
+        await window("several-narrow", CGSize(width: 360, height: 480))
+        // A chat from before pictures were kept, and one whose picture is gone.
+        open([.init(user: true, text: "which of these should I pick", files: ["Screenshot 2026-01-15 at 09.30.00.png"]), answer,
+              line("and here", [SentFile(name: "gone.png", picture: UUID(), width: 900, height: 500, bytes: 81_000)])])
+        await window("gone")
+
+        open([line("which of these should I pick", []), answer, line("sure?", []), answer])
+        store.edit(store.messages[2])
+        await window("editing")
+        store.cancelEdit()
+        store.attach([wide, notes, long, tall, tiny])
+        try await Task.sleep(for: .seconds(0.6))
+        await window("waiting")
+        await window("waiting-narrow", CGSize(width: 360, height: 320))
+        store.newChat()
+        store.attach([wide])
+        try await Task.sleep(for: .seconds(0.4))
+        await window("waiting-empty")
+        store.newChat()
+        store.clearHistory()
+    }
+
+    @Test(.enabled(if: only == nil || only == "chatrows")) func chatRows() async {
+        let store = ChatStore.shared
+        func row(_ name: String, height: CGFloat, _ message: ChatStore.Message, hovering: Bool = false, isLast: Bool = true) async {
+            await draw("row-" + name, size: CGSize(width: 440, height: height),
+                       MessageRow(message: message, isLast: isLast, hovering: hovering).padding(12).environmentObject(store)
+                           .foregroundStyle(.white).background(Color.black).environment(\.colorScheme, .dark).notchEnvironment())
+        }
+        var mine = ChatStore.Message(role: .user, text: "a long question that takes up all the room there is on its line, and then goes on to another")
+        await row("mine-hover", height: 90, mine, hovering: true)
+        mine.unread = [URL(fileURLWithPath: "/tmp/Screenshot 2026-01-15 at 09.30.00 with a very long name indeed.png")]
+        await row("mine-reading", height: 140, mine)
+        await row("stopped", height: 90, ChatStore.Message(role: .assistant, text: "", state: .failed(ChatStore.Message.stopped)))
+        await row("failed", height: 110, ChatStore.Message(role: .assistant, text: "", state: .failed("Couldn't reach the server. Check that it's running, then try again.")))
+        await row("broke-off", height: 140, ChatStore.Message(role: .assistant, text: "It's the second one, because", state: .failed("The network connection was lost.")))
+    }
+
+    /// Scrolled up to read, the chat stays there; at the end, it keeps to the end.
+    @Test(.enabled(if: only == nil || only == "chatrows")) func chatKeepsYourPlace() async throws {
+        let store = ChatStore.shared
+        store.open(.init(id: UUID(), title: "long", updated: Date(), lines: (0..<16).map {
+            .init(user: $0 % 2 == 0, text: String(repeating: "Line \($0) of a long conversation. ", count: 6))
+        }))
+        let host = NSHostingView(rootView: ChatView().environmentObject(store).notchEnvironment())
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: CGRect(x: -10_000, y: -10_000, width: 480, height: 540), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        window.orderBack(nil)
+        defer { window.orderOut(nil); window.contentView = nil; store.newChat() }
+        func settle() async { try? await Task.sleep(for: .seconds(0.4)); host.layoutSubtreeIfNeeded() }
+        func scrollers(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrollers) }
+        await settle()
+        let scroll = try #require(scrollers(host).max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) })
+        func below() -> CGFloat { (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.maxY }
+        func resize(_ height: CGFloat) async { window.setContentSize(NSSize(width: 480, height: height)); await settle() }
+        #expect(below() < 40)
+        await resize(400)
+        #expect(below() < 40, "kept to the end as the room shrank")
+        // Up to read, then the room changes again.
+        scroll.contentView.scroll(to: NSPoint(x: 0, y: 200))
+        scroll.reflectScrolledClipView(scroll.contentView)
+        await settle()
+        let up = below()
+        #expect(up > 100)
+        await resize(360)
+        #expect(below() > 100, "left where it was")
+        await resize(420)
+        #expect(below() > 100, "and again")
+        if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: Self.dir.appendingPathComponent("row-scrolled-up.png"))
+        }
+        // A trackpad arrives in steps, not one jump; then back down to the end.
+        for _ in 0..<200 where below() > 1 {
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: scroll.contentView.bounds.minY + min(60, below())))
+            scroll.reflectScrolledClipView(scroll.contentView)
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        await settle()
+        await resize(340)
+        #expect(below() < 40, "keeping up again")
+    }
+
+    /// A very long chat still opens at once (its rows are all laid out, for exact scrolling).
+    @Test(.enabled(if: only == nil || only == "chatrows")) func aLongChatOpensQuickly() {
+        let store = ChatStore.shared
+        store.open(.init(id: UUID(), title: "long", updated: Date(), lines: (0..<200).map {
+            .init(user: $0 % 2 == 0, text: String(repeating: "Line \($0) of a **long** conversation, with `code` in it [1].\n- and a point\n", count: 4))
+        }))
+        defer { store.newChat() }
+        let took = ContinuousClock().measure {
+            let host = NSHostingView(rootView: ChatView().environmentObject(store).notchEnvironment())
+            host.sizingOptions = []
+            host.frame = CGRect(x: 0, y: 0, width: 480, height: 540)
+            host.layoutSubtreeIfNeeded()
+        }
+        print("LONGCHAT \(took)")
+        #expect(took < .seconds(1.5))
     }
 
     @Test(.enabled(if: only == nil || only == "search")) func search() async {

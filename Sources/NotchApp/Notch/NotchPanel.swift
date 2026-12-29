@@ -51,6 +51,8 @@ final class NotchPanel: NSPanel {
 
     /// Moves to the tab before (-1) or after (1); returns whether the key was taken.
     var onStepTab: ((Int) -> Bool)?
+    /// ⌘V: returns whether something other than words was taken.
+    var onPaste: (() -> Bool)?
 
     /// ⌘, opens Settings. The app's menu only handles key equivalents while the app is active, and
     /// this panel deliberately never activates it, so the panel catches it itself.
@@ -74,6 +76,7 @@ final class NotchPanel: NSPanel {
             }
             return true
         }
+        if flags == .command, event.charactersIgnoringModifiers == "v", MainActor.assumeIsolated({ onPaste?() }) == true { return true }
         // ⌘K and the shortcuts of what's highlighted in Search (⌘⇧C copies its path…).
         let key = event.charactersIgnoringModifiers ?? ""
         if MainActor.assumeIsolated({ EmojiPicker.shared.handle(key: key, modifiers: flags) || ActionPanel.shared.handle(key: key, modifiers: flags) }) {

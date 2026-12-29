@@ -9,6 +9,8 @@ struct AnswerText: View {
     var settingsLinks = false
     /// Every paragraph the same size (a chat reply), rather than the first one leading.
     var uniform = false
+    /// The pages its [1] markers point at, in order: a click on one opens it.
+    var sources: [URL] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -122,21 +124,51 @@ struct AnswerText: View {
         return result
     }
 
+    private static let citation = try! NSRegularExpression(pattern: #"\[(\d{1,3})\](?!\()"#)
+    /// [words](https://…) and bare addresses, a sentence's own punctuation left out.
+    private static let link = try! NSRegularExpression(pattern: #"\[([^\]\n]+)\]\((https?://[^)\s]+)\)|https?://[^\s<>"“”]*[^\s<>"“”.,;:!?)\]'’]"#)
+
     private func cited(_ s: String) -> Text {
         var result = Text("")
-        var rest = Substring(s)
-        while let open = rest.firstIndex(of: "["), let close = rest[open...].firstIndex(of: "]"),
-              Int(rest[rest.index(after: open)..<close]) != nil {
-            result = result + linked(String(rest[..<open]))
-            let n = String(rest[rest.index(after: open)..<close])
-            result = result + Text(" \(n)").font(.system(size: 10, weight: .medium)).foregroundColor(.white.opacity(0.45)).baselineOffset(4)
-            rest = rest[rest.index(after: close)...]
+        var end = s.startIndex
+        for match in Self.citation.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+            guard let whole = Range(match.range, in: s), let digits = Range(match.range(at: 1), in: s) else { continue }
+            let before = String(s[end..<whole.lowerBound])
+            result = result + linked(before)
+            let n = Int(s[digits]) ?? 0
+            var mark = AttributedString((before.last?.isWhitespace == true ? "" : " ") + s[digits])
+            mark.foregroundColor = .white.opacity(0.45)
+            if sources.indices.contains(n - 1) {
+                mark.link = sources[n - 1]
+                mark.foregroundColor = accent
+            }
+            result = result + Text(mark).font(.system(size: 10, weight: .medium)).baselineOffset(4)
+            end = whole.upperBound
         }
-        return result + linked(String(rest))
+        return result + linked(String(s[end...]))
+    }
+
+    /// Addresses in an answer, to click.
+    private func addressed(_ s: String) -> Text {
+        var out = AttributedString()
+        var end = s.startIndex
+        for match in Self.link.matches(in: s, range: NSRange(s.startIndex..., in: s)) {
+            guard let whole = Range(match.range, in: s) else { continue }
+            let words = Range(match.range(at: 1), in: s), target = Range(match.range(at: 2), in: s)
+            guard let url = URL(string: String(s[target ?? whole])) else { continue }
+            out += AttributedString(String(s[end..<whole.lowerBound]))
+            var part = AttributedString(String(s[words ?? whole]))
+            part.link = url
+            part.foregroundColor = accent
+            out += part
+            end = whole.upperBound
+        }
+        guard end != s.startIndex else { return Text(s) }
+        return Text(out + AttributedString(String(s[end...])))
     }
 
     private func linked(_ s: String) -> Text {
-        guard settingsLinks, s.contains("Settings") else { return Text(s) }
+        guard settingsLinks, s.contains("Settings") else { return s.contains("://") ? addressed(s) : Text(s) }
         var result = Text("")
         for part in HelpBrain.linkify(s) {
             if let url = part.link {

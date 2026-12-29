@@ -20,6 +20,14 @@ final class ChatWindow {
         show()
     }
 
+    /// A new chat with files ready to ask about.
+    func open(with files: [URL]) {
+        ChatStore.shared.newChat()
+        ChatStore.shared.attach(files)
+        NotchPresenter.shared.primary?.close()
+        show()
+    }
+
     func show() {
         let panel = self.panel ?? makePanel()
         self.panel = panel
@@ -87,8 +95,9 @@ private final class ChatPanel: NSPanel {
     override var canBecomeMain: Bool { true }
 
     override func cancelOperation(_ sender: Any?) {
-        // Esc in the list of chats goes back to the conversation first.
+        // Esc in the list of chats goes back to the conversation first, and out of an edit.
         if ChatStore.shared.browsing { return ChatStore.shared.browsing = false }
+        if ChatStore.shared.editing != nil { return ChatStore.shared.cancelEdit() }
         ChatWindow.shared.close()
     }
 
@@ -97,6 +106,18 @@ private final class ChatPanel: NSPanel {
         if mods == .command, event.charactersIgnoringModifiers == "w" {
             ChatWindow.shared.close()
             return true
+        }
+        if mods == .command, event.charactersIgnoringModifiers == "n" {
+            ChatStore.shared.newChat()
+            return true
+        }
+        // A copied file or picture goes with the message; words are the field's to paste.
+        if mods == .command, event.charactersIgnoringModifiers == "v", !ChatStore.shared.browsing {
+            let files = ChatPaste.files()
+            if !files.isEmpty {
+                ChatStore.shared.attach(files)
+                return true
+            }
         }
         return super.performKeyEquivalent(with: event)
     }
@@ -190,6 +211,11 @@ struct ChatView: View {
     @FocusState private var focused: Bool
     /// Files being dragged over the window.
     @State private var dropping = false
+    /// What was in the field before a message was edited there.
+    @State private var stashed = ""
+    /// Keeping up with the end of the conversation: until you scroll up to read, and again once you're back.
+    @State private var following = true
+    @State private var measured = ChatScroll()
 
     // One geometry, so the corners nest: the send button sits `inset` inside the field, and the
     // field `gutter` inside the window, each corner's radius the inner one's plus the gap.
@@ -229,11 +255,19 @@ struct ChatView: View {
             }
         }
         .animation(.easeOut(duration: 0.15), value: dropping)
-        .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+        .onDrop(of: [.fileURL, .image], isTargeted: $dropping) { providers in
             for provider in providers {
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in
-                    guard let url else { return }
-                    Task { @MainActor in chat.attach([url]) }
+                if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                        guard let url else { return }
+                        Task { @MainActor in chat.attach([url]) }
+                    }
+                } else {
+                    // A picture dragged out of a page or an app, with no file of its own.
+                    _ = provider.loadDataRepresentation(for: .image) { data, _ in
+                        guard let url = data.flatMap(ChatPaste.file) else { return }
+                        Task { @MainActor in chat.attach([url]) }
+                    }
                 }
             }
             return true
@@ -243,6 +277,14 @@ struct ChatView: View {
         .onAppear { focused = true }
         // A new or reopened conversation: the keys go straight to the field.
         .onChange(of: chat.title) { _, _ in focused = true }
+        // A file dropped on the field itself, or its path pasted, types the path: it's the file that's meant.
+        .onChange(of: draft) { old, new in
+            guard new.count - old.count > 3, let found = ChatStore.lift(new) else { return }
+            draft = found.words
+            chat.attach(found.files)
+        }
+        // Done or given up: what was being typed before comes back.
+        .onChange(of: chat.editing) { _, editing in if editing == nil { draft = stashed; stashed = "" } }
         .onChange(of: chat.browsing) { _, browsing in if !browsing { Task { focused = true } } }
     }
 
@@ -254,7 +296,7 @@ struct ChatView: View {
             Spacer(minLength: 0)
             Button { chat.newChat(); focused = true } label: { Image(systemName: "square.and.pencil").font(.system(size: 11, weight: .medium)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
-                .named("New chat")
+                .named("New chat (⌘N)")
                 .disabled(chat.messages.isEmpty && !chat.browsing)
             Button { ChatWindow.shared.close() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                 .buttonStyle(NotchIconButtonStyle(size: button))
@@ -300,9 +342,12 @@ struct ChatView: View {
     private var messages: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                // Not lazy: a lazy stack only guesses at the height of rows off screen, and keeping to
+                // the end (or to your place) goes by the real one.
+                VStack(alignment: .leading, spacing: 12) {
                     ForEach(chat.messages) { message in
-                        MessageRow(message: message, isLast: message.id == chat.messages.last?.id)
+                        MessageRow(message: message, isLast: message.id == chat.messages.last?.id, edit: { edit(message) })
+                            .opacity(fades(message) ? 0.35 : 1)
                             .id(message.id)
                             .transition(.asymmetric(insertion: .offset(y: 10).combined(with: .opacity), removal: .opacity))
                     }
@@ -313,7 +358,20 @@ struct ChatView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 16)
                 .animation(.spring(response: 0.38, dampingFraction: 0.86), value: chat.messages.count)
+                .background(GeometryReader { content in
+                    Color.clear.onChange(of: content.frame(in: .named(ChatScroll.space)), initial: true) { _, frame in
+                        scrolled(frame, proxy)
+                    }
+                })
             }
+            .coordinateSpace(name: ChatScroll.space)
+            .background(GeometryReader { view in
+                // The field got taller, or the window was resized.
+                Color.clear.onChange(of: view.size.height, initial: true) { _, height in
+                    measured.view = height
+                    if following { keepToEnd(proxy) }
+                }
+            })
             // Messages melt away under the header and the field rather than being cut off.
             .mask {
                 VStack(spacing: 0) {
@@ -322,48 +380,100 @@ struct ChatView: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16)
                 }
             }
-            .onChange(of: chat.messages.count) { _, _ in withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) } }
-            .onChange(of: chat.messages.last?.text) { _, _ in proxy.scrollTo("end", anchor: .bottom) }
+            // Something sent, or a reply starting: to the end, wherever you were.
+            .onChange(of: chat.messages.last?.id) { _, _ in
+                following = true
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("end", anchor: .bottom) }
+            }
+            .onChange(of: chat.messages.last?.text) { _, _ in if following { proxy.scrollTo("end", anchor: .bottom) } }
+            .overlay(alignment: .bottom) {
+                if !following {
+                    Button {
+                        following = true
+                        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("end", anchor: .bottom) }
+                    } label: {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 11, weight: .bold))
+                            .frame(width: 28, height: 28)
+                            .background(Circle().fill(Color(white: 0.2)))
+                            .overlay(Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.4), radius: 6, y: 2)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .named("To the latest")
+                    .padding(.bottom, 8)
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.15), value: following)
             .onAppear { proxy.scrollTo("end", anchor: .bottom) }
         }
     }
 
-    private var canSend: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Follows the scrolling: moving back up is always your doing (a reply grows downwards), so that
+    /// alone stops it keeping up, and reaching the end again starts it.
+    private func scrolled(_ now: CGRect, _ proxy: ScrollViewProxy) {
+        let before = measured.content
+        measured.content = now
+        guard let before, measured.view > 0 else { return }
+        if now.maxY - measured.view < 40 {
+            if !following { DispatchQueue.main.async { following = true } }
+        } else if now.minY > before.minY + 0.5 {
+            if following { DispatchQueue.main.async { following = false } }
+        } else if following, now.height > before.height + 0.5 {
+            keepToEnd(proxy)
+        }
+    }
+
+    private func keepToEnd(_ proxy: ScrollViewProxy) {
+        DispatchQueue.main.async { if following { proxy.scrollTo("end", anchor: .bottom) } }
+    }
+
+    /// While a message is written again, it and what it replaces step back.
+    private func fades(_ message: ChatStore.Message) -> Bool {
+        guard let editing = chat.editing, let from = chat.messages.firstIndex(where: { $0.id == editing }),
+              let i = chat.messages.firstIndex(where: { $0.id == message.id }) else { return false }
+        return i >= from
+    }
+
+    private func edit(_ message: ChatStore.Message) {
+        guard !chat.isRunning else { return }
+        if chat.editing == nil { stashed = draft }
+        chat.edit(message)
+        draft = message.text
+        focused = true
+    }
+
+    /// Something to send: words, or files on their own.
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attachments.isEmpty || !chat.reading.isEmpty
+    }
 
     /// Messages' field: a rounded box with the round blue send button inside it, at the bottom
     /// right. One line tall, the button sits centred, the same gap above, below and beside it.
     private var input: some View {
         let shape = RoundedRectangle(cornerRadius: fieldRadius, style: .circular)
         return VStack(alignment: .leading, spacing: 6) {
-            if let notice = chat.notice { noticeLine(notice) }
-            // The model the next reply uses, and the files going with it.
-            HStack(spacing: 5) {
-                ChatModelMenu()
-                // Beside the model, scrolling when there are more than fit.
-                GeometryReader { room in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 5) {
-                            ForEach(chat.attachments) { attachment in
-                                AttachmentChip(attachment: attachment) { chat.removeAttachment(attachment.id) }
-                                    .transition(.scale(scale: 0.85).combined(with: .opacity))
-                            }
-                        }
-                        .frame(minWidth: room.size.width, alignment: .leading)
-                    }
-                }
-                .frame(height: 20)
+            if let notice = chat.notice { noticeLine(notice) { chat.notice = nil } }
+            // Before it's sent, while there's still a choice.
+            if chat.blind {
+                noticeLine("\(AppSettings.describe(chat.nextModel, settings: settings)) can't see pictures. Pick a model below that can, such as Claude, or it only gets your words.")
             }
-            .padding(.horizontal, inset)
-            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: chat.attachments.map(\.id))
+            if chat.editing != nil { editingLine }
+            // The model the next reply uses.
+            ChatModelMenu().padding(.horizontal, inset)
             field(shape)
         }
         .animation(.easeOut(duration: 0.18), value: chat.notice)
+        .animation(.easeOut(duration: 0.18), value: chat.blind)
+        .animation(.easeOut(duration: 0.18), value: chat.editing)
         .padding([.horizontal, .bottom], gutter)
         .padding(.top, 6)
     }
 
     /// Said plainly, above the field, until the next file or message.
-    private func noticeLine(_ text: String) -> some View {
+    private func noticeLine(_ text: String, dismiss: (() -> Void)? = nil) -> some View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "exclamationmark.circle.fill")
                 .font(.system(size: 10.5))
@@ -374,10 +484,12 @@ struct ChatView: View {
                 .foregroundStyle(.white.opacity(0.7))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
-            Button { chat.notice = nil } label: { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
-                .buttonStyle(NotchIconButtonStyle(size: 16))
-                .foregroundStyle(.white.opacity(0.5))
-                .named("Dismiss")
+            if let dismiss {
+                Button(action: dismiss) { Image(systemName: "xmark").font(.system(size: 8, weight: .bold)) }
+                    .buttonStyle(NotchIconButtonStyle(size: 16))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .named("Dismiss")
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
@@ -386,7 +498,50 @@ struct ChatView: View {
         .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
+    private var editingLine: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pencil").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(messageBlue)
+            Text("Editing your message. Sending replaces it and what came after.")
+                .font(.system(size: 11))
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button("Cancel") { chat.cancelEdit() }
+                .buttonStyle(NotchPillButtonStyle(height: 20))
+                .help("Keep it as it was (Esc)")
+        }
+        .padding(.leading, inset + 2)
+        .transition(.opacity)
+    }
+
     private func field(_ shape: RoundedRectangle) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if !chat.attachments.isEmpty || !chat.reading.isEmpty {
+                AttachmentTray(attachments: chat.attachments, reading: chat.reading, radius: fieldRadius - 6) { chat.removeAttachment($0) }
+                    // Its scrolled-off tiles are cut to the same corner.
+                    .clipShape(RoundedRectangle(cornerRadius: fieldRadius - 6, style: .continuous))
+                    .padding([.top, .horizontal], 6 - inset)
+                    .transition(.opacity)
+            }
+            line
+        }
+        .padding(inset)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: chat.attachments.map(\.id))
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: chat.reading)
+        .background(shape.fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)))
+        // Lit along the top edge like glass, and a faint blue ring while you're typing.
+        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(focused ? 0.24 : 0.16), .white.opacity(focused ? 0.1 : 0.05)],
+                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false))
+        .background(shape.stroke(messageBlue.opacity(focused ? 0.35 : 0), lineWidth: 3).blur(radius: 3))
+        .animation(.easeOut(duration: 0.18), value: focused)
+    }
+
+    private var placeholder: String {
+        if !chat.attachments.isEmpty || !chat.reading.isEmpty { return "Ask about \(chat.attachments.count + chat.reading.count == 1 ? "it" : "them"), or just send" }
+        return chat.messages.isEmpty ? "Ask anything" : "Ask a follow-up, or add context"
+    }
+
+    private var line: some View {
         HStack(alignment: .bottom, spacing: 4) {
             Button(action: pickFiles) {
                 Image(systemName: "paperclip").font(.system(size: 12, weight: .medium))
@@ -394,13 +549,20 @@ struct ChatView: View {
             .buttonStyle(NotchIconButtonStyle(size: button))
             .foregroundStyle(.white.opacity(0.6))
             .accessibilityLabel("Add files")
-            .help("Add files: text, code, PDFs or pictures (or drop them on the chat)")
-            TextField(chat.messages.isEmpty ? "Ask anything" : "Ask a follow-up, or add context", text: $draft, axis: .vertical)
+            .help("Add files: text, code, PDFs or pictures (or drop them on the chat, or paste with ⌘V)")
+            TextField(placeholder, text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .lineLimit(1...6)
                 .focused($focused)
                 .onSubmit(send)
+                // ↑ in an empty field: your last message again, as in Messages and Terminal.
+                .onKeyPress(.upArrow) {
+                    guard draft.isEmpty, chat.editing == nil, !chat.isRunning,
+                          let last = chat.messages.last(where: { $0.role == .user }) else { return .ignored }
+                    edit(last)
+                    return .handled
+                }
                 // At least the button's height, its one line centred in it.
                 .frame(minHeight: button, alignment: .leading)
             Group {
@@ -439,13 +601,6 @@ struct ChatView: View {
             .contentShape(Circle())
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: chat.isRunning)
         }
-        .padding(inset)
-        .background(shape.fill(LinearGradient(colors: [.white.opacity(0.09), .white.opacity(0.05)], startPoint: .top, endPoint: .bottom)))
-        // Lit along the top edge like glass, and a faint blue ring while you're typing.
-        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(focused ? 0.24 : 0.16), .white.opacity(focused ? 0.1 : 0.05)],
-                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
-        .background(shape.stroke(messageBlue.opacity(focused ? 0.35 : 0), lineWidth: 3).blur(radius: 3))
-        .animation(.easeOut(duration: 0.18), value: focused)
     }
 
     /// The open panel, above the chat (which floats over other windows).
@@ -467,40 +622,56 @@ struct ChatView: View {
 
     private func send() {
         guard !chat.isRunning, canSend else { return }
-        chat.send(draft)
+        let text = draft
         draft = ""
+        chat.send(text)
     }
 }
 
-private struct MessageRow: View {
+/// Where the conversation is scrolled to and the room it shows in, kept out of the view's state so
+/// that scrolling redraws nothing.
+private final class ChatScroll {
+    static let space = "chat"
+    var content: CGRect?
+    var view: CGFloat = 0
+}
+
+struct MessageRow: View {
     let message: ChatStore.Message
     let isLast: Bool
+    var edit: () -> Void = {}
+    @State var hovering = false
     @EnvironmentObject private var chat: ChatStore
     @State private var copied = false
 
     var body: some View {
         switch message.role {
         case .user:
-            VStack(alignment: .trailing, spacing: 4) {
-            HStack {
-                Spacer(minLength: 60)
-                Text(message.text)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(messageGradient)
-                            .shadow(color: messageBlue.opacity(0.3), radius: 8, y: 2)
+            VStack(alignment: .trailing, spacing: 6) {
+                if !message.files.isEmpty || !message.unread.isEmpty {
+                    SentFiles(files: message.sent, attachments: message.attachments, unread: message.unread)
+                }
+                if !message.text.isEmpty {
+                    HStack(spacing: 4) {
+                        Spacer(minLength: 8)
+                        // In the room always left beside the bubble.
+                        HStack(spacing: 0) {
+                            copyButton
+                            Button(action: edit) { Image(systemName: "pencil").font(.system(size: 10.5, weight: .medium)) }
+                                .named("Edit and send again")
+                                .disabled(chat.isRunning)
+                        }
+                        .buttonStyle(NotchIconButtonStyle(size: 22))
+                        .foregroundStyle(.white.opacity(0.55))
+                        .opacity(hovering ? 1 : 0)
+                        bubble
                     }
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.5))
-            }
-                if !message.files.isEmpty { sentFiles }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
         case .assistant:
             VStack(alignment: .leading, spacing: 8) {
                 if let route = message.job?.route, message.job?.ranTitle == nil { origin(route) }
@@ -511,26 +682,24 @@ private struct MessageRow: View {
                         SweepText(text: stage)
                     }
                     .padding(.vertical, 2)
-                case .failed(let error) where message.text.isEmpty:
-                    Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.7))
-                        .symbolRenderingMode(.multicolor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.1)))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.orange.opacity(0.2), lineWidth: 0.5))
+                case .failed(ChatStore.Message.stopped) where message.text.isEmpty:
+                    // Your doing, not a problem.
+                    Text("Stopped").font(.system(size: 12.5)).foregroundStyle(.white.opacity(0.5))
+                case .failed(let error) where message.text.isEmpty: failure(error)
                 default:
                     if let job = message.job, ChatResult.shows(job) {
                         ChatResult(job: job, messageID: message.id)
                     } else {
-                        AnswerText(text: message.text, accent: messageBlue, uniform: true)
+                        AnswerText(text: message.text, accent: messageBlue, uniform: true, sources: message.sources.map(\.url))
                     }
+                    // It broke off partway: what came is kept, and why it ends there is said.
+                    if case .failed(let error) = message.state { failure(error) }
                 }
                 if !message.sources.isEmpty { sources }
-                if !message.isRunning, !message.text.isEmpty {
+                if !message.isRunning {
                     HStack(spacing: 6) {
-                        if isLast { actions }
+                        // Under the newest reply; under the others when pointed at, their room kept.
+                        if isLast || !message.text.isEmpty { actions.opacity(isLast || hovering ? 1 : 0) }
                         if let by = message.by { AnswererLabel(by: by) }
                     }
                 }
@@ -538,7 +707,40 @@ private struct MessageRow: View {
             // Words keep clear of the right edge, as Messages' do; a result's card uses the width.
             .padding(.trailing, message.job.map(ChatResult.shows) == true ? 0 : 24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
+    }
+
+    private var bubble: some View {
+        Text(message.text)
+            .font(.system(size: 13))
+            .foregroundStyle(.white)
+            .textSelection(.enabled)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(messageGradient)
+                    .shadow(color: messageBlue.opacity(0.3), radius: 8, y: 2)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [.white.opacity(0.28), .clear], startPoint: .top, endPoint: .center), lineWidth: 0.5)
+                .allowsHitTesting(false))
+    }
+
+    private func failure(_ error: String) -> some View {
+        Label(error, systemImage: "exclamationmark.triangle.fill")
+            .font(.system(size: 12))
+            .foregroundStyle(.white.opacity(0.7))
+            .symbolRenderingMode(.multicolor)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.1)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.orange.opacity(0.2), lineWidth: 0.5).allowsHitTesting(false))
     }
 
     /// Where a reply came from, in that route's colour.
@@ -577,23 +779,6 @@ private struct MessageRow: View {
         .overlay(Capsule().strokeBorder(route.tint.opacity(0.18), lineWidth: 0.5))
     }
 
-    /// The files that went with a message of yours, under it.
-    private var sentFiles: some View {
-        HStack(spacing: 4) {
-            ForEach(Array(message.files.enumerated()), id: \.offset) { _, name in
-                HStack(spacing: 3) {
-                    Image(systemName: "paperclip").font(.system(size: 9, weight: .semibold))
-                    Text(ChatAttachments.shortName(name)).font(.system(size: 10.5, weight: .medium)).lineLimit(1)
-                }
-                .foregroundStyle(.white.opacity(0.6))
-                .padding(.horizontal, 7)
-                .frame(height: 18)
-                .background(Capsule().fill(.white.opacity(0.07)))
-                .help(name)
-            }
-        }
-    }
-
     private var sources: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 5) {
@@ -619,25 +804,36 @@ private struct MessageRow: View {
     /// Under the newest reply: small icons, as Messages keeps its own out of the way.
     private var actions: some View {
         HStack(spacing: 2) {
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(message.text, forType: .string)
-                Haptics.tap()
-                copied = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
-            } label: {
-                Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 10, weight: copied ? .bold : .regular))
-                    .foregroundStyle(copied ? AnyShapeStyle(Color.green) : AnyShapeStyle(.white.opacity(0.55)))
-                    .contentTransition(.symbolEffect(.replace))
+            if !message.text.isEmpty { copyButton }
+            if isLast {
+                if case .failed = message.state {
+                    // Nothing else to do here: said in words.
+                    Button("Try Again") { chat.retry() }.buttonStyle(NotchPillButtonStyle(height: 22))
+                } else {
+                    Button { chat.retry() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold)) }
+                        .named("Try again")
+                }
             }
-                .named("Copy")
-            Button { chat.retry() } label: { Image(systemName: "arrow.clockwise").font(.system(size: 10, weight: .semibold)) }
-                .named("Try again")
         }
         .buttonStyle(NotchIconButtonStyle(size: 22))
         .foregroundStyle(.white.opacity(0.55))
-        .padding(.leading, -5)
+        .padding(.leading, message.text.isEmpty ? 0 : -5)
+    }
+
+    private var copyButton: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(message.text, forType: .string)
+            Haptics.tap()
+            copied = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 10, weight: copied ? .bold : .regular))
+                .foregroundStyle(copied ? AnyShapeStyle(Color.green) : AnyShapeStyle(.white.opacity(0.55)))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .named("Copy")
     }
 }
 
@@ -661,6 +857,7 @@ private struct ChatWelcome: View {
         Ability(icon: "cloud.sun", title: "Get the forecast", example: "Will it rain this weekend?", tint: .yellow),
         Ability(icon: "pencil.line", title: "Write it, reword it, translate it", example: "Make this friendlier: “Send me the file.”", tint: .orange),
         Ability(icon: "bolt", title: "Get things done", example: "Remind me to call Sam at 5", tint: .green),
+        Ability(icon: "photo.on.rectangle", title: "Ask about a picture or a file", example: "Paste a screenshot with ⌘V, or drop a file here", tint: .pink),
         Ability(icon: "arrow.turn.down.right", title: "Carry on from Search", example: "Press ⌘↩ on any Search answer", tint: .purple),
         Ability(icon: "bubble.left.and.text.bubble.right", title: "Pick up an earlier chat", example: "They're under the clock, top left", tint: .teal),
     ]
@@ -671,8 +868,8 @@ private struct ChatWelcome: View {
 
     var body: some View {
         let ability = Self.abilities[index]
-        // The last two are hints, not prompts to send.
-        let sendable = index < Self.abilities.count - 2
+        // The last three are hints, not prompts to send.
+        let sendable = index < Self.abilities.count - 3
         VStack(spacing: 14) {
             Image(systemName: ability.icon)
                 .font(.system(size: 30, weight: .regular))
@@ -946,50 +1143,5 @@ private struct ChatModelMenu: View {
         let (claudeState, codexState) = await (c, x)
         claude = claudeState.usable
         codex = codexState.usable
-    }
-}
-
-/// A file waiting to go with the next message: its icon or picture, its name, and a way to take it off.
-private struct AttachmentChip: View {
-    let attachment: ChatAttachment
-    let remove: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 4) {
-            thumbnail
-                .frame(width: 14, height: 14)
-                .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
-            Text(ChatAttachments.shortName(attachment.name))
-                .font(.system(size: 10.5, weight: .medium))
-                .lineLimit(1)
-            if attachment.trimmed {
-                Image(systemName: "scissors").font(.system(size: 8.5, weight: .semibold)).foregroundStyle(.orange.opacity(0.8))
-            }
-            Button(action: remove) {
-                Image(systemName: "xmark").font(.system(size: 7.5, weight: .bold))
-            }
-            .buttonStyle(NotchIconButtonStyle(size: 14))
-            .foregroundStyle(.white.opacity(hovering ? 0.8 : 0.5))
-            .accessibilityLabel("Remove \(attachment.name)")
-            .help("Remove")
-        }
-        .foregroundStyle(.white.opacity(0.75))
-        .padding(.leading, 5)
-        .padding(.trailing, 3)
-        .frame(height: 20)
-        .background(Capsule().fill(.white.opacity(hovering ? 0.12 : 0.07)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
-        .onHover { hovering = $0 }
-        .help(attachment.trimmed ? "\(attachment.name): too long to send whole, so the model gets the first \(ChatAttachments.textLimit.formatted()) characters."
-                                  : attachment.url.path)
-    }
-
-    @ViewBuilder private var thumbnail: some View {
-        if case .image(let data) = attachment.content, let image = NSImage(data: data) {
-            Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
-        } else {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: attachment.url.path)).resizable()
-        }
     }
 }

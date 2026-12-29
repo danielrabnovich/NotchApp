@@ -102,7 +102,7 @@ final class PhoneRequests {
             var pairs: [(String, String)] = []
             var question: String?
             for line in saved.lines {
-                if line.user { question = line.text } else if let q = question { pairs.append((q, line.text)); question = nil }
+                if line.user { question = line.said } else if let q = question { pairs.append((q, line.text)); question = nil }
             }
             conversations[request.conversation] = pairs
         }

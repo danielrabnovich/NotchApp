@@ -22,6 +22,8 @@ final class AskSession: ObservableObject {
     @Published private(set) var error: String?
 
     private var task: Task<Void, Never>?
+    /// Questions answered before this one, so a follow-up ("shorter", "why?") knows what it follows.
+    private var past: [(question: String, answer: String)] = []
     /// What's around the selection, read once, off the main thread, as soon as the card opens.
     private var context: Task<AXReader.Result?, Never>
 
@@ -38,6 +40,7 @@ final class AskSession: ObservableObject {
         let q = (request ?? question).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
         task?.cancel()
+        if let asked, done { past.append((asked, answer)) }
         question = ""
         asked = q
         answer = ""
@@ -50,10 +53,10 @@ final class AskSession: ObservableObject {
         running = true
         let selection = text
         let appName = source.appName
-        let context = context
+        let context = context, past = past.suffix(4)
         task = Task {
             let around = await context.value
-            let user = Self.prompt(question: q, selection: selection, appName: appName, around: around)
+            let user = Self.prompt(question: q, selection: selection, appName: appName, around: around, past: Array(past))
             do {
                 let result = try await AITool.$current.withValue(.text) {
                     try await OllamaClient.chatStream(system: Self.system, user: user) { soFar in
@@ -121,9 +124,12 @@ final class AskSession: ObservableObject {
     of the selection: no preamble, no quotes, no notes, the same formatting as the original.
     - Otherwise answer the question about the selection: short and direct, plain text, code in ``` blocks. Use the \
     surrounding text to understand it, and say so if the answer isn't in what you were given.
+    - If there's an earlier conversation, the request carries it on. Asked to change text you already rewrote, start from \
+    your latest version.
     """
 
-    nonisolated private static func prompt(question: String, selection: String, appName: String?, around: AXReader.Result?) -> String {
+    nonisolated static func prompt(question: String, selection: String, appName: String?, around: AXReader.Result?,
+                                           past: [(question: String, answer: String)] = []) -> String {
         var lines: [String] = []
         if let appName { lines.append("App: \(appName)") }
         if let title = around?.title, !title.isEmpty { lines.append("Window: \(title)") }
@@ -132,6 +138,10 @@ final class AskSession: ObservableObject {
             lines.append("\nText around the selection:\n<<<\n\(excerpt)\n>>>")
         }
         lines.append("\nSelected text:\n<<<\n\(selection.prefix(8_000))\n>>>")
+        if !past.isEmpty {
+            lines.append("\nEarlier in this conversation:")
+            for turn in past { lines.append("User: \(turn.question)\nYou: \(turn.answer.prefix(4_000))") }
+        }
         lines.append("\nRequest: \(question)")
         return lines.joined(separator: "\n")
     }
@@ -267,6 +277,7 @@ struct AskCard: View {
                 .foregroundStyle(.white.opacity(0.7))
                 .symbolRenderingMode(.multicolor)
                 .fixedSize(horizontal: false, vertical: true)
+            if let asked = ask.asked { action("Try Again", "arrow.clockwise") { ask.ask(asked) } }
         } else if ask.answer.isEmpty {
             HStack(spacing: 8) {
                 ThinkingRing(size: 15, speed: 0.9, disc: false)

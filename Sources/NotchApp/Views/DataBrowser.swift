@@ -147,7 +147,7 @@ final class DataBrowserModel: ObservableObject {
         .appendingPathComponent("NotchApp", isDirectory: true)
 
     /// Kept by a section of its own, or not data at all (the command socket).
-    nonisolated static let known: Set<String> = ["Recall", "Meetings", "Clipboard", "Chats.json", "notch.sock"]
+    nonisolated static let known: Set<String> = ["Recall", "Meetings", "Clipboard", "Chats.json", "ChatPictures", "notch.sock"]
 
     func refresh() {
         Task.detached(priority: .utility) {
@@ -156,7 +156,7 @@ final class DataBrowserModel: ObservableObject {
             let rest = ((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
                 .filter { !DataBrowserModel.known.contains($0) && !$0.hasPrefix(".") }
             let out: [DataSection: Int64] = [.recall: size(["Recall"]), .calls: size(["Meetings"]), .clipboard: size(["Clipboard"]),
-                                             .chats: size(["Chats.json"]), .other: size(rest)]
+                                             .chats: size(["Chats.json", "ChatPictures"]), .other: size(rest)]
             let captures = RecallStore.shared.days().reduce(0) { $0 + $1.count }
             await MainActor.run {
                 self.sizes = out
@@ -1824,7 +1824,9 @@ private struct ConversationPanel: View {
 
     @ViewBuilder private func message(_ line: ChatStore.Saved.Line, marked: Bool) -> some View {
         if line.user {
-            HStack {
+            VStack(alignment: .trailing, spacing: 6) {
+            if !line.sent.isEmpty { SentFiles(files: line.sent) }
+            if !line.text.isEmpty { HStack {
                 Spacer(minLength: 60)
                 Text(line.text)
                     .font(.system(size: 13))
@@ -1840,10 +1842,12 @@ private struct ConversationPanel: View {
                     .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .strokeBorder(LinearGradient(colors: [.white.opacity(marked ? 0.9 : 0.28), .clear], startPoint: .top, endPoint: .center),
                                       lineWidth: marked ? 1.5 : 0.5))
+            } }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                AnswerText(text: line.text, accent: messageBlue, uniform: true)
+                AnswerText(text: line.text, accent: messageBlue, uniform: true, sources: line.sources.map(\.url))
                     .textSelection(.enabled)
                 if !line.sources.isEmpty { sources(line.sources) }
             }
@@ -1934,7 +1938,7 @@ private struct ConversationPanel: View {
     }
 
     private func copyAll() {
-        let text = chat.lines.map { ($0.user ? "> " : "") + $0.text }.joined(separator: "\n\n")
+        let text = chat.lines.map { ($0.user ? "> " : "") + $0.said }.joined(separator: "\n\n")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copied = true

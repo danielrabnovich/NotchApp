@@ -132,6 +132,10 @@ struct ChatAttachment: Identifiable, Equatable {
     let content: Content
     /// Longer than one file may send: only the start goes.
     let trimmed: Bool
+    /// A picture's size, as it's sent.
+    var pixels: CGSize? = nil
+    /// The file's size on disk.
+    var bytes: Int64? = nil
 
     var isImage: Bool { if case .image = content { true } else { false } }
 }
@@ -187,12 +191,15 @@ enum ChatAttachments {
         if let type, type.conforms(to: .pdf) {
             guard size <= maxPDFBytes else { throw LoadError.tooBig(name: name, size: size, limit: maxPDFBytes) }
             guard let document = PDFDocument(url: url) else { throw LoadError.unreadable(name: name) }
-            return try text(document.string ?? "", name: name, url: url)
+            return try text(document.string ?? "", name: name, url: url, bytes: size)
         }
         if let type, type.conforms(to: .image) {
             guard size <= maxImageBytes else { throw LoadError.tooBig(name: name, size: size, limit: maxImageBytes) }
-            guard let jpeg = smallJPEG(url) else { throw LoadError.unreadable(name: name) }
-            return ChatAttachment(name: name, url: url, content: .image(jpeg), trimmed: false)
+            guard let (jpeg, pixels) = smallJPEG(url) else { throw LoadError.unreadable(name: name) }
+            let picture = ChatAttachment(name: name, url: url, content: .image(jpeg), trimmed: false, pixels: pixels, bytes: size)
+            // Ready to show the moment it's added.
+            ChatPictures.preview(picture.id, data: jpeg)
+            return picture
         }
         let known = type.map { t in [UTType.text, .sourceCode, .json, .xml, .propertyList, .script, .commaSeparatedText].contains { t.conforms(to: $0) } } ?? false
         guard size <= maxTextBytes else {
@@ -200,14 +207,14 @@ enum ChatAttachments {
         }
         guard let data = try? Data(contentsOf: url) else { throw LoadError.unreadable(name: name) }
         guard let string = decodeText(data) else { throw LoadError.unsupported(name: name) }
-        return try text(string, name: name, url: url)
+        return try text(string, name: name, url: url, bytes: size)
     }
 
-    private static func text(_ string: String, name: String, url: URL) throws -> ChatAttachment {
+    private static func text(_ string: String, name: String, url: URL, bytes: Int64) throws -> ChatAttachment {
         let clean = string.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw LoadError.empty(name: name) }
         let trimmed = clean.count > textLimit
-        return ChatAttachment(name: name, url: url, content: .text(trimmed ? String(clean.prefix(textLimit)) : clean), trimmed: trimmed)
+        return ChatAttachment(name: name, url: url, content: .text(trimmed ? String(clean.prefix(textLimit)) : clean), trimmed: trimmed, bytes: bytes)
     }
 
     /// Files whose whole path is in a message, and the message without them. Dropping or pasting a file
@@ -258,7 +265,7 @@ enum ChatAttachments {
         return String(data: data, encoding: .isoLatin1)
     }
 
-    private static func smallJPEG(_ url: URL) -> Data? {
+    private static func smallJPEG(_ url: URL) -> (Data, CGSize)? {
         let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                         kCGImageSourceCreateThumbnailWithTransform: true,
                                         kCGImageSourceThumbnailMaxPixelSize: imageSide]
@@ -267,7 +274,7 @@ enum ChatAttachments {
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        return CGImageDestinationFinalize(destination) ? (data as Data, CGSize(width: image.width, height: image.height)) : nil
     }
 
     /// A long file name shortened in the middle, keeping its start and its extension, for a chip.

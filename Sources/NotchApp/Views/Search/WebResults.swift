@@ -16,7 +16,7 @@ struct WebResults: View {
     private var answerWithSources: some View {
         HStack(alignment: .top, spacing: 18) {
             ScrollView(.vertical, showsIndicators: false) {
-                AnswerText(text: job.answer ?? "", accent: accent)
+                AnswerText(text: job.answer ?? "", accent: accent, sources: job.sources.map(\.url))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity)
@@ -66,7 +66,7 @@ struct ScreenResults: View {
     var body: some View {
         HStack(alignment: .top, spacing: 18) {
             ScrollView(.vertical, showsIndicators: false) {
-                AnswerText(text: job.answer ?? "", accent: accent)
+                AnswerText(text: job.answer ?? "", accent: accent, sources: job.sources.map(\.url))
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity)

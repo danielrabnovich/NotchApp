@@ -140,7 +140,7 @@ struct ChatHistoryList: View {
     }
 
     private func copyCurrent() {
-        let text = chat.messages.map { ($0.role == .user ? "> " : "") + $0.text }.joined(separator: "\n\n")
+        let text = chat.messages.map { ($0.role == .user ? "> " : "") + ($0.text.isEmpty ? $0.files.joined(separator: ", ") : $0.text) }.joined(separator: "\n\n")
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         Haptics.tap()

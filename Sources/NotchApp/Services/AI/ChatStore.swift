@@ -27,12 +27,17 @@ final class ChatStore: ObservableObject {
         var attachments: [ChatAttachment] = []
         /// Files sent with it that are still to be read.
         var unread: [URL] = []
-        /// Names of files that went with it, for a conversation brought back from the history.
-        var fileNames: [String] = []
+        /// Files that went with it, for a conversation brought back from the history.
+        var kept: [SentFile] = []
         /// What of the files the model got, for later turns to remember.
         var attachedText: String?
 
-        var files: [String] { attachments.isEmpty ? fileNames : attachments.map(\.name) }
+        /// What went with it, to show and to keep.
+        var sent: [SentFile] { attachments.isEmpty ? kept : attachments.map(SentFile.init) }
+        var files: [String] { sent.map(\.name) }
+
+        /// Why a reply ended when you stopped it before it said anything.
+        static let stopped = "Stopped"
 
         var isRunning: Bool { if case .running = state { true } else { false } }
     }
@@ -57,6 +62,12 @@ final class ChatStore: ObservableObject {
             var by: Answerer? = nil
             /// The names of files sent with it.
             var files: [String]? = nil
+            /// The same files with what's needed to show them (chats kept before this have only the names).
+            var attached: [SentFile]? = nil
+
+            var sent: [SentFile] { attached ?? (files ?? []).map { SentFile(name: $0) } }
+            /// Its words, or for files sent with none, their names.
+            var said: String { text.isEmpty ? sent.map(\.name).joined(separator: ", ") : text }
         }
         let id: UUID
         var title: String
@@ -138,12 +149,17 @@ final class ChatStore: ObservableObject {
     /// Only this chat's replies; Settings › Models isn't touched.
     @Published private(set) var pinned: ToolModel?
     /// Files waiting to go with the next message.
-    @Published private(set) var attachments: [ChatAttachment] = []
+    @Published private(set) var attachments: [ChatAttachment] = [] { didSet { checkSight() } }
+    /// Pictures are waiting to go, and the model they'd go to can't see: said before they're sent.
+    @Published private(set) var blind = false
+    private var sightCheck: Task<Void, Never>?
+    /// The message of yours being written again: sending replaces it and what came after.
+    @Published private(set) var editing: UUID?
     /// Something to tell you plainly: a file too big to add, pictures the model can't see.
     @Published var notice: String?
 
     /// Files being read for the next message.
-    private var reading: [URL] = []
+    @Published private(set) var reading: [URL] = []
 
     /// The screen the conversation is about, as it was when it started from one.
     private var screen: ScreenContext?
@@ -231,6 +247,7 @@ final class ChatStore: ObservableObject {
         pinned = nil
         attachments = []
         reading = []
+        editing = nil
         notice = nil
         browsing = false
     }
@@ -240,6 +257,7 @@ final class ChatStore: ObservableObject {
         let s = AppSettings.shared
         let search = s.resolved(s.route(for: .search))
         pinned = model.map(s.resolved) == search ? nil : model
+        checkSight()
         guard let model else { return }
         // Unsloth's server only runs while something uses it: start it for this chat.
         if model.provider == .custom, s.cloudBaseURL(for: .custom) == UnslothServer.baseURL {
@@ -253,6 +271,24 @@ final class ChatStore: ObservableObject {
 
     /// The model the next reply uses.
     var nextModel: ToolModel { pinned ?? AppSettings.shared.route(for: .search) }
+
+    /// Whether the next reply's model can see the pictures waiting to go.
+    private func checkSight() {
+        sightCheck?.cancel()
+        guard attachments.contains(where: \.isImage) else { return blind = false }
+        let pinned = pinned
+        let cloud = screen == nil || AppSettings.shared.cloudScreenQuestions
+        sightCheck = Task {
+            let sees = await AITool.$pinned.withValue(pinned) {
+                await AITool.$current.withValue(.search) {
+                    // With no model at all, sending says so; "can't see" would mislead.
+                    let ready = pinned == nil ? AssistantStore.shared.aiAvailable(for: .search) : await OllamaClient.status() == .ready
+                    return ready ? await OllamaClient.supportsVision(allowCloud: cloud) : true
+                }
+            }
+            if !Task.isCancelled { blind = !sees }
+        }
+    }
 
     // MARK: - Attachments
 
@@ -300,6 +336,33 @@ final class ChatStore: ObservableObject {
         notice = nil
     }
 
+    /// Starts writing a message of yours again, its files back in the field (its words are the view's).
+    func edit(_ message: Message) {
+        guard !isRunning, message.role == .user, messages.contains(where: { $0.id == message.id }) else { return }
+        editing = message.id
+        notice = nil
+        reading = message.unread
+        attachments = message.attachments
+        let kept = message.attachments.isEmpty ? message.kept : []
+        guard !kept.isEmpty else { return }
+        Task {
+            let files = await Self.restored(kept)
+            if editing == message.id { attachments = files + attachments }
+        }
+    }
+
+    func cancelEdit() {
+        guard editing != nil else { return }
+        editing = nil
+        attachments = []
+        reading = []
+    }
+
+    /// Kept files read again, those that still can be.
+    private static func restored(_ files: [SentFile]) async -> [ChatAttachment] {
+        await Task.detached(priority: .userInitiated) { files.compactMap(ChatPictures.attachment) }.value
+    }
+
     /// Brings back an earlier conversation, to read or carry on. (The screen it may have been
     /// about isn't kept, so follow-ups go by what was said.)
     func open(_ saved: Saved) {
@@ -314,7 +377,7 @@ final class ChatStore: ObservableObject {
             var message = Message(role: line.user ? .user : .assistant, text: line.text,
                                   sources: line.sources.map { WebSource(title: $0.title, url: $0.url, snippet: $0.snippet) })
             message.by = line.by
-            message.fileNames = line.files ?? []
+            message.kept = line.sent
             return message
         }
     }
@@ -337,7 +400,7 @@ final class ChatStore: ObservableObject {
     /// Keeps a conversation had somewhere else (Guide) in the history, at the top, as it is now:
     /// called again with the same id as it goes on. The chat window's own conversation is untouched.
     func record(_ id: UUID, title: String, lines: [Saved.Line], kind: String, updated: Date = Date()) {
-        let lines = lines.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        let lines = lines.filter { !$0.said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !lines.isEmpty else { return }
         history.removeAll { $0.id == id }
         history.insert(Saved(id: id, title: title, updated: updated, lines: lines, kind: kind), at: 0)
@@ -359,10 +422,15 @@ final class ChatStore: ObservableObject {
 
     func send(_ text: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isRunning else { return }
-        // A command keeps its path ("open /Users/…"); otherwise a path to a file is that file, attached.
-        let (words, typed) = Self.isCommand(text) ? (text, []) : ChatAttachments.paths(in: text)
-        if title.isEmpty { title = words }
+        guard !text.isEmpty || !attachments.isEmpty || !reading.isEmpty, !isRunning else { return }
+        let (words, typed) = Self.lift(text) ?? (text, [])
+        // Written again: what it replaces goes, and everything after it.
+        if let editing, let i = messages.firstIndex(where: { $0.id == editing }) {
+            messages.removeSubrange(i...)
+            if i == 0 { title = "" }
+        }
+        editing = nil
+        if title.isEmpty { title = words.isEmpty ? (attachments.map(\.name) + (reading + typed).map(\.lastPathComponent)).joined(separator: ", ") : words }
         var message = Message(role: .user, text: words)
         message.attachments = attachments
         let new = typed.filter { url in !reading.contains(url) && !attachments.contains { $0.url == url } }
@@ -372,6 +440,15 @@ final class ChatStore: ObservableObject {
         notice = nil
         messages.append(message)
         reply()
+    }
+
+    /// Files whose path is in what's typed, and the words without them; nil when there are none, or
+    /// for a command, which keeps its path ("open /Users/…").
+    static func lift(_ text: String) -> (words: String, files: [URL])? {
+        guard text.contains("/"), !isCommand(text) else { return nil }
+        let found = ChatAttachments.paths(in: text)
+        guard !found.files.isEmpty else { return nil }
+        return (found.text == text ? "" : found.text, found.files)
     }
 
     /// The last reply again, written afresh.
@@ -386,7 +463,7 @@ final class ChatStore: ObservableObject {
         task = nil
         guard let last = messages.indices.last, messages[last].isRunning else { return }
         stopped.insert(messages[last].id)
-        if messages[last].text.isEmpty { messages[last].state = .failed("Stopped") } else { messages[last].state = .done; keep() }
+        if messages[last].text.isEmpty { messages[last].state = .failed(Message.stopped) } else { messages[last].state = .done; keep() }
     }
 
     // MARK: - History
@@ -396,10 +473,10 @@ final class ChatStore: ObservableObject {
     private static let historyLimit = 300
 
     private static func lines(_ messages: [Message]) -> [Saved.Line] {
-        messages.filter { !$0.isRunning && !$0.text.isEmpty }.map { m in
+        messages.filter { !$0.isRunning && (!$0.text.isEmpty || !$0.sent.isEmpty) }.map { m in
             Saved.Line(user: m.role == .user, text: m.text,
                        sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) },
-                       by: m.by, files: m.files.isEmpty ? nil : m.files)
+                       by: m.by, files: m.files.isEmpty ? nil : m.files, attached: m.sent.isEmpty ? nil : m.sent)
         }
     }
 
@@ -407,6 +484,9 @@ final class ChatStore: ObservableObject {
     private func keep() {
         let lines = Self.lines(messages)
         guard lines.contains(where: { !$0.user }) else { return }
+        // Before the history that names them, on the same queue, so a clean-up never finds them unnamed.
+        let pictures = messages.flatMap(\.attachments).compactMap { a in if case .image(let data) = a.content { (a.id, data) } else { nil } }
+        if !pictures.isEmpty { Self.writeQueue.async { pictures.forEach { ChatPictures.save($0.1, as: $0.0) } } }
         let id = conversationID ?? UUID()
         conversationID = id
         // A Guide conversation carried on in the window stays marked as one.
@@ -424,7 +504,8 @@ final class ChatStore: ObservableObject {
         let snapshot = history, url = Self.historyURL
         // One at a time, in order: an older snapshot never lands after a newer one.
         Self.writeQueue.async {
-            if let data = try? JSONEncoder().encode(snapshot) { DataVault.write(data, to: url) }
+            guard let data = try? JSONEncoder().encode(snapshot), DataVault.write(data, to: url) else { return }
+            ChatPictures.prune(keeping: Set(snapshot.flatMap(\.lines).flatMap(\.sent).compactMap(\.picture)))
         }
     }
 
@@ -434,6 +515,8 @@ final class ChatStore: ObservableObject {
         guard let asked = messages.lastIndex(where: { $0.role == .user }) else { return }
         let question = messages[asked].text
         let sent = messages[asked].attachments, unread = messages[asked].unread
+        // Asked again in a chat brought back: its files as they were kept.
+        let kept = sent.isEmpty ? messages[asked].kept : []
         // Everything before the latest question, oldest first.
         let earlier = Array(messages.dropLast())
         messages.append(Message(role: .assistant, text: "", state: .running("Thinking")))
@@ -453,7 +536,7 @@ final class ChatStore: ObservableObject {
                 await MainActor.run { ChatStore.shared.update(id) { $0.text = text; if !sources.isEmpty { $0.sources = sources } } }
             }
             do {
-                var files = sent
+                var files = kept.isEmpty ? sent : await Self.restored(kept)
                 var left: [String] = []
                 if !unread.isEmpty {
                     let (loaded, problems) = await Self.read(unread)
@@ -464,9 +547,12 @@ final class ChatStore: ObservableObject {
                     update(askedID) { $0.attachments = all; $0.unread = [] }
                     if !left.isEmpty { notice = left.joined(separator: " ") }
                 }
+                if question.isEmpty, files.isEmpty {
+                    throw OllamaClient.OllamaError(message: left.isEmpty ? "There was nothing to read in that." : left.joined(separator: " "))
+                }
                 // "Actually, use Guide", "try Recall": the request before, sent there instead.
                 if files.isEmpty, let target = SearchReroute.parse(question),
-                   let original = earlier.last(where: { $0.role == .user && SearchReroute.parse($0.text) == nil })?.text {
+                   let original = earlier.last(where: { $0.role == .user && !$0.text.isEmpty && SearchReroute.parse($0.text) == nil })?.text {
                     DebugHooks.log("Chat: reroute “\(original.prefix(100))” → \(target.title)")
                     switch target {
                     case .guide:
@@ -484,7 +570,7 @@ final class ChatStore: ObservableObject {
                 // A model picked for this chat is checked now; Search's own is known already.
                 let available = pinned == nil ? AssistantStore.shared.aiAvailable(for: .search) : await OllamaClient.status() == .ready
                 // The files go along with the question, the pictures only to a model that can see.
-                var asking = question
+                var asking = question.isEmpty ? "(Sent with no words. Say briefly what this is, and answer whatever it plainly asks.)" : question
                 var images: [Data] = []
                 // A screen's chat goes to a cloud model only if Settings allows it, its pictures too.
                 let cloud = screen == nil || AppSettings.shared.cloudScreenQuestions
@@ -507,7 +593,7 @@ final class ChatStore: ObservableObject {
                 }
                 // "And the box below it?": the pictures sent last are still what it's about.
                 if images.isEmpty, !files.contains(where: \.isImage), available {
-                    let last = Self.lastPictures(earlier)
+                    let last = await Self.picturesBefore(earlier)
                     if !last.isEmpty, await OllamaClient.supportsVision(allowCloud: cloud) {
                         images = ChatAttachments.pack(last, canSee: true).images
                         asking += "\n\n(Shown again with this message, from earlier in the conversation: \(last.prefix(images.count).map(\.name).joined(separator: ", ")).)"
@@ -538,7 +624,7 @@ final class ChatStore: ObservableObject {
                     case .search(let request):
                         DebugHooks.log("Chat: searching '\(request)' for: \(question)")
                         update(id) { $0.text = "" }
-                        await search(request, conversation: conversation, into: id)
+                        await search(request, conversation: conversation, into: id, route: place)
                     }
                 }
                 guard !Task.isCancelled else { return }
@@ -576,6 +662,12 @@ final class ChatStore: ObservableObject {
     /// The pictures of the latest message that had any.
     static func lastPictures(_ messages: [Message]) -> [ChatAttachment] {
         messages.last { $0.attachments.contains(where: \.isImage) }?.attachments.filter(\.isImage) ?? []
+    }
+
+    /// Those, read from what was kept when the chat was brought back from the history.
+    private static func picturesBefore(_ messages: [Message]) async -> [ChatAttachment] {
+        guard let latest = messages.last(where: { $0.sent.contains { $0.picture != nil } }) else { return [] }
+        return latest.attachments.isEmpty ? await restored(latest.kept.filter { $0.picture != nil }) : lastPictures([latest])
     }
 
     /// Questions and their answers, for the screen answerer's memory.

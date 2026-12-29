@@ -92,7 +92,7 @@ final class MacLibrary {
         if s.iPhoneChats {
             for saved in ChatStore.shared.history.prefix(30) {
                 let lines = saved.lines.map { line in
-                    SyncChat.Line(user: line.user, text: String(line.text.prefix(8_000)),
+                    SyncChat.Line(user: line.user, text: String(line.said.prefix(8_000)),
                                   sources: line.sources.prefix(8).map { SyncReply.Source(title: $0.title, url: $0.url) })
                 }
                 var synced = SyncChat(id: saved.id, title: saved.title, updated: saved.updated, lines: Array(lines.suffix(60)),

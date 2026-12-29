@@ -335,6 +335,20 @@ struct ChatContextTests {
 /// These write chats: only in a throwaway home (see `ScreenRenders`).
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil)) struct ChatListTests {
+    @Test func editingCanBeGivenUp() {
+        let store = ChatStore.shared
+        store.clearHistory()
+        store.open(.init(id: UUID(), title: "one", updated: Date(), lines: (0..<4).map { .init(user: $0 % 2 == 0, text: "line \($0)") }))
+        store.edit(store.messages[2])
+        #expect(store.editing == store.messages[2].id)
+        store.cancelEdit()
+        #expect(store.editing == nil && store.messages.count == 4)
+        // A reply isn't yours to edit.
+        store.edit(store.messages[1])
+        #expect(store.editing == nil)
+        store.newChat()
+    }
+
     @Test func followingUpGoesOnInTheSameChat() {
         let store = ChatStore.shared
         store.clearHistory()
@@ -359,5 +373,111 @@ struct ChatContextTests {
         #expect(store.messages.count == 4)
         store.clearHistory()
         store.newChat()
+    }
+}
+
+/// Pictures in chats: kept with them, shown again, pasted, and gone when their chat is.
+@MainActor
+@Suite(.serialized) struct ChatPicturesTests {
+    private func png(_ width: Int, _ height: Int) throws -> Data {
+        let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4,
+                                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        return try #require(rep.representation(using: .png, properties: [:]))
+    }
+
+    private func inTemporaryFolder(_ work: (URL) async throws -> Void) async throws {
+        let before = ChatPictures.folder
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("chat pictures \(UUID().uuidString)")
+        ChatPictures.folder = folder
+        defer { ChatPictures.folder = before; try? FileManager.default.removeItem(at: folder) }
+        try await work(folder)
+    }
+
+    @Test func aPictureIsKeptSealedAndComesBack() async throws {
+        try await inTemporaryFolder { folder in
+            let shot = folder.appendingPathComponent("shot.png")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try png(300, 120).write(to: shot)
+            let attachment = try ChatAttachments.load(shot)
+            #expect(attachment.pixels == CGSize(width: 300, height: 120))
+            guard case .image(let jpeg) = attachment.content else { Issue.record("not a picture"); return }
+            let (kept, back) = await Task.detached {
+                ChatPictures.save(jpeg, as: attachment.id)
+                return (try? Data(contentsOf: ChatPictures.url(attachment.id)), ChatPictures.attachment(SentFile(attachment)))
+            }.value
+            #expect(kept.map(DataVault.isSealed) == true)
+            #expect(back?.content == attachment.content && back?.name == "shot.png" && back?.pixels == attachment.pixels)
+        }
+    }
+
+    @Test func onlyPicturesOfChatsThatAreGoneAreRemoved() async throws {
+        try await inTemporaryFolder { folder in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let used = UUID(), gone = UUID()
+            for name in [used.uuidString + ".jpg", gone.uuidString + ".jpg", "notes.jpg", gone.uuidString + ".txt"] {
+                try Data("x".utf8).write(to: folder.appendingPathComponent(name))
+            }
+            ChatPictures.prune(keeping: [used])
+            #expect(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) == [used.uuidString + ".jpg", "notes.jpg", gone.uuidString + ".txt"])
+        }
+    }
+
+    @Test func picturesFitWithoutGrowingOrVanishing() {
+        let room = CGSize(width: 260, height: 220)
+        #expect(ChatPictures.fit(width: 2600, height: 1300, in: room) == CGSize(width: 260, height: 130))
+        #expect(ChatPictures.fit(width: 80, height: 60, in: room) == CGSize(width: 80, height: 60))
+        #expect(ChatPictures.fit(width: 1500, height: 40, in: room).height == 44)
+        #expect(ChatPictures.fit(width: 40, height: 1500, in: room).width == 56)
+        #expect(ChatPictures.fit(width: nil, height: nil, in: room).width > 100)
+    }
+
+    @Test func chatsKeptBeforeStillRead() throws {
+        let old = #"{"user":true,"text":"which one","sources":[],"files":["Shot 1.png"]}"#
+        let line = try JSONDecoder().decode(ChatStore.Saved.Line.self, from: Data(old.utf8))
+        #expect(line.sent == [SentFile(name: "Shot 1.png")])
+        // And one kept now still has the names an older copy of the app reads.
+        let new = ChatStore.Saved.Line(user: true, text: "", files: ["a.png"], attached: [SentFile(name: "a.png", picture: UUID())])
+        #expect(new.said == "a.png")
+        #expect(try JSONDecoder().decode(ChatStore.Saved.Line.self, from: JSONEncoder().encode(new)) == new)
+    }
+
+    @Test func pastingTakesPicturesAndFilesButLeavesWords() throws {
+        let board = NSPasteboard(name: .init("NotchAppTests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let picture = try png(20, 10)
+        board.clearContents()
+        board.setData(picture, forType: .png)
+        let pasted = try #require(ChatPaste.files(on: board).first)
+        #expect(pasted.lastPathComponent == "Pasted picture.png")
+        // Its file goes at quit, so where it was isn't kept.
+        #expect(SentFile(try ChatAttachments.load(pasted)).path == nil)
+        // An image copied from a page brings its address along; a spreadsheet's cells, their words.
+        board.setString("https://example.com/a.png", forType: .string)
+        #expect(ChatPaste.files(on: board).count == 1)
+        board.setString("Total\t12", forType: .string)
+        #expect(ChatPaste.files(on: board).isEmpty)
+        board.clearContents()
+        board.setString("just words", forType: .string)
+        #expect(ChatPaste.files(on: board).isEmpty)
+        board.clearContents()
+        board.writeObjects([pasted as NSURL])
+        #expect(ChatPaste.files(on: board).map(\.lastPathComponent) == ["Pasted picture.png"])
+        #expect(ChatPaste.picture(on: board) == nil)
+    }
+
+    @Test func aPathTypedIsLiftedOutAndACommandKeepsIts() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lift \(UUID().uuidString).png")
+        try png(4, 4).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(ChatStore.lift(url.path)?.words == "")
+        #expect(ChatStore.lift("\(url.path) is this no?")?.words == "is this no?")
+        #expect(ChatStore.lift("yes/no") == nil)
+    }
+
+    @Test func aFollowUpInTheAskCardKnowsWhatItFollows() {
+        let first = AskSession.prompt(question: "Fix it", selection: "helo", appName: nil, around: nil)
+        #expect(!first.contains("Earlier in this conversation"))
+        let next = AskSession.prompt(question: "Shorter", selection: "helo", appName: nil, around: nil, past: [("Fix it", "Hello")])
+        #expect(next.contains("User: Fix it\nYou: Hello") && next.hasSuffix("Request: Shorter"))
     }
 }
