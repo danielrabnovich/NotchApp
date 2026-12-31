@@ -103,8 +103,12 @@ enum GuideHands {
     /// Whether the field at `point` is a password field (macOS marks them), which Guide never types into.
     static func isSecureField(at point: CGPoint, pid: pid_t?) -> Bool {
         guard let pid, let node = element(at: point, pid: pid) else { return false }
-        let subrole: String? = AXReader.value(node, kAXSubroleAttribute)
-        let role: String? = AXReader.value(node, kAXRoleAttribute)
+        return isSecure(node)
+    }
+
+    static func isSecure(_ element: AXUIElement) -> Bool {
+        let subrole: String? = AXReader.value(element, kAXSubroleAttribute)
+        let role: String? = AXReader.value(element, kAXRoleAttribute)
         return subrole == (kAXSecureTextFieldSubrole as String) || role == "AXSecureTextField"
     }
 
@@ -112,24 +116,27 @@ enum GuideHands {
     /// along: typing "Notch" after ⌘A once went out as ⌘N and opened a new browser window.
     private static let keys = CGEventSource(stateID: .privateState)
 
-    /// Clicks into the field at `point`, selects what's there, and types `text` over it. False,
-    /// typing nothing, when no text field ends up with the keyboard (keystrokes would go to the
-    /// page, where single keys can be shortcuts).
-    static func type(_ text: String, at point: CGPoint, pid: pid_t?) -> Bool {
-        if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
+    enum Typed { case done, noField, password }
+
+    /// Clicks into the field at `point`, selects what's there, and types `text` over it. Types
+    /// nothing when no text field ends up with the keyboard (keystrokes would go to the page, where
+    /// single keys can be shortcuts), or a password field does.
+    static func type(_ text: String, at point: CGPoint, pid: pid_t?) -> Typed {
+        guard let pid else { return .noField }
+        NSRunningApplication(processIdentifier: pid)?.activate()
         usleep(120_000)
         click(at: point)
         usleep(200_000)
-        if let pid, !focusTextInput(pid: pid, at: point) { return false }
+        guard focusTextInput(pid: pid, at: point) else { return .noField }
+        if focusIsSecure(pid: pid) { return .password }
         // Select what's there to type over it, only when something is: in an empty Gmail To
         // field ⌘A selects the address chips instead, and the keyboard leaves the input.
-        if let pid, !focusedText(pid: pid).isEmpty {
+        if !focusedText(pid: pid).isEmpty {
             _ = key("command+a")
             usleep(80_000)
-            guard focusTextInput(pid: pid, at: point) else { return false }
+            guard focusTextInput(pid: pid, at: point) else { return .noField }
         }
-        type(text)
-        return true
+        return type(text, pid: pid)
     }
 
     /// Puts the keyboard in a text input and says whether it's there: the one already focused,
@@ -248,15 +255,28 @@ enum GuideHands {
     static func focusIsSecure(pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)
         guard let focused: AXUIElement = AXReader.value(app, kAXFocusedUIElementAttribute) else { return false }
-        let subrole: String? = AXReader.value(focused, kAXSubroleAttribute)
-        let role: String? = AXReader.value(focused, kAXRoleAttribute)
-        return subrole == (kAXSecureTextFieldSubrole as String) || role == "AXSecureTextField"
+        return isSecure(focused)
+    }
+
+    /// What has the keyboard in an app, by kind and name ("text area Message Sam").
+    static func focusName(pid: pid_t) -> (kind: String, label: String)? {
+        let app = AXUIElementCreateApplication(pid)
+        return (AXReader.value(app, kAXFocusedUIElementAttribute) as AXUIElement?).flatMap(ScreenElements.control)
+    }
+
+    /// Types where the cursor already is, if that's a text field.
+    static func typeHere(_ text: String, pid: pid_t) -> Typed {
+        if focusIsSecure(pid: pid) { return .password }
+        guard focusTextInput(pid: pid) else { return .noField }
+        return type(text, pid: pid)
     }
 
     /// Types `text` where the keyboard is, a character at a time, with no modifiers. A line break
-    /// goes as Return (a web field ignores a typed one).
-    static func type(_ text: String) {
+    /// goes as Return (a web field ignores a typed one). Looks before each one: a page can move the
+    /// cursor on to its password field in the middle of a word.
+    private static func type(_ text: String, pid: pid_t) -> Typed {
         for character in text {
+            if focusIsSecure(pid: pid) { return .password }
             if character == "\n" || character == "\r\n" {
                 _ = key("return")
                 usleep(8_000)
@@ -271,6 +291,16 @@ enum GuideHands {
             }
             usleep(8_000)
         }
+        return .done
+    }
+
+    /// Whether a key puts something into the field with the cursor (a letter, ⌘V), rather than
+    /// leaving it or sending what's there.
+    nonisolated static func writes(_ combo: String) -> Bool {
+        guard let (code, flags) = parse(combo) else { return false }
+        if flags.contains(.maskCommand) || flags.contains(.maskControl) { return code == keyCodes["v"] || code == keyCodes["y"] }
+        let name = keyCodes.first { $0.value == code }?.key ?? ""
+        return name.count == 1 || code == keyCodes["space"]
     }
 
     /// Presses a key or shortcut written as words: "return", "command+shift+n", "cmd+l", "down".

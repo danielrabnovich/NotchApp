@@ -77,6 +77,76 @@ enum GuideRisk {
         }
     }
 
+    // MARK: - Theirs to type
+
+    /// What Guide never types, whoever asks: passwords and payment details.
+    enum Private: Equatable { case password, payment }
+
+    /// Whether typing `text` into a field by this name would be one of those. The field's own mark (a
+    /// password field) is checked apart; this is for the ones that don't have it: a password that's
+    /// being shown, and card fields, which are ordinary ones.
+    static func isPrivate(_ text: String, field: String?, kind: String? = nil) -> Private? {
+        if hasCardNumber(text) { return .payment }
+        guard let field, kind != "search field" else { return nil }
+        let name = fold(field)
+        let words = " " + name.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ") + " "
+        func names(_ list: [String]) -> Bool { list.contains { words.contains(" " + fold($0) + " ") } }
+        if names(passwordNames) || passwordUnspaced.contains(where: name.contains) { return .password }
+        // "Gift card number", "Card number", "Card no." and the ones beside it.
+        if names(paymentNames) || paymentUnspaced.contains(where: name.contains) { return .payment }
+        return nil
+    }
+
+    /// Whether there's a payment card's number in the text: the right length for who issued it, and
+    /// its last digit checks out (so a phone or order number isn't taken for one).
+    static func hasCardNumber(_ text: String) -> Bool {
+        var runs: [String] = [], run = "", gap = 0
+        for c in text {
+            if let digit = c.wholeNumberValue, c.isNumber, digit < 10 {
+                run += String(digit)
+                gap = 0
+            } else if !run.isEmpty, gap == 0, c == " " || c == "-" || c == "\u{a0}" {
+                gap = 1
+            } else {
+                runs.append(run)
+                run = ""
+                gap = 0
+            }
+        }
+        runs.append(run)
+        return runs.contains(where: isCardNumber)
+    }
+
+    private static func isCardNumber(_ digits: String) -> Bool {
+        let two = Int(digits.prefix(2)) ?? 0, four = Int(digits.prefix(4)) ?? 0
+        let fits: Bool = switch digits.count {
+        case 13, 19: two / 10 == 4 || two / 10 == 6
+        case 14: [30, 36, 38, 39].contains(two)
+        case 15: two == 34 || two == 37
+        case 16: two / 10 == 4 || (50...69).contains(two) || (2221...2720).contains(four) || (3528...3589).contains(four)
+        case 17, 18: two / 10 == 6
+        default: false
+        }
+        guard fits else { return false }
+        let sum = digits.reversed().enumerated().reduce(0) { sum, next in
+            let n = next.element.wholeNumberValue ?? 0
+            return sum + (next.offset % 2 == 0 ? n : n > 4 ? n * 2 - 9 : n * 2)
+        }
+        return sum % 10 == 0
+    }
+
+    private static let passwordNames = ["password", "passcode", "passphrase", "passwort", "kennwort", "mot de passe", "contrasena", "senha",
+                                        "palavra passe", "wachtwoord", "losenord", "adgangskode", "passord", "haslo", "heslo", "sifre", "parola", "пароль"]
+    private static let passwordUnspaced = ["密码", "密碼", "パスワード", "비밀번호", "암호", "كلمة المرور", "סיסמה"].map(fold)
+    private static let paymentNames = ["card number", "card no", "credit card", "debit card", "name on card", "cardholder", "cardholder name", "card holder",
+                                       "cvv", "cvc", "cvv2", "cvc2", "csc", "card security code", "card verification", "card expiry", "card expiration",
+                                       "expiry date", "expiration date", "mm yy", "mm yyyy", "iban", "routing number", "bank account number",
+                                       "kartennummer", "kreditkarte", "kreditkartennummer", "karteninhaber", "prufziffer", "kartenprufnummer",
+                                       "numero de carte", "carte bancaire", "cryptogramme", "numero de tarjeta", "tarjeta de credito",
+                                       "numero do cartao", "cartao de credito", "numero carta", "numero di carta", "carta di credito",
+                                       "kaartnummer", "kortnummer", "numer karty", "cislo karty", "kart numarasi", "номер карты", "номер картки"]
+    private static let paymentUnspaced = ["卡号", "卡號", "信用卡", "カード番号", "クレジットカード", "セキュリティコード", "카드 번호", "카드번호", "رقم البطاقة", "מספר כרטיס"].map(fold)
+
     // MARK: - Pressing
 
     private static func press(_ label: String?) -> String? {

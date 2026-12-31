@@ -667,7 +667,7 @@ final class GuideStore: ObservableObject {
                             // Once the pointer's there, so they see what's being pressed.
                             try? await Task.sleep(for: .milliseconds(750))
                             guard self.isPointing else { return }
-                            self.press(id, at: target)
+                            await self.press(id)
                         }
                     }
                 }
@@ -935,7 +935,7 @@ final class GuideStore: ObservableObject {
     private var clickedForThemAt = Date.distantPast
 
     /// Presses control `id` for them, through Accessibility if it can, else with a click.
-    private func press(_ id: Int, at target: GuideTarget) {
+    private func press(_ id: Int) async {
         guard AppSettings.shared.guideClicks, let scene, let e = scene.elements.first(where: { $0.id == id }) else { return }
         // One click a reply: more than that is a task, or a tag quoted from the screen.
         guard !pressedInReply else { return }
@@ -945,10 +945,16 @@ final class GuideStore: ObservableObject {
             DebugHooks.log("Guide: won't press \(e.label) for them")
             return
         }
-        let frame = target.rect ?? e.frame
+        // The answer took a while: only if that control is still there, wherever it has moved to.
+        guard let pid = scene.pid, scene.picked || FrontmostTracker.shared.userApp.map({ $0.processIdentifier == pid }) ?? true,
+              let frame = await GuideSight.find(e, only: GuideSight.isOnly(e, in: scene.elements), pid: pid, on: scene.display),
+              isPointing, !Task.isCancelled else {
+            DebugHooks.log("Guide: \(e.label) isn't there any more, so not pressed")
+            return
+        }
         let middle = CGPoint(x: frame.midX, y: frame.midY)
         clickedForThemAt = Date()
-        let pressed = GuideHands.press(at: middle, pid: scene.pid)
+        let pressed = GuideHands.press(at: middle, pid: pid)
         DebugHooks.log("Guide: pressed \(e.label) for them\(pressed ? "" : " (with a click)")")
         GuideOverlay.shared.hide(after: 0.4)
         // In a walkthrough, that was the step: on to the next once the screen has caught up.

@@ -264,10 +264,8 @@ final class GuideRemote {
                 correction = problem
                 continue
             }
-            if plan.secure {
-                // A password field: always theirs.
-                plan = Plan(handoff: "Type your password into “\(plan.label ?? "the field")” yourself, then tap I've Done It.", scene: scene)
-            }
+            // A password or a payment card: always theirs to type.
+            if let theirs = plan.theirs { plan = Plan(handoff: theirs, scene: scene) }
 
             switch plan.action.kind {
             case .done(let summary):
@@ -299,7 +297,8 @@ final class GuideRemote {
                                  image: fileStep ? nil : picture(scene, plan), app: scene.appName, log: run.log)
             // On the Mac a yes shows what it's for, from the action itself.
             run.effect = plan.risky ? plan.effect : nil
-            if plan.quiet || (run.safeOnes && plan.safe) || (run.onMac && !plan.risky) {
+            let asks = !(plan.quiet || (run.safeOnes && plan.safe) || (run.onMac && !plan.risky))
+            if !asks {
                 var auto = step
                 auto.awaiting = false
                 auto.automatic = true
@@ -336,6 +335,21 @@ final class GuideRemote {
                     run.notes.append("For “\(plan.action.say)” they pointed at the right spot themselves.")
                 case .stop: return stopped(run)
                 }
+            }
+            guard !Task.isCancelled else { return }
+            // The model took a while, and a yes can take minutes: only if it's still what they said yes to.
+            if let change = await plan.lookAgain(afterAsking: asks) {
+                guard !Task.isCancelled else { return }
+                GuideOverlay.shared.hide()
+                run.log.append("Didn't do “\(plan.action.say)”: \(change)")
+                DebugHooks.log("Guide remote: not done, \(change)")
+                run.misses += 1
+                if run.misses >= 3 {
+                    await handOff(run, scene: nil, say: "The screen keeps changing before I can act. Could you do the next bit yourself, then tap I've Done It?")
+                    continue
+                }
+                correction = "By the time of that step \(change), so nothing was clicked or typed. This is the screen as it is now: choose again."
+                continue
             }
             guard !Task.isCancelled else { return }
             var working = step
@@ -447,34 +461,35 @@ final class GuideRemote {
         case .type(_, let text):
             guard let point = await plan.resolvedPoint() else { return run.log.append("Couldn't find “\(plan.label ?? "the field")”") }
             typedAt = Date()
-            if GuideHands.type(text, at: point, pid: pid) {
-                run.log.append("Typed “\(text.prefix(60))” into “\(plan.label ?? "the field")”")
-            } else {
-                run.log.append("Couldn't get the cursor into “\(plan.label ?? "the field")”, so typed nothing")
+            switch GuideHands.type(text, at: point, pid: pid) {
+            case .done: run.log.append("Typed “\(text.prefix(60))” into “\(plan.label ?? "the field")”")
+            case .noField: run.log.append("Couldn't get the cursor into “\(plan.label ?? "the field")”, so typed nothing")
+            case .password: run.log.append(Self.passwordStop)
             }
         case .typeSpot(_, _, let text):
             typedAt = Date()
-            if GuideHands.type(text, at: plan.target.point, pid: pid) {
-                run.log.append("Typed “\(text.prefix(60))” into the field there")
-            } else {
-                run.log.append("Couldn't get the cursor into the field there, so typed nothing")
+            switch GuideHands.type(text, at: plan.target.point, pid: pid) {
+            case .done: run.log.append("Typed “\(text.prefix(60))” into the field there")
+            case .noField: run.log.append("Couldn't get the cursor into the field there, so typed nothing")
+            case .password: run.log.append(Self.passwordStop)
             }
         case .typeHere(let text):
             typedAt = Date()
             if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
             try? await Task.sleep(for: .milliseconds(120))
-            if let pid, !GuideHands.focusTextInput(pid: pid) {
-                run.log.append("No field had the cursor, so typed nothing")
-            } else {
-                GuideHands.type(text)
-                run.log.append("Typed “\(text.prefix(60))” where the cursor was")
+            switch pid.map({ GuideHands.typeHere(text, pid: $0) }) ?? .noField {
+            case .done: run.log.append("Typed “\(text.prefix(60))” where the cursor was")
+            case .noField: run.log.append("No field had the cursor, so typed nothing")
+            case .password: run.log.append(Self.passwordStop)
             }
         case .key(let combo):
             typedAt = Date()
             // To the app Guide is working in, not whatever came to the front meanwhile.
             if let pid { NSRunningApplication(processIdentifier: pid)?.activate() }
             try? await Task.sleep(for: .milliseconds(120))
-            if GuideHands.key(combo) { run.log.append("Pressed \(combo)") } else { run.log.append("Didn't know the key “\(combo)”") }
+            if let pid, GuideHands.writes(combo), GuideHands.focusIsSecure(pid: pid) {
+                run.log.append(Self.passwordStop)
+            } else if GuideHands.key(combo) { run.log.append("Pressed \(combo)") } else { run.log.append("Didn't know the key “\(combo)”") }
         case .scroll(_, let down):
             guard let point = await plan.resolvedPoint() else { return }
             GuideHands.scroll(at: point, down: down)
@@ -503,6 +518,9 @@ final class GuideRemote {
         GuideOverlay.shared.hide(after: 0.3)
         try? await Task.sleep(for: settle)
     }
+
+    /// For the log, which the model reads next.
+    private static let passwordStop = "Stopped: the cursor was in a password field, which is theirs to fill in"
 
     /// Scrolls through the front window's list and keeps what it says, for the REPORT.
     private func collect(_ range: String, scene: GuideScene, run: Run, step: GuideStep) async {
@@ -889,14 +907,24 @@ private struct Plan {
     var target = GuideTarget(rect: nil, point: .zero, label: "")
     /// Why it can't be used, for the model to try again.
     var problem: String?
-    /// The field is a password field.
-    var secure = false
+    /// What to ask them instead, when it's theirs to type: a password, or a payment card.
+    var theirs: String?
+    /// Nothing else in the list had this control's name.
+    private var only = true
+    /// The words beside it when others do, to tell its row from theirs.
+    private var beside: String?
+    /// What was under a spot picked in the picture.
+    private var under: String?
+    /// The field, or whatever else, with the cursor when it types or presses a key there.
+    private var focus: String?
+    private var place: GuideRisk.Place.Focus?
     /// A file step's files (by name) and where they go.
     var fileNames: [String]?
     var fileTarget: String?
     /// Where a drag lets go, and what's there.
     var dropPoint: CGPoint?
     var dropLabel: String?
+    private var dropElement: ScreenElement?
 
     /// Why it needs a yes, worked out from the action and what's on screen (`GuideRisk`); nil when it doesn't.
     var risk: String?
@@ -910,11 +938,112 @@ private struct Plan {
         place.asked = run.request.text + " " + run.said.joined(separator: " ") + " " + run.sites.joined(separator: " ")
         // A spot in the picture: the control Accessibility finds there, whatever the model calls it.
         if element == nil, target.point != .zero { place.label = GuideHands.name(at: target.point, pid: scene.pid) }
-        if case .key = action.kind, let pid = scene.pid { place.focus = GuideHands.focus(pid: pid, app: place.app, after: run.lastDone) }
+        if case .key = action.kind, let pid = scene.pid {
+            place.focus = GuideHands.focus(pid: pid, app: place.app, after: run.lastDone)
+            self.place = place.focus
+            done = run.lastDone
+        }
         risk = GuideRisk.reason(action.kind, say: action.say, at: place)
     }
 
+    /// What it did before this one, for what Return means here.
+    private var done: [GuideAction.Kind] = []
+
     private init(action: GuideAction, scene: GuideScene) {
+        self.init(finding: action, scene: scene)
+        guard problem == nil else { return }
+        if let element, let pid = scene.pid {
+            only = GuideSight.isOnly(element, in: scene.elements)
+            if !only, element.hidden == nil { beside = GuideSight.beside(target.point, named: GuideSight.name(element.label), pid: pid) }
+        } else if target.point != .zero {
+            under = GuideHands.name(at: target.point, pid: scene.pid)
+        }
+        // Typing: whether it's a field that's theirs to fill in.
+        var secure = false, field: String?
+        switch action.kind {
+        case .type:
+            secure = element?.hidden.map { GuideHands.isSecure($0.element) } ?? GuideHands.isSecureField(at: target.point, pid: scene.pid)
+            field = element.map { GuideSight.name($0.label) }
+        case .typeSpot:
+            secure = GuideHands.isSecureField(at: target.point, pid: scene.pid)
+            field = under
+        case .typeHere, .key:
+            guard let pid = scene.pid else { break }
+            let now = GuideHands.focusName(pid: pid)
+            focus = now.map { "\($0.kind) \($0.label)" }
+            field = now?.label
+            if case .key(let combo) = action.kind, !GuideHands.writes(combo) { break }
+            secure = GuideHands.focusIsSecure(pid: pid)
+        default: break
+        }
+        let named = field.map { "“\($0)”" } ?? "the field"
+        if secure || typing.flatMap({ GuideRisk.isPrivate($0, field: field, kind: element?.kind) }) == .password {
+            theirs = "Type your password into \(named) yourself, then tap I've Done It."
+        } else if let typing, GuideRisk.isPrivate(typing, field: field, kind: element?.kind) == .payment {
+            theirs = "Fill in \(named) yourself: I don't type payment details. Then tap I've Done It."
+        }
+    }
+
+    /// Right before it's done: whether the screen is still the one it was chosen on. Nil when it is,
+    /// with the target moved to where the control is now; else what changed.
+    /// `afterAsking`: it waited for a yes, and what they saw then has to be what's there.
+    @MainActor mutating func lookAgain(afterAsking: Bool) async -> String? {
+        switch action.kind {
+        case .click, .clickSpot, .clickHolding, .doubleClick, .rightClick, .drag, .type, .typeSpot, .typeHere, .key: break
+        default: return nil
+        }
+        if GuideRemote.screenLocked { return "the Mac was locked" }
+        guard let pid = scene.pid else { return nil }
+        if let front = FrontmostTracker.shared.userApp, front.processIdentifier != pid {
+            return "\(front.localizedName ?? "another app") was in front instead"
+        }
+        if afterAsking {
+            let now = await Task.detached(priority: .userInitiated) { AXReader.read(pid: pid) }.value
+            if GuideSight.isElsewhere(title: scene.windowTitle, location: scene.location, now: (now?.title, now?.location)) {
+                return "the window showed something else"
+            }
+        }
+        if let found = element {
+            let name = GuideSight.name(found.label)
+            guard let frame = await GuideSight.find(found, only: only, pid: pid, on: scene.display) else { return "“\(name)” wasn't there any more" }
+            let middle = CGPoint(x: frame.midX, y: frame.midY)
+            if !only, found.hidden == nil, GuideSight.beside(middle, named: name, pid: pid) != beside { return "“\(name)” belonged to something else" }
+            element = ScreenElement(id: found.id, kind: found.kind, label: found.label, frame: frame)
+            target = GuideTarget(rect: frame, point: middle, label: target.label)
+        }
+        if let onto = dropElement {
+            let only = GuideSight.isOnly(onto, in: scene.elements)
+            guard let frame = await GuideSight.find(onto, only: only, pid: pid, on: scene.display) else {
+                return "“\(GuideSight.name(onto.label))” wasn't there any more"
+            }
+            dropPoint = CGPoint(x: frame.midX, y: frame.midY)
+        }
+        // Spots in the picture have no control to look for: what's under them, and how they look.
+        let spots = [element == nil && target.point != .zero ? target.point : nil, dropElement == nil ? dropPoint : nil].compactMap { $0 }
+        if !spots.isEmpty {
+            if element == nil, target.point != .zero, GuideHands.name(at: target.point, pid: pid) != under { return "something else was at that spot" }
+            if afterAsking {
+                let now = try? await GuideScene.capture(picture: CGPreflightScreenCaptureAccess())
+                guard spots.allSatisfy({ GuideSight.looksSame(scene.jpeg, now?.jpeg, around: scene.imagePoint($0)) }) else { return "that spot looked different" }
+            }
+        }
+        switch action.kind {
+        case .key, .typeHere:
+            // A yes given in the notch had the keyboard for a moment: the app gets it back first.
+            let app = NSRunningApplication(processIdentifier: pid)
+            for _ in 0..<6 {
+                let same = GuideHands.focusName(pid: pid).map { "\($0.kind) \($0.label)" } == focus
+                    && (place == nil || GuideHands.focus(pid: pid, app: app?.bundleIdentifier, after: done) == place)
+                if same { return nil }
+                app?.activate()
+                try? await Task.sleep(for: .milliseconds(120))
+            }
+            return "the cursor was somewhere else"
+        default: return nil
+        }
+    }
+
+    private init(finding action: GuideAction, scene: GuideScene) {
         self.action = action
         self.scene = scene
         let id: Int? = switch action.kind {
@@ -928,9 +1057,6 @@ private struct Plan {
             }
             element = e
             target = GuideTarget(rect: e.frame, point: CGPoint(x: e.frame.midX, y: e.frame.midY), label: e.label)
-            if case .type = action.kind, e.hidden == nil {
-                secure = GuideHands.isSecureField(at: target.point, pid: scene.pid)
-            }
         }
         if case let .clickSpot(x, y, label) = action.kind {
             guard let p = scene.screenPoint(x: x, y: y) else {
@@ -946,10 +1072,6 @@ private struct Plan {
             }
             // A field the list missed: outline the control there if Accessibility knows one.
             target = GuideTarget(rect: nil, point: p, label: "the field")
-            secure = GuideHands.isSecureField(at: p, pid: scene.pid)
-        }
-        if case .typeHere = action.kind, let pid = scene.pid {
-            secure = GuideHands.focusIsSecure(pid: pid)
         }
         func resolve(_ spot: GuideAction.Spot) -> (point: CGPoint, element: ScreenElement?)? {
             switch spot {
@@ -983,6 +1105,7 @@ private struct Plan {
                 element = a.element
                 target = GuideTarget(rect: a.element?.frame, point: a.point, label: a.element?.label ?? "")
                 dropPoint = b.point
+                dropElement = b.element
                 dropLabel = b.element?.label
             }
         default: break
@@ -1028,7 +1151,7 @@ private struct Plan {
         default: .clickSpot(x: x, y: y, label: label ?? "")
         }
         let plan = Plan(action: GuideAction(say: action.say, kind: kind), scene: scene)
-        return plan.problem == nil && !plan.secure ? plan : nil
+        return plan.problem == nil && plan.theirs == nil ? plan : nil
     }
 
     init(handoff: String, scene: GuideScene) {
