@@ -117,6 +117,14 @@ import Testing
                                       message: "A Rather Long Application Name is also in Applications, so its settings and data stay")
         await notch("uninstall-copy") { CleanerPane() }
         AppUninstaller.shared.preview(nil)
+        // As a new install sees it, and with the update checks picked.
+        let settings = AppSettings.shared, checks = settings.updateChecks, controls = settings.controlsEnabled
+        defer { settings.updateChecks = checks; settings.controlsEnabled = controls }
+        for on in [false, true] {
+            settings.updateChecks = on
+            await draw("welcome-updates-\(on ? "on" : "off")", size: CGSize(width: 560, height: 680),
+                       OnboardingView {}.environmentObject(settings).background(Color(nsColor: .windowBackgroundColor)))
+        }
     }
 
     /// The chat window: its list of earlier chats (long, many-line and odd titles included), and a conversation.

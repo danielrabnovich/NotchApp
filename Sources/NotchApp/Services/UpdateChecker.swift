@@ -48,7 +48,10 @@ final class UpdateChecker: ObservableObject {
         timer = nil
         guard on else { updates = []; return }
         // Shortly after launch, then every six hours.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.check() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in
+            guard AppSettings.shared.updateChecks else { return } // Turned off again meanwhile.
+            self?.check()
+        }
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { _ in
             MainActor.assumeIsolated { UpdateChecker.shared.check() }
         }

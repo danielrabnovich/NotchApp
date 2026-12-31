@@ -7,7 +7,7 @@ struct UpdatesPane: View {
     var body: some View {
         SettingsPage(pane: .updates) {
             Section {
-                ToggleRow("Check for updates", subtitle: "Every six hours. Review and install them from the Controls tab.", isOn: $s.updateChecks)
+                ToggleRow("Check for updates", subtitle: "For your other apps, every six hours: asks Homebrew and the apps' own sites. Review and install them from the Controls tab.", isOn: $s.updateChecks)
                 if s.updateChecks {
                     ToggleRow("Include apps that update themselves", subtitle: "Apps using Sparkle, like IINA, Rectangle and HandBrake.",
                               isOn: $s.updateChecksApps)
