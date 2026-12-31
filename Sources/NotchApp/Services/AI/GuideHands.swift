@@ -180,6 +180,70 @@ enum GuideHands {
         return nil
     }
 
+    /// The name of the control at a point, or of what it's inside (a button's own icon has none).
+    static func name(at point: CGPoint, pid: pid_t?) -> String? {
+        guard let pid, var node = element(at: point, pid: pid) else { return nil }
+        for _ in 0..<4 {
+            let role: String? = AXReader.value(node, kAXRoleAttribute)
+            guard let role, !["AXWindow", "AXWebArea", "AXApplication", "AXScrollArea"].contains(role) else { return nil }
+            for attribute in [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute] {
+                if let text: String = AXReader.value(node, attribute), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return text }
+            }
+            if role == "AXStaticText", let text: String = AXReader.value(node, kAXValueAttribute), !text.isEmpty { return text }
+            guard let parent: AXUIElement = AXReader.value(node, kAXParentAttribute) else { return nil }
+            node = parent
+        }
+        return nil
+    }
+
+    /// What has the keyboard in an app, as far as Return goes. `after`: what Guide just did, oldest first.
+    static func focus(pid: pid_t, app bundleID: String?, after done: [GuideAction.Kind]) -> GuideRisk.Place.Focus {
+        let app = AXUIElementCreateApplication(pid)
+        guard let focused: AXUIElement = AXReader.value(app, kAXFocusedUIElementAttribute), isTextInput(focused) else { return .other }
+        let subrole: String? = AXReader.value(focused, kAXSubroleAttribute)
+        let role: String? = AXReader.value(focused, kAXRoleAttribute)
+        if role == "AXSearchField" || subrole == (kAXSearchFieldSubrole as String) { return .search }
+        let kind = AppContext.kind(of: bundleID)
+        if kind == .browser {
+            guard isInPage(focused) else { return .address(AXReader.value(focused, kAXValueAttribute) ?? "") }
+            // A page can call its box anything, but it can read what's typed into it already.
+            let names: [String] = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute].compactMap { AXReader.value(focused, $0) }
+            if names.contains(where: isSearchName) { return .search }
+        }
+        if kind == .chat, justOpenedSwitcher(done) { return .switcher }
+        return .text
+    }
+
+    private static func isInPage(_ element: AXUIElement) -> Bool {
+        var node = element
+        for _ in 0..<60 {
+            if (AXReader.value(node, kAXRoleAttribute) as String?) == "AXWebArea" { return true }
+            guard let parent: AXUIElement = AXReader.value(node, kAXParentAttribute) else { return false }
+            node = parent
+        }
+        return true
+    }
+
+    /// "Search Amazon", "Suche", "検索".
+    nonisolated static func isSearchName(_ name: String) -> Bool {
+        let folded = name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
+        let words = Set(folded.split { !$0.isLetter }.map(String.init))
+        return !words.isDisjoint(with: ["search", "suche", "suchen", "buscar", "busca", "rechercher", "recherche", "cerca", "zoeken", "zoek",
+                                        "pesquisar", "pesquisa", "sok", "szukaj", "hledat", "ara", "поиск", "пошук"])
+            || ["搜索", "搜尋", "検索", "검색"].contains { name.contains($0) }
+    }
+
+    /// ⌘K, then a name typed on one line, and nothing before that which could have closed the box again.
+    nonisolated static func justOpenedSwitcher(_ done: [GuideAction.Kind]) -> Bool {
+        func isSwitch(_ kind: GuideAction.Kind) -> Bool {
+            guard case .key(let combo) = kind, let (code, flags) = parse(combo) else { return false }
+            return code == 40 && flags == .maskCommand
+        }
+        guard done.count >= 2, isSwitch(done[done.count - 2]), done.count < 3 || !isSwitch(done[done.count - 3]) else { return false }
+        guard case .typeHere(let text) = done[done.count - 1] else { return false }
+        return text.count <= 60 && !text.contains(where: \.isNewline)
+    }
+
     /// Whether the field with the cursor is a password field.
     static func focusIsSecure(pid: pid_t) -> Bool {
         let app = AXUIElementCreateApplication(pid)

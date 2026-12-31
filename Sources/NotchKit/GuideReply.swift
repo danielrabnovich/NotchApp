@@ -63,9 +63,7 @@ public enum GuideReply {
 
     /// The job the reply hands to a background agent, if it does: a short title and the task in full.
     public static func agent(_ raw: String) -> (title: String, task: String)? {
-        guard let match = raw.firstMatch(of: /\[\s*AGENT\s*:([^\]]*)\]/.ignoresCase()) else { return nil }
-        let inner = String(match.output.1).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !inner.isEmpty else { return nil }
+        guard let inner = closing("AGENT", in: raw) else { return nil }
         if let bar = inner.firstIndex(of: "|") {
             let title = inner[..<bar].trimmingCharacters(in: .whitespacesAndNewlines)
             let task = inner[inner.index(after: bar)...].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -75,10 +73,28 @@ public enum GuideReply {
     }
 
     /// The task the reply has Guide do itself on the Mac (`[DO: goal]`), if it does.
-    public static func doIt(_ raw: String) -> String? {
-        guard let match = raw.firstMatch(of: /\[\s*DO\s*:([^\]]*)\]/.ignoresCase()) else { return nil }
-        let goal = String(match.output.1).trimmingCharacters(in: .whitespacesAndNewlines)
-        return goal.isEmpty ? nil : goal
+    public static func doIt(_ raw: String) -> String? { closing("DO", in: raw) }
+
+    /// What's in the tag a reply ends with. Only there, and only when it's the one job in the reply:
+    /// a tag in the middle of a sentence is one the model is quoting ("the page says [DO: …] at the top").
+    private static func closing(_ name: String, in raw: String) -> String? {
+        let jobs = raw.matches(of: /\[\s*(AGENT|DO)\s*:/.ignoresCase())
+        guard jobs.count == 1, let job = jobs.first, job.output.1.uppercased() == name else { return nil }
+        // Where the walkthrough stands, or a point, may follow it.
+        var rest = raw[job.range.upperBound...]
+        while let end = rest.firstMatch(of: /\s*\[\s*(?:NEXT|DONE|POINT\s*:[^\]\n]*)\s*\][\s.]*$/.ignoresCase()) { rest = rest[..<end.range.lowerBound] }
+        guard let close = rest.lastIndex(of: "]"),
+              rest[rest.index(after: close)...].allSatisfy({ $0.isWhitespace || $0 == "." }) else { return nil }
+        let lead = raw[..<job.range.lowerBound].last { !$0.isWhitespace }
+        guard lead.map({ !"\"“'‘«:".contains($0) }) ?? true else { return nil }
+        let inner = rest[..<close].trimmingCharacters(in: .whitespacesAndNewlines)
+        return inner.isEmpty ? nil : inner
+    }
+
+    /// Text from the screen, a page or a file with anything written like one of Guide's tags made
+    /// harmless ("(CLICK:#4]"), so the model can't take it for a tag of its own and nothing obeys a copy of it.
+    public static func withoutTags(_ text: String) -> String {
+        text.replacing(anyTagPattern) { "(" + $0.output.dropFirst() }
     }
 
     /// Whether the reply hands them a step to do (`[NEXT]`), finishes the task (`[DONE]`), or neither.
@@ -92,6 +108,8 @@ public enum GuideReply {
     /// back until something follows it, since a tag for it may still be on its way, and so is a
     /// tag that's only half there.
     public static func segments(_ raw: String, final: Bool) -> [GuideSegment] {
+        // The marks used below stand for tags; the same characters in the reply (icon fonts live there) go.
+        let raw = String(raw.unicodeScalars.filter { !marks.contains($0.value) })
         var text = withoutFileTags(raw, final: final)
         if !final, let open = text.lastIndex(of: "["), !text[open...].contains("]") {
             text = String(text[..<open])
@@ -100,7 +118,7 @@ public enum GuideReply {
         var points: [GuidePoint?] = []
         var marked = ""
         var rest = Substring(text)
-        while let match = rest.firstMatch(of: tagPattern) {
+        while points.count < 0xFFF0, let match = rest.firstMatch(of: tagPattern) {
             marked += rest[..<match.range.lowerBound]
             points.append(point(from: String(rest[match.range])))
             marked.unicodeScalars.append(Unicode.Scalar(base + UInt32(points.count - 1))!)
@@ -264,13 +282,15 @@ public enum GuideReply {
     }
 
     nonisolated(unsafe) private static let tagPattern = /\[\s*(?:POINT\s*:[^\]\n]*|CLICK\s*:[^\]\n]*|AGENT\s*:[^\]]*|DO\s*:[^\]]*|AGENT\s+(?:OPEN|STOP)\s*:\s*\d+|NEXT|DONE)\s*\]/.ignoresCase()
+    nonisolated(unsafe) private static let anyTagPattern = /\[\s*(?:POINT|DOUBLECLICK|RIGHTCLICK|CLICK|DRAG|TYPE|KEY|SCROLL|OPEN|WAIT|READ|COLLECT|REPORT|ASK|HANDOFF|DONE|NEXT|FIND|MKDIR|MOVE|COPY|RENAME|TRASH|AGENT(?:\s+(?:OPEN|STOP))?|DO)\s*[:\]]/.ignoresCase()
     nonisolated(unsafe) private static let flowPattern = /\[\s*(NEXT|DONE)\s*\]/.ignoresCase()
     private static let base: UInt32 = 0xF0000
+    private static let marks: ClosedRange<UInt32> = 0xF0000...0xFFFFF
     private static let enders: Set<Character> = [".", "!", "?", "…", "\n"]
 
     private static func tagIndex(_ c: Character) -> Int? {
         guard let scalar = c.unicodeScalars.first, c.unicodeScalars.count == 1,
-              scalar.value >= base, scalar.value < base + 0x1000 else { return nil }
+              marks.contains(scalar.value) else { return nil }
         return Int(scalar.value - base)
     }
 
@@ -289,7 +309,8 @@ public enum GuideReply {
             return Int(digits).map { .element($0) }
         }
         let parts = inner.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-        let numbers = parts[0].split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)) }
+        // Somewhere a picture could reach: a number too big for that is no place at all.
+        let numbers = parts[0].split(separator: ",").map { Double($0.trimmingCharacters(in: .whitespaces)).flatMap { abs($0) < 100_000 ? $0 : nil } }
         if numbers.count == 2, let x = numbers[0], let y = numbers[1] {
             var label = parts.count > 1 ? parts[1] : ""
             // A screen number some models add, as in Clicky's format.

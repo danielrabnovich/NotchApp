@@ -402,21 +402,20 @@ enum CLIAgent {
         case finished(summary: String, failed: Bool, costUSD: Double?)
     }
 
-    /// The tools an agent has, all of them allowed without asking: the web, reading anything on
-    /// this Mac, and writing only inside its own folder. Nothing else (no commands, no MCP, no
-    /// user settings or hooks), and anything else it tries is turned down, not asked about.
+    /// The tools an agent has: the web, reading, and writing only inside its own folder. Which files and
+    /// sites depends on its task (`AgentAccess`). Nothing else (no commands, no MCP, no user settings or
+    /// hooks), and anything else it tries is turned down, not asked about.
     static let agentTools = ["WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write", "Edit"]
-    static let agentRules = ["WebSearch", "WebFetch", "Read", "Glob", "Grep", "Write(./**)", "Edit(./**)"]
 
     /// Runs `task` as a Claude Code agent in `folder`, headless, reporting each step.
-    static func agent(_ c: Config, task: String, instructions: String, in folder: URL, timeout: TimeInterval,
+    static func agent(_ c: Config, task: String, instructions: String, access: AgentAccess, in folder: URL, timeout: TimeInterval,
                       tools extraTools: [String] = [], mcpConfig: String? = nil,
                       started: (@Sendable (pid_t) -> Void)? = nil,
                       onEvent: @escaping @Sendable (AgentEvent) async -> Void) async throws {
         var args = ["-p", "--output-format", "stream-json", "--verbose",
                     "--tools", agentTools.joined(separator: ","),
                     "--permission-mode", "dontAsk",
-                    "--allowedTools"] + agentRules + extraTools
+                    "--allowedTools"] + access.rules + extraTools + access.arguments
         if let mcpConfig { args += ["--mcp-config", mcpConfig] }
         args += ["--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
                  "--append-system-prompt", instructions]

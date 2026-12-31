@@ -38,8 +38,20 @@ struct GuideStripView: View {
                         .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
                     Text("Nothing changes until you OK it below.").foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)
+                case .offering:
+                    // What would start, in full, whatever the reply said about it.
+                    Text(offerLead).foregroundStyle(Color.accentColor).lineLimit(1)
+                    Text(guide.offer?.job ?? "").foregroundStyle(.white.opacity(0.95))
+                        .lineLimit(2).truncationMode(.middle).font(.system(size: 11.5)).minimumScaleFactor(0.85)
+                        .help(guide.offer?.job ?? "")
                 case .doing:
-                    if let step = guide.runStepShown {
+                    if let step = guide.runStepShown, step.waiting, let effect = step.effect {
+                        (Text("Confirm  ").foregroundStyle(Color.orange) + Text(Self.plain(step.say)).foregroundStyle(.white.opacity(0.95)))
+                            .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
+                        Text(effect).foregroundStyle(.white.opacity(0.65))
+                            .lineLimit(2).truncationMode(.middle).font(.system(size: 11)).minimumScaleFactor(0.85)
+                            .help(effect)
+                    } else if let step = guide.runStepShown {
                         (Text(step.waiting ? (step.risky ? "Confirm  " : "Your turn  ") : "Step \(step.number)  ")
                             .foregroundStyle(step.risky && step.waiting ? Color.orange : Color.accentColor)
                          + Text(Self.plain(step.say)).foregroundStyle(.white.opacity(0.95)))
@@ -58,6 +70,13 @@ struct GuideStripView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if guide.phase == .doing, let step = guide.runStepShown, step.waiting {
                 answerButtons(step)
+            }
+            if guide.phase == .offering {
+                HStack(spacing: 6) {
+                    StripButton(title: "Not Now", prominent: false) { guide.declineOffer() }
+                    StripButton(title: "Start", prominent: true) { guide.acceptOffer() }
+                }
+                .fixedSize()
             }
             if hovering {
                 if guide.canContinueOnPhone {
@@ -120,10 +139,14 @@ struct GuideStripView: View {
         }
     }
 
+    private var offerLead: String {
+        if case .agent = guide.offer?.kind { "Start an agent on this?" } else { "Do this for you?" }
+    }
+
     /// "Confirm: send it" reads as "Send it" after the orange Confirm.
     static func plain(_ say: String) -> String {
         // The model may lead in with what it sees ("Onion is ticked. Confirm: submit it."): the question is what's shown.
-        guard let at = say.range(of: #"(^|[.!?]\s+)confirm\s*:\s*"#, options: [.regularExpression, .caseInsensitive]) else { return say }
+        guard let at = GuideRisk.confirmMark(in: say) else { return say }
         var rest = say[at.upperBound...]
         if let first = rest.first { rest = Substring(first.uppercased()) + rest.dropFirst() }
         return String(rest)
@@ -151,7 +174,7 @@ struct GuideStripView: View {
             Image(systemName: "folder")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
-        case .waiting:
+        case .waiting, .offering:
             Image(systemName: "hand.tap")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
