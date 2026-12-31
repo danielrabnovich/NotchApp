@@ -363,3 +363,8 @@ build/notchdebug expand cpu | timer start|pause|skip|reset | pane notes|download
 - Open-source software, models and data NotchApp uses: [Acknowledgements](Resources/Acknowledgements.md)
   (also in Settings › About).
 - Inspired by [Boring Notch](https://github.com/TheBoredTeam/boring.notch).
+
+## License
+
+NotchApp's code is under the [MIT License](LICENSE). The software, models and data it includes or downloads keep
+their own: see [Acknowledgements](Resources/Acknowledgements.md).
