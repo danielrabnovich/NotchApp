@@ -166,12 +166,25 @@ final class AppUninstaller: ObservableObject {
         let own = app.resolvingSymlinksInPath().path
         func children(_ folder: URL) -> [URL] { (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] }
         let roots = [URL(fileURLWithPath: "/Applications"), fm.homeDirectoryForCurrentUser.appendingPathComponent("Applications"), URL(fileURLWithPath: "/System/Applications")]
-        return roots.flatMap(children).flatMap { $0.pathExtension == "app" ? [$0] : $0.hasDirectoryPath ? children($0) : [] }
-            .filter { $0.pathExtension == "app" && $0.resolvingSymlinksInPath().path != own }
-            .compactMap { url in
-                guard let info = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any], let id = info["CFBundleIdentifier"] as? String else { return nil }
-                return Installed(url: url, name: info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String ?? url.deletingPathExtension().lastPathComponent, bundleID: id)
+        // In steps: as one expression, an older compiler gives up on it.
+        var apps: [URL] = []
+        for item in roots.flatMap(children) {
+            if item.pathExtension == "app" {
+                apps.append(item)
+            } else if item.hasDirectoryPath {
+                apps += children(item).filter { $0.pathExtension == "app" }
             }
+        }
+        var found: [Installed] = []
+        for url in apps where url.resolvingSymlinksInPath().path != own {
+            guard let info = CFBundleCopyInfoDictionaryInDirectory(url as CFURL) as? [String: Any],
+                  let id = info["CFBundleIdentifier"] as? String else { continue }
+            let shown = info["CFBundleDisplayName"] as? String
+            let plain = info["CFBundleName"] as? String
+            let name: String = shown ?? plain ?? url.deletingPathExtension().lastPathComponent
+            found.append(Installed(url: url, name: name, bundleID: id))
+        }
+        return found
     }
 
     /// The app's files, or the other installed copy that still uses them.
