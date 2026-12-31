@@ -113,7 +113,8 @@ final class ShelfSync {
               let file = assembler.finish(drop, into: ShelfStore.keptFolder) else { return }
         incoming[drop.id] = nil
         seenParts[drop.id] = nil
-        ShelfStore.shared.add([file], copy: false)
+        // Pinned: it was sent here to be kept, and nobody's at the Mac to see it expire.
+        ShelfStore.shared.add([file], pinned: true, copy: false)
         MacSync.shared.deleted([SyncItemID(.drop, drop.syncID)] + drop.partIDs)
         DebugHooks.log("Shelf sync: \(drop.name) from iPhone is on the Shelf")
         let content = UNMutableNotificationContent()

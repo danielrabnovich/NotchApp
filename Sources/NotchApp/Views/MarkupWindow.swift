@@ -114,7 +114,7 @@ final class MarkupModel: ObservableObject {
         commitWords()
         guard let output = render() else { return }
         let base = url.deletingPathExtension().lastPathComponent + " marked"
-        let target = ShelfStore.free(url.deletingLastPathComponent().appendingPathComponent(base).appendingPathExtension("png"))
+        let target = ShelfStore.free(ShelfStore.resultFolder(for: url).appendingPathComponent(base).appendingPathExtension("png"))
         let rep = NSBitmapImageRep(cgImage: output)
         guard let data = rep.representation(using: .png, properties: [:]), (try? data.write(to: target)) != nil else { return }
         if !ShelfStore.shared.replace(url, with: target) { ShelfStore.shared.add([target], copy: false) }

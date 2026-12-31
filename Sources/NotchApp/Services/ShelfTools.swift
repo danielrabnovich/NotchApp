@@ -39,7 +39,7 @@ enum ShelfTools {
             }
         }
         guard out.pageCount > 0, let first = urls.first else { return failed("Couldn't combine these") }
-        let target = ShelfStore.free(first.deletingLastPathComponent()
+        let target = ShelfStore.free(ShelfStore.resultFolder(for: first)
             .appendingPathComponent(first.deletingPathExtension().lastPathComponent + " combined").appendingPathExtension("pdf"))
         guard out.write(to: target) else { return failed("Couldn't save the PDF") }
         done([target], title: "Combined into one PDF", detail: "\(out.pageCount) pages · \(target.lastPathComponent)")
@@ -49,7 +49,7 @@ enum ShelfTools {
     static func split(_ url: URL) {
         guard let doc = PDFDocument(url: url), doc.pageCount > 1 else { return failed("Nothing to split") }
         let base = url.deletingPathExtension().lastPathComponent
-        let folder = ShelfStore.free(url.deletingLastPathComponent().appendingPathComponent(base + " pages"))
+        let folder = ShelfStore.free(ShelfStore.resultFolder(for: url).appendingPathComponent(base + " pages"))
         do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) } catch { return failed("Couldn't make the folder") }
         let digits = String(doc.pageCount).count
         for i in 0..<doc.pageCount {
@@ -74,7 +74,7 @@ enum ShelfTools {
         Task {
             var made: [URL] = []
             for url in urls where canStrip(url) {
-                let target = ShelfStore.free(url.deletingLastPathComponent()
+                let target = ShelfStore.free(ShelfStore.resultFolder(for: url)
                     .appendingPathComponent(url.deletingPathExtension().lastPathComponent + " (clean)").appendingPathExtension(url.pathExtension))
                 let ok = MediaConverter.kind(of: url) == .image ? stripImage(url, to: target) : await stripMovie(url, to: target)
                 if ok { made.append(target) }
@@ -190,7 +190,7 @@ private final class Trimmer: NSObject, NSWindowDelegate {
             return ShelfTools.failed("Couldn't trim this")
         }
         session.timeRange = range
-        let target = ShelfStore.free(url.deletingLastPathComponent()
+        let target = ShelfStore.free(ShelfStore.resultFolder(for: url)
             .appendingPathComponent(url.deletingPathExtension().lastPathComponent + " (trimmed)").appendingPathExtension(url.pathExtension))
         let type: AVFileType = switch url.pathExtension.lowercased() { case "mp4": .mp4; case "m4v": .m4v; case "m4a": .m4a; default: .mov }
         guard await session.write(to: target, as: type) else { return ShelfTools.failed("Couldn't trim this") }

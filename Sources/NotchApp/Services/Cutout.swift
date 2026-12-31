@@ -38,7 +38,7 @@ enum Cutout {
             kCIInputBackgroundImageKey: CIImage.empty(),
             kCIInputMaskImageKey: CIImage(cvPixelBuffer: mask),
         ])
-        let folder = url.deletingLastPathComponent()
+        let folder = ShelfStore.resultFolder(for: url)
         let base = url.deletingPathExtension().lastPathComponent + " (cutout)"
         var out = folder.appendingPathComponent(base + ".png")
         var n = 2
