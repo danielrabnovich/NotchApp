@@ -296,6 +296,17 @@ import Testing
                     .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+        // The whole page, in the height the notch gives it: the bar, the card and its rows all fit.
+        let model = NotchViewModel(notchSize: CGSize(width: 200, height: 32), hasPhysicalNotch: true, screenWidth: 1512)
+        model.tab = .ask
+        model.isOpen = true
+        for (name, q) in [("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner")] {
+            suggestions.update(q)
+            let height = model.openSize.height - model.notchSize.height
+            suggestions.clear()
+            Task { try? await Task.sleep(for: .milliseconds(250)); suggestions.update(q) }
+            await notch("live-" + name, CGSize(width: 644, height: height - 24), wait: 1.4) { AskView(viewModel: model) }
+        }
         suggestions.clear()
     }
 
