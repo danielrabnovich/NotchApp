@@ -1,4 +1,5 @@
 import AppKit
+import NotchKit
 import SwiftUI
 
 /// What the search bar offers while you type, before pressing Return.
@@ -40,6 +41,9 @@ final class SearchSuggestions: ObservableObject {
     static let shared = SearchSuggestions()
 
     @Published private(set) var items: [Suggestion] = []
+    /// What's being asked, drawn above the rows while it's typed. Once it's an answer it stands for
+    /// the first row, so Return copies it.
+    @Published private(set) var card: LiveCard?
     @Published var selected = 0
     /// File matches are on their way: the list holds placeholder rows for them so they don't pop in.
     @Published private(set) var loadingFiles = false
@@ -49,7 +53,11 @@ final class SearchSuggestions: ObservableObject {
     static let maxRows = 5
     /// Placeholder rows held while file matches load. Files and screenshots can fill the list, so
     /// hold all of it: when fewer arrive the list shrinks, which reads better than rows popping in.
-    var placeholderRows: Int { loadingFiles ? max(0, Self.maxRows - items.count) : 0 }
+    var placeholderRows: Int { loadingFiles ? max(0, visibleRows - rows) : 0 }
+    /// Rows there's room for: two under a card.
+    var visibleRows: Int { card == nil ? Self.maxRows : 2 }
+    /// Rows in the list; an answered card isn't one.
+    private var rows: Int { items.count - (card?.isAnswer == true ? 1 : 0) }
     private var query = ""
     var currentQuery: String { query }
 
@@ -137,8 +145,10 @@ final class SearchSuggestions: ObservableObject {
         head += AppActions.shared.matches(q, limit: 2).map { .command($0) }
         // With a model, "plan a trip to Lisbon" or "remind me to … and …" can become a set of actions.
         if AssistantStore.shared.aiAvailable(for: .search), CommandPlanner.looksLikeRequest(q) { head.append(.plan(q)) }
-        let answer = QuickAnswers.answer(q)
-        if let answer { head.append(.answer(answer)) }
+        var card = LiveCards.shared.read(raw)
+        let answer = card?.isAnswer == true ? card.map(QuickAnswers.Answer.init) : QuickAnswers.answer(q)
+        if let answer { head.insert(.answer(answer), at: card?.isAnswer == true ? 0 : head.count) }
+        if answer != nil, card?.isAnswer == false { card = nil }
         let (appQuery, explicit) = AppIndex.stripLaunchPrefix(q)
         let apps = AppIndex.shared.search(appQuery, limit: explicit ? 3 : 2)
         // A Shortcut whose name starts with what's typed leads, like a strong app match.
@@ -156,7 +166,7 @@ final class SearchSuggestions: ObservableObject {
         head += settingRows.prefix(2).map { .command($0) }
         head += menuRows.map { .command($0) }
         head += apps.dropFirst(strong ? 1 : 0).filter { explicit || $0.score >= 60 }.map { .app($0.app) }
-        set(Array(head.prefix(6)))
+        set(Array(head.prefix(6)), card: card)
 
         // File names, after a short pause so every keystroke doesn't hit Spotlight.
         guard q.count >= 3, !acts, answer == nil else { return }
@@ -171,7 +181,7 @@ final class SearchSuggestions: ObservableObject {
             // Screenshots whose text matches, read on this Mac.
             let shots = AppSettings.shared.screenshotSearch ? ScreenshotText.shared.search(q, limit: 2).filter { !files.contains($0) } : []
             self.loadingFiles = false
-            self.set(Self.withFiles(head, files.map { .file($0) } + shots.map { .file($0) }))
+            self.set(Self.withFiles(head, files.map { .file($0) } + shots.map { .file($0) }), card: card)
         }
     }
 
@@ -241,9 +251,10 @@ final class SearchSuggestions: ObservableObject {
         set([])
     }
 
-    private func set(_ new: [Suggestion]) {
+    private func set(_ new: [Suggestion], card: LiveCard? = nil) {
         let keep = current
         items = new
+        if self.card != card { self.card = card }
         // Keep the highlight on the same item when the list refines; otherwise the top one.
         selected = keep.flatMap { k in new.firstIndex(of: k) } ?? 0
         AssistantStore.shared.suggesting = !new.isEmpty
@@ -251,7 +262,8 @@ final class SearchSuggestions: ObservableObject {
     }
 
     private func publishRows() {
-        let rows = min(items.count + placeholderRows, Self.maxRows)
+        let rows = min(rows + placeholderRows, visibleRows)
+        if AssistantStore.shared.suggestionCard != (card != nil) { AssistantStore.shared.suggestionCard = card != nil }
         if AssistantStore.shared.suggestionRows != rows { AssistantStore.shared.suggestionRows = rows }
     }
 }

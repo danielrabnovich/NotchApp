@@ -1,9 +1,14 @@
+import NotchKit
 import SwiftUI
 
 /// Results as you type: an instant answer, apps, files, and the full search. Arrow keys move,
 /// Return acts on the highlighted row.
 struct SuggestionList: View {
     let items: [Suggestion]
+    /// What's being asked, drawn above the rows. An answered one takes the first item's place.
+    var card: LiveCard?
+    /// It can be seen, so it may move.
+    var onScreen = true
     /// Rows held for file matches still loading.
     var placeholders = 0
     @Binding var selected: Int
@@ -18,7 +23,31 @@ struct SuggestionList: View {
     static let inset: CGFloat = 5
     private static let highlightRadius = radius - inset
 
+    /// The first item that's a row.
+    private var firstRow: Int { card?.isAnswer == true ? 1 : 0 }
+    private var visibleRows: Int { card == nil ? Self.maxRows : 2 }
+
     var body: some View {
+        VStack(spacing: Self.inset) {
+            if let card {
+                LiveCardView(card: card, selected: card.isAnswer && selected == 0,
+                             copied: copied != nil && copied == items.first.map(title), onScreen: onScreen)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard card.isAnswer, let first = items.first else { return }
+                        selected = 0
+                        perform(first)
+                    }
+                    .onHover { if $0, card.isAnswer { selected = 0 } }
+                    .transition(.opacity)
+            }
+            rows
+        }
+        // Only the card comes and goes with a fade; the rows change at once.
+        .animation(.easeOut(duration: 0.18), value: card == nil)
+    }
+
+    private var rows: some View {
         // Rows are keyed by position and the highlight is one layer behind them: the list changes
         // on every keystroke ("Search for …" is a new item each time), and per-item identity made
         // the highlight fade out and back in as you typed.
@@ -27,7 +56,7 @@ struct SuggestionList: View {
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { i, item in
+                    ForEach(Array(items.enumerated().dropFirst(firstRow)), id: \.offset) { i, item in
                         row(item, highlighted: i == selected)
                             .contentShape(Rectangle())
                             .onTapGesture { selected = i; perform(item) }
@@ -40,19 +69,19 @@ struct SuggestionList: View {
                     }
                 }
                 .background(alignment: .top) {
-                    if items.indices.contains(selected) {
+                    if items.indices.contains(selected), selected >= firstRow {
                         RoundedRectangle(cornerRadius: Self.highlightRadius, style: .continuous)
                             .fill(Color.accentColor.gradient)
                             .frame(height: rowHeight)
-                            .offset(y: CGFloat(selected) * rowHeight)
+                            .offset(y: CGFloat(selected - firstRow) * rowHeight)
                     }
                 }
             }
-            .scrollDisabled(items.count <= Self.maxRows)
+            .scrollDisabled(items.count - firstRow <= visibleRows)
             // Up to its rows' height, and no taller than the room under the bar: the notch grows to
             // fit new rows with a spring, and a list already at full height overflowed the page until
             // it caught up, which pushed the bar up and back (rows coming in on the third key or so).
-            .frame(minHeight: 0, maxHeight: CGFloat(min(items.count + placeholders, Self.maxRows)) * rowHeight, alignment: .top)
+            .frame(minHeight: 0, maxHeight: CGFloat(min(items.count - firstRow + placeholders, visibleRows)) * rowHeight, alignment: .top)
             .clipped()
             .onChange(of: selected) { _, i in proxy.scrollTo(i) }
         }

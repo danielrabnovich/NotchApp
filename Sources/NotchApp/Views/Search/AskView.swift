@@ -68,7 +68,8 @@ struct AskView: View {
                     .padding(.horizontal, 4)
                     .transition(.opacity.combined(with: .offset(y: 8)))
             } else if !suggestions.items.isEmpty {
-                SuggestionList(items: suggestions.items, placeholders: suggestions.placeholderRows,
+                SuggestionList(items: suggestions.items, card: suggestions.card, onScreen: viewModel.tab == .ask && viewModel.isOpen,
+                               placeholders: suggestions.placeholderRows,
                                selected: $suggestions.selected, copied: copied, perform: perform)
                     .padding(SuggestionList.inset)
                     .notchSurface(RoundedRectangle(cornerRadius: SuggestionList.radius, style: .continuous))
@@ -244,7 +245,9 @@ struct AskView: View {
         switch item {
         case .answer(let a):
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(a.copyValue, forType: .string)
+            // A clock that's been up a while says the time it shows now.
+            let live = suggestions.current == item ? suggestions.card.flatMap { $0.isAnswer ? $0.title() : nil } : nil
+            NSPasteboard.general.setString(live ?? a.copyValue, forType: .string)
             copied = a.title
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if copied == a.title { copied = nil } }
         case .app(let app):

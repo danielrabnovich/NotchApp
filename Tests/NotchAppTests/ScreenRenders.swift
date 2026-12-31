@@ -279,6 +279,26 @@ import Testing
         #expect(took < .seconds(1.5))
     }
 
+    /// The cards that show while you type, at the widths and wordings most likely to go wrong.
+    @Test(.enabled(if: only == nil || only == "live")) func live() async {
+        LiveCards.shared.loadNow(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Places.tsv"))
+        let suggestions = SearchSuggestions.shared
+        for (name, q) in [("far", "how far is"), ("far-one", "how far is tokyo"), ("far-two", "how far is tokyo from paris"), ("far-close", "how far is oxford from london"),
+                          ("far-across", "how far is auckland from madrid"), ("far-long", "distance between san francisco de macorís and ho chi minh city"),
+                          ("time", "what time is it"), ("time-there", "what time is it in tokyo"), ("time-day", "what time is it in new york"),
+                          ("time-long", "what time is it in petropavlovsk-kamchatsky"), ("bill-start", "$184 dinner"), ("bill-four", "$184 dinner, 4 people"),
+                          ("bill-tip", "$184 dinner, 4 people, 20% tip"), ("bill-many", "$2,450,000.55 dinner for 24 people with 18% tip"), ("bill-seven", "€96 lunch, 7 people")] {
+            suggestions.update(q)
+            await notch("live-" + name, CGSize(width: 644, height: 190), wait: 0.6) {
+                SuggestionList(items: suggestions.items, card: suggestions.card, selected: .constant(0), copied: nil, perform: { _ in })
+                    .padding(SuggestionList.inset)
+                    .notchSurface(RoundedRectangle(cornerRadius: SuggestionList.radius, style: .continuous))
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        suggestions.clear()
+    }
+
     @Test(.enabled(if: only == nil || only == "search")) func search() async {
         let store = AssistantStore.shared
         func result(_ name: String, height: CGFloat = 230, _ make: (inout AssistantStore.Job) -> Void) async {

@@ -228,7 +228,7 @@ enum QuickAnswers {
         "utc": "UTC", "gmt": "GMT",
     ]
 
-    private static func timeZone(for place: String) -> TimeZone? {
+    static func timeZone(for place: String) -> TimeZone? {
         let p = place.trimmingCharacters(in: .whitespaces)
         if let id = cityAliases[p] { return TimeZone(identifier: id) }
         let match = TimeZone.knownTimeZoneIdentifiers.first {
