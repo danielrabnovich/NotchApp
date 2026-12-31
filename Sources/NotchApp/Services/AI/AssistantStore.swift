@@ -18,6 +18,12 @@ final class AssistantStore: ObservableObject {
         /// An AI Command on some text; with a source app, the result replaces the selection there.
         case command(AICommand, text: String, replaceIn: SelectionText.Source?)
 
+        /// Its result goes in place of the selection.
+        var replaces: Bool {
+            if case .command(_, _, .some) = self { return true }
+            return false
+        }
+
         var query: String {
             switch self {
             case let .translate(text, target): "Translate to \(target): \(text.prefix(60))"
@@ -89,6 +95,11 @@ final class AssistantStore: ObservableObject {
         job.actionIcon = writing.icon
         withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = job }
         let id = job.id
+        // A result takes the place of the whole selection, so it has to be made from the whole selection.
+        if case .command(_, _, .some) = writing, source.count > Self.writingLimit {
+            update(id) { $0.state = .failed("That’s too long to replace in one go (\(source.count.formatted()) characters). Select up to \(Self.writingLimit.formatted()) at a time. Nothing was changed.") }
+            return
+        }
         task = Task {
             guard await readyNow(.text) else {
                 update(id) { $0.state = .failed("This needs an AI model: start Ollama, or add a cloud model's key, in Settings → Models.") }
@@ -97,18 +108,37 @@ final class AssistantStore: ObservableObject {
             update(id) { $0.state = .running(stage: "Writing") }
             do {
                 // Rewriting text (an AI Command, a translation) is Text's work, on Text's model.
-                let result = try await AITool.$current.withValue(.text) {
-                    try await OllamaClient.chatStream(system: writing.system, user: String(source.prefix(12_000))) { soFar in
-                        await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar } }
+                let usage = ModelUsage()
+                let result = try await AITool.$usage.withValue(usage) {
+                    try await AITool.$current.withValue(.text) {
+                        try await OllamaClient.chatStream(system: writing.system, user: String(source.prefix(Self.writingLimit))) { soFar in
+                            await MainActor.run { AssistantStore.shared.update(id, animated: false) { $0.answer = soFar } }
+                        }
                     }
                 }
                 try Task.checkCancellation()
                 guard !result.isEmpty else { throw OllamaClient.OllamaError(message: Self.emptyAnswer) }
                 update(id) { $0.answer = result; $0.state = .done }
+                if source.count > Self.writingLimit {
+                    ActivityCenter.shared.show(.notice(title: "Too long to do in one go", detail: "This covers the first \(Self.writingLimit.formatted()) characters", icon: "scissors", tone: .warning), for: 6)
+                } else if usage.cutShort, !writing.replaces {
+                    ActivityCenter.shared.show(.notice(title: "The answer was cut short", detail: "The model stopped before the end", icon: "scissors", tone: .warning), for: 5)
+                }
                 // A replace command: put the result where the selection was, and get out of the way.
-                if case let .command(command, _, source?) = writing, !result.isEmpty {
+                if case let .command(command, original, source?) = writing {
+                    // Only a whole result, and only over the text it was made from: they may have moved on
+                    // while the model worked. Otherwise it stays here, to copy.
+                    guard !usage.cutShort else {
+                        ActivityCenter.shared.show(.notice(title: "Not replaced: the answer is incomplete", detail: "What there is of it is in the notch, to copy",
+                                                           icon: command.icon, tone: .warning), for: 6)
+                        return
+                    }
                     NotchPresenter.shared.primary?.close()
-                    SelectionText.replace(with: result, in: source)
+                    guard await SelectionText.replace(original, with: result, in: source) else {
+                        ActivityCenter.shared.show(.notice(title: "Not replaced: the selection changed", detail: "The result is in the notch, to copy",
+                                                           icon: command.icon, tone: .warning), for: 6)
+                        return
+                    }
                     ActivityCenter.shared.show(.notice(title: command.name, detail: "Replaced in \(source.appName ?? "the app") · ⌘Z to undo",
                                                        icon: command.icon, tone: .success), for: 3)
                     // It's done its job where the text was: the next open starts fresh.
@@ -162,6 +192,9 @@ final class AssistantStore: ObservableObject {
             }
         }
     }
+
+    /// The most text a writing task works on at once.
+    static let writingLimit = 12_000
 
     static let needsModel = "This needs an AI model: Apple Intelligence, Ollama, or a cloud model's key, in Settings → Models."
 

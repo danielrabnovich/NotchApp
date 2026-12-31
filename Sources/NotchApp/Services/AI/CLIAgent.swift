@@ -301,7 +301,9 @@ enum CLIAgent {
                         if let soFar = state.append(t) { await onText(soFar) }
                     }
                 case "message_delta":
-                    if (event?["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" { state.refused = true }
+                    let reason = (event?["delta"] as? [String: Any])?["stop_reason"] as? String
+                    if reason == "refusal" { state.refused = true }
+                    if let reason { state.ranOut = reason == "max_tokens" }
                 default: break
                 }
             case "assistant":
@@ -316,6 +318,8 @@ enum CLIAgent {
         }
         if let error = state.error { throw await failure(error, code: state.errorCode, tool: .claude) }
         if state.refused { throw CLIError(message: "The model declined to answer that.") }
+        // Ended without its closing word (killed, crashed), or out of room.
+        if state.ranOut || state.result == nil { AITool.usage?.noteCutShort() }
         let final = (state.text.isEmpty ? state.result ?? "" : state.text).trimmingCharacters(in: .whitespacesAndNewlines)
         if final.isEmpty, outcome.code != 0 {
             throw await failure(outcome.stderr.isEmpty ? "Claude Code exited with code \(outcome.code)." : outcome.stderr,
@@ -461,6 +465,7 @@ enum CLIAgent {
         var lastNotice: String?
         var errorCode: String?
         var refused = false
+        var ranOut = false
         private var lastEmit = Date.distantPast
 
         /// Adds a piece of text; returns the text so far when it's time to show it (about 20 times a second).
@@ -544,6 +549,8 @@ enum CLIAgent {
         p.environment = c.environment
         p.currentDirectoryURL = try folder ?? workFolder()
         let input = Pipe(), output = Pipe(), errors = Pipe()
+        // A CLI that quits before reading its prompt makes the write fail, not NotchApp quit (SIGPIPE).
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         p.standardInput = input
         p.standardOutput = output
         p.standardError = errors

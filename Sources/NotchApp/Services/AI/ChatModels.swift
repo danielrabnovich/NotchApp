@@ -19,6 +19,12 @@ final class ModelUsage: @unchecked Sendable {
         }
     }
 
+    /// The reply isn't the whole of it: the model hit its length limit, the connection ended early, or it was
+    /// only given part of the text. Never to be put in place of what somebody wrote.
+    private var short = false
+    func noteCutShort() { lock.withLock { short = true } }
+    var cutShort: Bool { lock.withLock { short } }
+
     var answered: ToolModel? { lock.withLock { streamed ?? any } }
 }
 

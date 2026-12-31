@@ -122,11 +122,13 @@ enum AppleModel {
 
     /// Runs `body` on the text cut to the budget; if the model still finds it too long, on half as much.
     private static func fitting<T>(_ user: String, _ body: (String) async throws -> T) async throws -> T {
+        if user.count > inputBudget { AITool.usage?.noteCutShort() }
         var text = user.count > inputBudget ? String(user.prefix(inputBudget)) + "\n[…cut to fit]" : user
         for _ in 0..<3 {
             do {
                 return try await body(text)
             } catch where "\(error)".contains("context size") {
+                AITool.usage?.noteCutShort()
                 text = String(text.prefix(text.count / 2)) + "\n[…cut to fit]"
             }
         }

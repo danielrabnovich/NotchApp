@@ -326,7 +326,7 @@ private struct PillView: View {
                 button("translate", title) { translating = true }
                     .translationPresentation(isPresented: $translating, text: text, arrowEdge: .bottom) { translated in
                         done()
-                        SelectionText.replace(with: translated, in: source, after: 0.2)
+                        SelectionText.replaceNow(text, with: translated, in: source, icon: "translate")
                     }
                     .onChange(of: translating) { _, on in hold(on) }
             }

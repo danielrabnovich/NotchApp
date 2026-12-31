@@ -274,12 +274,14 @@ enum CloudLLM {
         }
         var text = ""
         var refused = false
+        // Whether it said it was finished, and whether that was because it ran out of room.
+        var ended = false, ranOut = false
         var lastEmit = Date.distantPast
         for try await line in bytes.lines {
             try Task.checkCancellation()
             guard line.hasPrefix("data:") else { continue }
             let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
-            if payload == "[DONE]" { break }
+            if payload == "[DONE]" { ended = true; break }
             guard let obj = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] else { continue }
             if c.provider.wire == .anthropic {
                 switch obj["type"] as? String {
@@ -287,7 +289,11 @@ enum CloudLLM {
                     let delta = obj["delta"] as? [String: Any]
                     if delta?["type"] as? String == "text_delta", let t = delta?["text"] as? String { text += t }
                 case "message_delta":
-                    if (obj["delta"] as? [String: Any])?["stop_reason"] as? String == "refusal" { refused = true }
+                    let reason = (obj["delta"] as? [String: Any])?["stop_reason"] as? String
+                    if reason == "refusal" { refused = true }
+                    if let reason { ranOut = ["max_tokens", "model_context_window_exceeded"].contains(reason) }
+                case "message_stop":
+                    ended = true
                 case "error":
                     let message = (obj["error"] as? [String: Any])?["message"] as? String ?? "The model stopped with an error."
                     throw CloudError(message: message)
@@ -300,6 +306,10 @@ enum CloudLLM {
                 }
                 let choice = (obj["choices"] as? [[String: Any]])?.first
                 if let t = (choice?["delta"] as? [String: Any])?["content"] as? String { text += t }
+                if let reason = choice?["finish_reason"] as? String {
+                    ended = true
+                    ranOut = ["length", "content_filter"].contains(reason)
+                }
             }
             if Date().timeIntervalSince(lastEmit) > 0.05 {
                 lastEmit = Date()
@@ -308,6 +318,7 @@ enum CloudLLM {
         }
         // A declined request (after any fallback model also declined): don't show half an answer.
         if refused { throw CloudError(message: "The model declined to answer that.") }
+        if ranOut || !ended { AITool.usage?.noteCutShort() }
         let final = text.trimmingCharacters(in: .whitespacesAndNewlines)
         await onText(final)
         return final
