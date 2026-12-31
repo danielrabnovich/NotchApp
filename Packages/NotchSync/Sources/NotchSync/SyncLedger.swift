@@ -1,4 +1,5 @@
 import CloudKit
+import CryptoKit
 import Foundation
 
 /// What sync remembers between launches: the engine's own state (where it got to, what's still to
@@ -12,6 +13,26 @@ struct SyncLedger: Codable, Equatable {
     var lastSync: Date?
     /// Where our own reading of the zone got to (archived CKServerChangeToken): see `CloudSync.pull`.
     var pullToken: Data?
+    /// The note as this device and iCloud last agreed on it. Optional: earlier versions didn't keep it.
+    var agreedNote: AgreedNote?
+
+    /// Enough to tell whether either side has changed since. A fingerprint, not a second copy of the note.
+    struct AgreedNote: Codable, Equatable {
+        var fingerprint: String
+        /// When iCloud saved it, by its own clock: a copy older than this one is out of date.
+        var saved: Date?
+
+        init(_ note: SyncNote, saved: Date? = nil) {
+            fingerprint = Self.fingerprint(note.text)
+            self.saved = saved
+        }
+
+        func matches(_ note: SyncNote) -> Bool { Self.fingerprint(note.text) == fingerprint }
+
+        private static func fingerprint(_ text: String) -> String {
+            SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        }
+    }
 
     static func == (a: SyncLedger, b: SyncLedger) -> Bool {
         a.systemFields == b.systemFields && a.lastSync == b.lastSync && (a.engineState == nil) == (b.engineState == nil)

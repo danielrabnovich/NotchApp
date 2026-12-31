@@ -102,11 +102,13 @@ public struct SyncNote: Syncable, Identifiable {
         self.modified = modified
     }
 
-    /// Both sides typed into the note since they last agreed: keep the newer text, and the other
-    /// side's below it unless one already contains the other, so nothing typed is lost.
+    /// Both sides typed into the note since they last agreed (`CloudSync.settle` checks that first): keep
+    /// the newer text, and the other side's below it unless one already contains the other, so nothing
+    /// typed is lost.
     public static func merge(local: SyncNote, remote: SyncNote) -> SyncNote {
         let (newer, older) = local.modified > remote.modified ? (local, remote) : (remote, local)
-        if newer.text.contains(older.text) { return newer }
+        if older.text.isEmpty || newer.text.contains(older.text) { return newer }
+        if newer.text.isEmpty { return SyncNote(id: newer.id, text: older.text, modified: newer.modified) }
         if older.text.contains(newer.text) { return SyncNote(id: newer.id, text: older.text, modified: newer.modified) }
         return SyncNote(id: newer.id, text: newer.text + "\n\n" + older.text, modified: newer.modified)
     }

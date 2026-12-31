@@ -93,6 +93,48 @@ import Testing
     }
 }
 
+@Suite struct NoteSettlingTests {
+    /// What one side had, what each has now, and what this device should end up with and send.
+    private func settle(_ agreed: String?, here: String, there: String) -> (text: String, store: Bool, send: Bool) {
+        let now = Date()
+        let outcome = CloudSync.settle(remote: SyncNote(text: there, modified: now.addingTimeInterval(-5)),
+                                       local: SyncNote(text: here, modified: now),
+                                       agreed: agreed.map { .init(SyncNote(text: $0)) })
+        return ((outcome.value as! SyncNote).text, outcome.storeHere, outcome.sendBack)
+    }
+
+    @Test(arguments: [("milk\neggs\nbread", "milk\nbread"), ("Call Sam about Friday", "Call Sam"), ("Grocries", "Groceries"),
+                      ("secret plan", ""), ("", "first words")])
+    func anEditOnOneSideStands(before: String, after: String) {
+        // Made on the other device: taken as it is, nothing sent back.
+        let there = settle(before, here: before, there: after)
+        #expect(there.text == after && there.store && !there.send)
+        // Made here, and our own earlier save comes back: ours stays, and goes up.
+        let here = settle(before, here: after, there: before)
+        #expect(here.text == after && !here.store && here.send)
+    }
+
+    @Test func bothSidesTypingKeepsBoth() {
+        let both = settle("milk", here: "milk, eggs", there: "milk, tea")
+        #expect(both.text == "milk, eggs\n\nmilk, tea" && both.store && both.send)
+    }
+
+    @Test func theSameTextIsLeftAlone() {
+        let same = settle("milk", here: "eggs", there: "eggs")
+        #expect(!same.store && !same.send)
+    }
+
+    @Test func withoutAnAgreementNothingIsLost() {
+        #expect(settle(nil, here: "one", there: "two").text == "one\n\ntwo")
+        #expect(settle(nil, here: "", there: "two").text == "two")
+    }
+
+    @Test func aLedgerFromBeforeStillLoads() throws {
+        let ledger = try JSONDecoder().decode(SyncLedger.self, from: Data(#"{"systemFields":{"Note.scratchpad":"AQID"}}"#.utf8))
+        #expect(ledger.agreedNote == nil && ledger.systemFields.count == 1)
+    }
+}
+
 @Suite struct LedgerTests {
     @Test func ledgerSurvivesARelaunch() throws {
         let persistence = SyncPersistence.memory()

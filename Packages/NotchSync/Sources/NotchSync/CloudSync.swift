@@ -94,6 +94,7 @@ public actor CloudSync: CKSyncEngineDelegate {
         let engine = CKSyncEngine(config)
         self.engine = engine
         status = .upToDate(ledger.lastSync)
+        await noteAgreement(engine: engine, mayDiffer: firstRun || resendAll)
         if firstRun {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: RecordCodec.zoneID))])
             await queueEverything()
@@ -310,6 +311,9 @@ public actor CloudSync: CKSyncEngineDelegate {
             log.notice("Sent \(sent.savedRecords.count) saved, \(sent.deletedRecordIDs.count) deleted, \(sent.failedRecordSaves.count) failed")
             for record in sent.savedRecords {
                 ledger.systemFields[record.recordID.recordName] = RecordCodec.systemFields(of: record)
+                if record.recordID == Self.noteID, let sentNote {
+                    ledger.agreedNote = .init(sentNote, saved: record.modificationDate)
+                }
             }
             for id in sent.deletedRecordIDs { ledger.systemFields[id.recordName] = nil }
             var merged: [SyncChange] = []
@@ -357,6 +361,7 @@ public actor CloudSync: CKSyncEngineDelegate {
             engine.state.remove(pendingRecordZoneChanges: [.saveRecord(id)])
             return nil
         }
+        if id == Self.noteID { sentNote = value as? SyncNote }
         do {
             return try RecordCodec.record(for: value, systemFields: ledger.systemFields[id.recordName])
         } catch {
@@ -374,7 +379,7 @@ public actor CloudSync: CKSyncEngineDelegate {
             guard let server = error.serverRecord else { return nil }
             ledger.systemFields[id.recordName] = RecordCodec.systemFields(of: server)
             guard let remote = decoded(server) else { return nil }
-            return await reconcile(remote, engine: engine)
+            return await reconcile(remote, saved: server.modificationDate, engine: engine)
         case .zoneNotFound:
             // The zone was deleted (or never made): make it, then send again.
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: RecordCodec.zoneID))])
@@ -402,9 +407,11 @@ public actor CloudSync: CKSyncEngineDelegate {
         var incoming: [SyncChange] = []
         for record in records {
             guard RecordCodec.parse(record.recordID) != nil else { continue }
+            // Read before our own last save went up, and only arriving now: it would undo that save.
+            if record.recordID == Self.noteID, let known = ledger.agreedNote?.saved, let saved = record.modificationDate, saved < known { continue }
             ledger.systemFields[record.recordID.recordName] = RecordCodec.systemFields(of: record)
             guard let remote = decoded(record) else { continue }
-            if let change = await reconcile(remote, engine: engine) { incoming.append(change) }
+            if let change = await reconcile(remote, saved: record.modificationDate, engine: engine) { incoming.append(change) }
         }
         for id in deletions {
             guard let (kind, itemID) = RecordCodec.parse(id) else { continue }
@@ -426,10 +433,16 @@ public actor CloudSync: CKSyncEngineDelegate {
 
     /// Another device's value against ours: what to store here (nil when ours already is it), and
     /// a save queued when the merge differs from what the server has.
-    private func reconcile(_ remote: any Syncable, engine: CKSyncEngine) async -> SyncChange? {
+    private func reconcile(_ remote: any Syncable, saved: Date?, engine: CKSyncEngine) async -> SyncChange? {
         let item = SyncItemID(type(of: remote).kind, remote.syncID)
         let local = await source?.currentValue(item)
-        let outcome = Self.merge(remote: remote, local: local)
+        let outcome: MergeOutcome
+        if let note = remote as? SyncNote, note.id == SyncNote.scratchpad {
+            outcome = Self.settle(remote: note, local: local as? SyncNote, agreed: ledger.agreedNote)
+            ledger.agreedNote = .init(note, saved: saved)
+        } else {
+            outcome = Self.merge(remote: remote, local: local)
+        }
         if outcome.sendBack {
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(RecordCodec.recordID(item.kind, id: item.id))])
         }
@@ -442,6 +455,32 @@ public actor CloudSync: CKSyncEngineDelegate {
         let storeHere: Bool
         /// It differs from what the server has.
         let sendBack: Bool
+    }
+
+    /// The note's own rule. Merging is for when both sides typed since they last agreed; when only one did, its
+    /// text simply stands, deletions and all.
+    static func settle(remote: SyncNote, local: SyncNote?, agreed: SyncLedger.AgreedNote?) -> MergeOutcome {
+        guard let local else { return MergeOutcome(value: remote, storeHere: true, sendBack: false) }
+        if local.text == remote.text { return MergeOutcome(value: local, storeHere: false, sendBack: false) }
+        if let agreed {
+            if agreed.matches(local) { return MergeOutcome(value: remote, storeHere: true, sendBack: false) }
+            if agreed.matches(remote) { return MergeOutcome(value: local, storeHere: false, sendBack: true) }
+        }
+        return merge(remote: remote, local: local)
+    }
+
+    static let noteID = RecordCodec.recordID(.note, id: SyncNote.scratchpad)
+    /// The note as last handed to the engine to save.
+    private var sentNote: SyncNote?
+
+    /// The first start of a version that keeps track: a note that was synced, with nothing waiting to go up,
+    /// is what iCloud has.
+    private func noteAgreement(engine: CKSyncEngine, mayDiffer: Bool) async {
+        let changes = engine.state.pendingRecordZoneChanges + early
+        guard ledger.agreedNote == nil, !mayDiffer, ledger.systemFields[Self.noteID.recordName] != nil,
+              !changes.contains(.saveRecord(Self.noteID)),
+              let note = await source?.currentValue(SyncItemID(.note, SyncNote.scratchpad)) as? SyncNote else { return }
+        ledger.agreedNote = .init(note)
     }
 
     static func merge(remote: any Syncable, local: (any Syncable)?) -> MergeOutcome {
@@ -511,12 +550,14 @@ public actor CloudSync: CKSyncEngineDelegate {
         case .switchAccounts:
             // Another person's iCloud: forget what we knew of the old one, and offer ours to the new.
             ledger.systemFields = [:]
+            ledger.agreedNote = nil
             ledger.pullToken = nil
             ledger.lastSync = nil
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: RecordCodec.zoneID))])
             await queueEverything()
         case .signOut:
             ledger.systemFields = [:]
+            ledger.agreedNote = nil
             ledger.pullToken = nil
             status = .off("Sign in to iCloud to sync")
         @unknown default:
@@ -527,6 +568,7 @@ public actor CloudSync: CKSyncEngineDelegate {
 
     private func zoneDeleted(_ reason: CKDatabase.DatabaseChange.Deletion.Reason, engine: CKSyncEngine) async {
         ledger.systemFields = [:]
+        ledger.agreedNote = nil
         ledger.pullToken = nil
         switch reason {
         case .purged:
