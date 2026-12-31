@@ -193,7 +193,7 @@ private struct SessionRow: View {
         }
         .frame(height: 32)
         if session.state == .waiting, session.pid != nil {
-            replyBox
+            if session.asksPermission { permission } else { replyBox }
         }
         }
         .padding(.horizontal, 6)
@@ -206,16 +206,31 @@ private struct SessionRow: View {
         .help(session.directory ?? session.title)
     }
 
+    @ViewBuilder private var words: some View {
+        if let words = session.lastWords {
+            Text(words)
+                .font(.system(size: 10.5))
+                .foregroundStyle(.white.opacity(0.7))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Asking to use a tool: answered where it's asked. (A reply typed at that question, even "no", ends in
+    /// Return, which picks the highlighted Yes.)
+    private var permission: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            words
+            Button("Answer in Terminal") { agents.focus(session) }
+                .buttonStyle(NotchPillButtonStyle(height: 22))
+        }
+        .padding(.leading, 31)
+    }
+
     /// What it's waiting on, and a field to answer it right here.
     private var replyBox: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if let words = session.lastWords {
-                Text(words)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            words
             HStack(spacing: 6) {
                 TextField("", text: $reply, prompt: Text(sentNote ?? "Reply to \(session.tool.name)…").foregroundStyle(.white.opacity(0.5)))
                     .textFieldStyle(.plain)
@@ -240,6 +255,7 @@ private struct SessionRow: View {
         switch AgentReply.send(text, to: session) {
         case .sent: sentNote = "Sent"
         case .copied: sentNote = "Copied: paste it in the terminal"
+        case .asksPermission: sentNote = "It's asking permission: answer in the terminal"
         }
     }
 

@@ -48,6 +48,13 @@ final class GuideStore: ObservableObject {
         var effect: String?
     }
     @Published private(set) var runStepShown: RunStep?
+
+    /// The strip in a given state, for drawing it (ScreenRenders): nothing starts.
+    func preview(_ phase: Phase, offer: Offer? = nil, step: RunStep? = nil) {
+        self.phase = phase
+        self.offer = offer
+        runStepShown = step
+    }
     /// What the last reply would start. The reply comes from a model that has just read the screen, so
     /// nothing starts until they've seen what it is and said yes.
     struct Offer: Equatable {
@@ -389,6 +396,8 @@ final class GuideStore: ObservableObject {
                     show(.doing)
                     return
                 }
+                // Nor to an offer: it's still there to answer.
+                if offer != nil { return showOffer() }
                 if deaf {
                     fail(Self.silentMic, for: 5)
                 } else {
@@ -430,6 +439,15 @@ final class GuideStore: ObservableObject {
             return false
         }
         return true
+    }
+
+    /// Not Now / Start, on the strip. Left alone, it goes, and nothing has started.
+    private func showOffer() {
+        show(.offering)
+        hideWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.declineOffer() }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
     }
 
     /// They didn't want it (or never said): nothing starts.
@@ -724,11 +742,7 @@ final class GuideStore: ObservableObject {
         if offer != nil {
             saying = ""
             GuideOverlay.shared.hide()
-            show(.offering)
-            // Left alone, it goes, and nothing has started.
-            let work = DispatchWorkItem { [weak self] in self?.declineOffer() }
-            hideWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 120, execute: work)
+            showOffer()
             return
         }
         if awaitingStep {
@@ -1199,6 +1213,8 @@ final class GuideStore: ObservableObject {
         hideWork?.cancel()
         phase = .idle
         saying = ""
+        // Gone from the strip, so a later "yes" can't start it.
+        offer = nil
         if GuideStrip.shared.showing { GuideStrip.shared.showing = false }
     }
 

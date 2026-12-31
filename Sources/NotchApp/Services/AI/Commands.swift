@@ -23,8 +23,9 @@ struct Command: Identifiable, Equatable {
         /// Fills the bar with a command's prefix (from the "/" list).
         case template(String)
         case createEvent(EventDraft)
-        case moveEvent(id: String, title: String, start: Date, end: Date?)
-        case deleteEvent(id: String, title: String)
+        /// `on`: when the event starts now, which tells one day of a repeating event from the others.
+        case moveEvent(id: String, on: Date, title: String, start: Date, end: Date?)
+        case deleteEvent(id: String, on: Date, title: String)
         case media(MediaAction)
         case openApp(URL)
         /// A System Settings pane or other URL.
@@ -768,6 +769,8 @@ enum CommandParser {
             i = t.index(i, offsetBy: length)
         }
         if let n = Double(number) { total += n } // a bare number ("10") or the minutes in "1h30"
+        // Over a year isn't a timer (and a long enough number is no Int at all).
+        guard total.isFinite, total <= 525_600 else { return nil }
         let m = Int(total.rounded())
         return m > 0 ? m : nil
     }
@@ -794,8 +797,8 @@ final class CommandCenter: ObservableObject {
     }
 
     enum Undo: Equatable {
-        case deleteEvent(id: String)
-        case restoreEvent(id: String, start: Date, end: Date)
+        case deleteEvent(id: String, on: Date)
+        case restoreEvent(id: String, on: Date, start: Date, end: Date)
         case recreateEvent(EventDraft)
         /// Tasks and note lines just added, and tasks just ticked off.
         case unadd(tasks: [UUID], notes: [String], completed: [UUID])
@@ -868,8 +871,8 @@ final class CommandCenter: ObservableObject {
         let calendar = CalendarManager.shared
         do {
             switch undo {
-            case .deleteEvent(let id): _ = try calendar.delete(id: id)
-            case .restoreEvent(let id, let start, let end): _ = try calendar.move(id: id, to: start, end: end)
+            case .deleteEvent(let id, let day): _ = try calendar.delete(id: id, on: day)
+            case .restoreEvent(let id, let day, let start, let end): _ = try calendar.move(id: id, on: day, to: start, end: end)
             case .recreateEvent(let draft): _ = try calendar.create(draft)
             case let .unadd(tasks, notes, completed):
                 tasks.forEach(TaskStore.shared.delete)
@@ -890,14 +893,14 @@ final class CommandCenter: ObservableObject {
             case .createEvent(let draft):
                 let id = try calendar.create(draft)
                 return Confirmation(text: "Added “\(draft.title)” · \(CommandParser.eventText(draft.start, draft.end, allDay: draft.allDay))",
-                                    icon: "calendar.badge.checkmark", destination: .show(.home), undo: .deleteEvent(id: id))
-            case .moveEvent(let id, let title, let start, let end):
-                let old = try calendar.move(id: id, to: start, end: end)
+                                    icon: "calendar.badge.checkmark", destination: .show(.home), undo: .deleteEvent(id: id, on: draft.start))
+            case .moveEvent(let id, let day, let title, let start, let end):
+                let old = try calendar.move(id: id, on: day, to: start, end: end)
                 let newEnd = end ?? start.addingTimeInterval(old.end.timeIntervalSince(old.start))
                 return Confirmation(text: "Moved “\(title)” to \(CommandParser.eventText(start, newEnd, allDay: false))",
-                                    icon: "calendar", destination: .show(.home), undo: .restoreEvent(id: id, start: old.start, end: old.end))
-            case .deleteEvent(let id, let title):
-                let draft = try calendar.delete(id: id)
+                                    icon: "calendar", destination: .show(.home), undo: .restoreEvent(id: old.id, on: start, start: old.start, end: old.end))
+            case .deleteEvent(let id, let day, let title):
+                let draft = try calendar.delete(id: id, on: day)
                 return Confirmation(text: "Deleted “\(title)”", icon: "trash", undo: .recreateEvent(draft))
             default: break
             }
@@ -1183,7 +1186,7 @@ enum CommandPlanner {
                 let newEnd = DateContext.parse(a["new_end"])?.date
                 let length = event.endDate.timeIntervalSince(event.startDate)
                 let title = event.title ?? what
-                commands.append(Command(action: .moveEvent(id: event.eventIdentifier, title: title, start: newStart.date, end: newEnd),
+                commands.append(Command(action: .moveEvent(id: event.eventIdentifier, on: event.startDate, title: title, start: newStart.date, end: newEnd),
                                         title: "Move “\(title)”",
                                         subtitle: "\(CommandParser.eventText(event.startDate, event.endDate, allDay: event.isAllDay)) → \(CommandParser.eventText(newStart.date, newEnd ?? newStart.date.addingTimeInterval(length), allDay: false))",
                                         icon: "calendar", verb: "Move"))
@@ -1193,7 +1196,7 @@ enum CommandPlanner {
                     throw CalendarManager.ToolError.notFound(what)
                 }
                 let title = event.title ?? what
-                commands.append(Command(action: .deleteEvent(id: event.eventIdentifier, title: title), title: "Delete “\(title)”",
+                commands.append(Command(action: .deleteEvent(id: event.eventIdentifier, on: event.startDate, title: title), title: "Delete “\(title)”",
                                         subtitle: CommandParser.eventText(event.startDate, event.endDate, allDay: event.isAllDay),
                                         icon: "trash", verb: "Delete"))
             case "media":

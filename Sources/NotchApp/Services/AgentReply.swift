@@ -6,7 +6,7 @@ import AppKit
 /// by its TTY through their scripting. Any other terminal gets the reply on the clipboard and is
 /// brought forward instead, so nothing is ever typed into the wrong window.
 enum AgentReply {
-    enum Outcome { case sent, copied }
+    enum Outcome { case sent, copied, asksPermission }
 
     // MARK: - What it said
 
@@ -136,6 +136,11 @@ enum AgentReply {
         // One line: a newline would submit early.
         let reply = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: " ")
         guard !reply.isEmpty else { return .copied }
+        // Looked at again: it may have started asking permission since the box was drawn, and Return would say yes.
+        if let id = session.claudeID, let cwd = session.directory, lastWords(sessionID: id, cwd: cwd)?.permission == true {
+            AgentMonitor.shared.focus(session)
+            return .asksPermission
+        }
         if let pid = session.pid, sendViaCmux(reply, pid: pid) { return .sent }
         if let pid = session.pid, let tty = tty(of: pid),
            let terminal = terminalApp(for: pid), let script = script(for: terminal, tty: tty, text: reply) {
