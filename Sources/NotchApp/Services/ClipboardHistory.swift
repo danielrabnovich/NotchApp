@@ -501,10 +501,10 @@ final class ClipboardHistory: ObservableObject {
         DataVault.whenReady { [weak self] in
             DispatchQueue.global(qos: .userInitiated).async {
                 let raw = try? Data(contentsOf: url)
-                let data = DataVault.read(url)
-                let saved = data.flatMap { try? JSONDecoder().decode([Clip].self, from: $0) }
+                let read = SavedData.list(Clip.self, at: url, sealed: true, name: "Clipboard history")
+                let saved = raw == nil ? nil : read.items
                 // A history that exists but can't be opened (no key this time) stays untouched.
-                let usable = raw == nil || saved != nil
+                let usable = read.canSave
                 DispatchQueue.main.async {
                     guard let self else { return }
                     if let saved {
@@ -521,7 +521,7 @@ final class ClipboardHistory: ObservableObject {
                             for file in files { DataVault.sealFile(at: folder.appendingPathComponent(file)) }
                         }
                         self.save()
-                    } else if !self.clips.isEmpty, saved == nil || self.clips.count != saved?.count {
+                    } else if read.lost || (!self.clips.isEmpty && (saved == nil || self.clips.count != saved?.count)) {
                         self.save()
                     }
                 }

@@ -130,15 +130,12 @@ final class ChatStore: ObservableObject {
         DataVault.whenReady {
             let url = Self.historyURL
             DispatchQueue.global(qos: .userInitiated).async {
-                let exists = FileManager.default.fileExists(atPath: url.path)
-                let saved = DataVault.read(url).flatMap { try? JSONDecoder().decode([Saved].self, from: $0) }
+                let saved = SavedData.list(Saved.self, at: url, sealed: true, name: "Chats")
                 DispatchQueue.main.async {
                     let store = ChatStore.shared
-                    if let saved {
-                        let ids = Set(store.history.map(\.id))
-                        store.history += saved.filter { !ids.contains($0.id) }
-                    }
-                    store.historyLoaded = !exists || saved != nil
+                    let ids = Set(store.history.map(\.id))
+                    store.history += saved.items.filter { !ids.contains($0.id) }
+                    store.historyLoaded = saved.canSave
                     if store.historyLoaded, !store.history.isEmpty { store.writeHistory() }
                 }
             }
@@ -505,6 +502,8 @@ final class ChatStore: ObservableObject {
         // One at a time, in order: an older snapshot never lands after a newer one.
         Self.writeQueue.async {
             guard let data = try? JSONEncoder().encode(snapshot), DataVault.write(data, to: url) else { return }
+            // Chats set aside still name theirs.
+            guard !SavedData.hasSetAside(url) else { return }
             ChatPictures.prune(keeping: Set(snapshot.flatMap(\.lines).flatMap(\.sent).compactMap(\.picture)))
         }
     }

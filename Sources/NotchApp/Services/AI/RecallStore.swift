@@ -69,6 +69,19 @@ final class RecallStore: @unchecked Sendable {
                 sqlite3_close(db); db = nil
                 return false
             }
+            // A damaged file opens all the same, and then every save fails without a word: it's set aside,
+            // and Recall starts a new one.
+            if isDamaged {
+                sqlite3_close(db); db = nil
+                let kept = SavedData.setAside(file)
+                for suffix in ["-wal", "-shm"] where fm.fileExists(atPath: path + suffix) { _ = SavedData.setAside(URL(fileURLWithPath: path + suffix)) }
+                SavedData.tell("Recall's history couldn't be read", kept: kept)
+                guard create, kept != nil,
+                      sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nil) == SQLITE_OK else {
+                    sqlite3_close(db); db = nil
+                    return false
+                }
+            }
             sqlite3_busy_timeout(db, 500)
             for suffix in ["", "-wal", "-shm"] {
                 try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path + suffix)
@@ -102,6 +115,15 @@ final class RecallStore: @unchecked Sendable {
             if migrationPending { migratePlain() }
             return true
         }
+    }
+
+    /// Not a database, or one whose tables can't be read. (Lock held, just opened.)
+    private var isDamaged: Bool {
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        var code = sqlite3_prepare_v2(db, "SELECT count(*) FROM sqlite_master", -1, &statement, nil)
+        if code == SQLITE_OK { code = sqlite3_step(statement) }
+        return [SQLITE_NOTADB, SQLITE_CORRUPT].contains(code & 0xFF)
     }
 
     static let schemaVersion: Int64 = 2

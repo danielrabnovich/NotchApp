@@ -71,8 +71,9 @@ final class WorkflowStore: NSObject, ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        func read<T: Decodable>(_ key: String, _ fallback: T) -> T {
-            defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } ?? fallback
+        func read<T: Decodable>(_ key: String, _ fallback: [T]) -> [T] {
+            guard let saved = SavedData.list(T.self, in: defaults, key: key, name: key) else { return fallback }
+            return saved.items.isEmpty && saved.lost ? fallback : saved.items
         }
         themes = read("appearancePresets", AppearancePreset.defaults)
         layouts = read("windowLayouts", [])

@@ -379,8 +379,7 @@ final class LiveActivities: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     private init() {
-        let saved = UserDefaults.standard.data(forKey: "liveActivities")
-        slots = saved.flatMap { try? JSONDecoder().decode([LiveSlot].self, from: $0) } ?? []
+        slots = SavedData.list(LiveSlot.self, in: .standard, key: "liveActivities", name: "Glances")?.items ?? []
     }
 
     var isEmpty: Bool { left.isEmpty && right.isEmpty }

@@ -85,6 +85,9 @@ final class TaskStore: ObservableObject {
     }
     var openCount: Int { tasks.lazy.filter { !$0.isDone }.count }
 
+    /// False when the file on disk couldn't be read or set aside: it's never written over then.
+    private var canSave = true
+
     private var fileURL: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NotchApp", isDirectory: true)
@@ -93,11 +96,12 @@ final class TaskStore: ObservableObject {
     }
 
     func load() {
-        if let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([TaskItem].self, from: data) {
-            tasks = decoded
-        }
-        synced = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.synced) })
+        let saved = SavedData.list(TaskItem.self, at: fileURL, sealed: false, name: "Tasks")
+        tasks = saved.items
+        canSave = saved.canSave
+        synced = Dictionary(tasks.map { ($0.id, $0.synced) }, uniquingKeysWith: { first, _ in first })
+        // What was read goes back into a file of its own at once, next to the one set aside.
+        if saved.lost { write() }
         pruneOldCompleted()
         // Clear yesterday's finished tasks shortly after midnight.
         NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { _ in
@@ -187,7 +191,7 @@ final class TaskStore: ObservableObject {
     }
 
     private func write() {
-        guard let data = try? JSONEncoder().encode(tasks) else { return }
+        guard canSave, let data = try? JSONEncoder().encode(tasks) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
 

@@ -35,10 +35,10 @@ final class RoutingMemory: ObservableObject {
     func start() {
         DataVault.whenReady { [weak self] in
             guard let self, !self.loaded else { return }
-            self.loaded = true
-            if let data = DataVault.read(Self.url), let list = try? JSONDecoder().decode([LearnedRoute].self, from: data) {
-                self.learned = list
-            }
+            let saved = SavedData.list(LearnedRoute.self, at: Self.url, sealed: true, name: "Search corrections")
+            self.loaded = saved.canSave
+            self.learned = saved.items
+            if saved.lost, saved.canSave { self.save() }
             if self.learned.count >= Self.retrainAfter { self.scheduleRetrain(after: 20) }
         }
     }
