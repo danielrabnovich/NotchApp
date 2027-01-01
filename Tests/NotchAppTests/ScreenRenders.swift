@@ -82,6 +82,52 @@ import Testing
         await notch("tab-ask") { AskView(viewModel: model) }
     }
 
+    /// What asks before it acts: Guide's strip, an agent at a permission question, the cleaner, the uninstaller.
+    @Test(.enabled(if: only == nil || only == "asking")) func asking() async {
+        let guide = GuideStore.shared
+        defer { guide.preview(.idle) }
+        let long = "Compare the cheapest flights to Lisbon in the first two weeks of March from every airport within two hours, with bags, and write a table with the total for two people and the links to book each of them"
+        func strip(_ name: String) async { await notch("strip-" + name, CGSize(width: 520, height: GuideStrip.height)) { GuideStripView() } }
+        guide.preview(.offering, offer: .init(kind: .task, job: "Mute the dev channel"))
+        await strip("offer")
+        guide.preview(.offering, offer: .init(kind: .agent(title: "Flights to Lisbon"), job: long + "\n\n" + long))
+        await strip("offer-long")
+        func step(_ say: String, _ effect: String?) -> GuideStore.RunStep { .init(number: 3, say: say, waiting: true, kind: .click, risky: true, effect: effect) }
+        guide.preview(.doing, step: step("Confirm: send it", "Presses “Send” in Mail"))
+        await strip("risky")
+        guide.preview(.doing, step: step("Confirm: send the reply you asked for to everyone who was on the call this morning", "Types “" + long + "” and presses Return in Slack"))
+        await strip("risky-long")
+
+        func session(_ n: Int, _ words: String?, permission: Bool) -> AgentMonitor.Session {
+            var s = AgentMonitor.Session(id: "claude:\(n)", tool: .claude, title: "Fix login", directory: "/Users/someone/Code/site\(n)", state: .waiting, updated: Date(), pid: 1)
+            s.lastWords = words; s.asksPermission = permission
+            return s
+        }
+        AgentMonitor.shared.preview([session(1, "Run: rm -rf build && npm run build -- --mode production --config ./config/a/very/long/path/that/keeps/going.json && ./deploy.sh staging", permission: true),
+                                     session(2, "Should the button say Save or Done?\n\n1. Save\n2. Done\n3. Neither", permission: false), session(3, nil, permission: true)])
+        await notch("agents-asking") { AgentsView() }
+        AgentMonitor.shared.preview([])
+
+        func items(_ count: Int, _ prefix: String) -> [Cleaner.Item] {
+            (1...count).map { .init(url: URL(fileURLWithPath: "/Users/someone/Downloads/\(prefix) \($0).dmg"), size: Int64(900 - $0) << 20, date: Date().addingTimeInterval(-86_400 * 40)) }
+        }
+        Cleaner.shared.preview([.init(id: .appCaches, items: items(60, "Cache")), .init(id: .installers, items: items(45, "Installer")),
+                                .init(id: .trash, items: items(1, "Trash"))])
+        await notch("cleaner") { CleanerPane() }
+        AppUninstaller.shared.preview(.init(appURL: URL(fileURLWithPath: "/Applications/Safari.app"), name: "A Rather Long Application Name", bundleID: "com.example.app", appSize: 1 << 30, leftovers: []),
+                                      message: "A Rather Long Application Name is also in Applications, so its settings and data stay")
+        await notch("uninstall-copy") { CleanerPane() }
+        AppUninstaller.shared.preview(nil)
+        // As a new install sees it, and with the update checks picked.
+        let settings = AppSettings.shared, checks = settings.updateChecks, controls = settings.controlsEnabled
+        defer { settings.updateChecks = checks; settings.controlsEnabled = controls }
+        for on in [false, true] {
+            settings.updateChecks = on
+            await draw("welcome-updates-\(on ? "on" : "off")", size: CGSize(width: 560, height: 680),
+                       OnboardingView {}.environmentObject(settings).background(Color(nsColor: .windowBackgroundColor)))
+        }
+    }
+
     /// The chat window: its list of earlier chats (long, many-line and odd titles included), and a conversation.
     @Test(.enabled(if: only == nil || only == "chat")) func chat() async {
         let store = ChatStore.shared

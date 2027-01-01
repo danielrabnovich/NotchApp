@@ -258,7 +258,7 @@ enum CommandHandler {
             if to <= from { to = Calendar.current.date(byAdding: .day, value: 1, to: from)! }
             to = min(to, Calendar.current.date(byAdding: .day, value: 92, to: from)!)
             if r["what"] as? String == "free_time" {
-                let slots = CalendarManager.shared.freeSlots(from: from, to: to, minutes: max(5, r["minutes"] as? Int ?? 30))
+                let slots = CalendarManager.shared.freeSlots(from: from, to: to, minutes: min(max(5, r["minutes"] as? Int ?? 30), 1440))
                 guard !slots.isEmpty else { return ["text": "No free time that long in that range."] }
                 return ["text": slots.prefix(80).map { "\(day.string(from: $0.start)) \(time.string(from: $0.start))–\(time.string(from: $0.end))" }.joined(separator: "\n")]
             }
@@ -422,8 +422,8 @@ enum CommandHandler {
     }
 
     /// "12s", "4m 12s", "1h 5m".
-    static func duration(_ seconds: Double) -> String {
-        let s = Int(seconds.rounded())
+    nonisolated static func duration(_ seconds: Double) -> String {
+        let s = Int(min(max(seconds, 0), 1e9).rounded())
         if s < 60 { return "\(s)s" }
         if s < 3600 { return s % 60 == 0 ? "\(s / 60)m" : "\(s / 60)m \(s % 60)s" }
         return "\(s / 3600)h \((s % 3600) / 60)m"

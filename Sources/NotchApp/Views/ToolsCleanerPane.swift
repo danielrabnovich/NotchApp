@@ -114,7 +114,7 @@ private struct DiskCard: View {
             .buttonStyle(NotchPillButtonStyle(primary: !confirming, height: 24))
             .disabled(cleaner.selectedSize == 0 || cleaner.scanning)
             .opacity(cleaner.selectedSize == 0 || cleaner.scanning ? 0.5 : 1)
-            .help(cleaner.selected.contains(.trash) ? "Moves what's picked to the Trash, then empties it" : "Moves what's picked to the Trash")
+            .help(cleaner.selected.contains(.trash) ? cleaner.selected == [.trash] ? "Empties the Trash" : "Empties the Trash, then moves what's picked into it" : "Moves what's picked to the Trash")
         }
     }
 }
@@ -130,9 +130,11 @@ private struct UninstallDrop: View {
                     .scaleEffect(targeted ? 1.1 : 1)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Uninstall an app").font(.system(size: 12.5, weight: .semibold))
-                    Text(uninstaller.message ?? (targeted ? "Release to look it over" : "Drop it here, or click"))
+                    // (With an app chosen, its own view says it.)
+                    let message = uninstaller.target == nil ? uninstaller.message : nil
+                    Text(message ?? (targeted ? "Release to look it over" : "Drop it here, or click"))
                         .font(.system(size: 10.5))
-                        .foregroundStyle(uninstaller.message != nil ? .orange : .white.opacity(0.5))
+                        .foregroundStyle(message != nil ? .orange : .white.opacity(0.5))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -170,7 +172,7 @@ private struct CategoryList: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 1) {
+                LazyVStack(spacing: 1) {
                     if let error = cleaner.lastError {
                         Text(error).font(.system(size: 10)).foregroundStyle(.orange).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
@@ -182,7 +184,8 @@ private struct CategoryList: View {
                             }
                             .verticalScrollEdgeFade()
                             if expanded == id, id != .trash {
-                                ForEach(category.items.prefix(30)) { item in
+                                // All of them: whatever a clean would take can be seen, and unticked.
+                                ForEach(category.items) { item in
                                     ItemRow(item: item, category: id)
                                         .verticalScrollEdgeFade()
                                 }

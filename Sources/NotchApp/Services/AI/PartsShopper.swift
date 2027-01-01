@@ -953,7 +953,7 @@ private struct CartHand {
                     DebugHooks.log("Parts: refused to press “\(e.label)”")
                     continue
                 }
-                guard let point = await Self.point(e) else { correction = "#\(id) couldn't be brought into view."; continue }
+                guard let point = await Self.point(e, in: scene) else { correction = "#\(id) isn't there any more. Look again."; misses += 1; continue }
                 GuideHands.press(at: point, pid: browser.pid)
                 log.append("Pressed “\(e.label)”")
                 if Self.adds(e.label) { return true }
@@ -975,7 +975,7 @@ private struct CartHand {
                 _ = GuideHands.type(text, at: point, pid: browser.pid)
                 log.append("Typed \(text) into the field there")
             case .type(let id, let text):
-                guard let e = scene.elements.first(where: { $0.id == id }), let point = await Self.point(e) else { correction = "There's no #\(id)."; continue }
+                guard let e = scene.elements.first(where: { $0.id == id }), let point = await Self.point(e, in: scene) else { correction = "There's no #\(id)."; misses += 1; continue }
                 guard text.count <= 12, text.allSatisfy({ $0.isNumber }) else { correction = "Only type the quantity, a number."; continue }
                 _ = GuideHands.type(text, at: point, pid: browser.pid)
                 log.append("Typed \(text) into “\(e.label)”")
@@ -1014,12 +1014,11 @@ private struct CartHand {
         return out
     }
 
-    private static func point(_ e: ScreenElement) async -> CGPoint? {
-        if let hidden = e.hidden {
-            guard let f = await hidden.reveal() else { return nil }
-            return CGPoint(x: f.midX, y: f.midY)
-        }
-        return CGPoint(x: e.frame.midX, y: e.frame.midY)
+    /// Where a control is now: the page may have moved while the model was choosing.
+    private static func point(_ e: ScreenElement, in scene: GuideScene) async -> CGPoint? {
+        guard let pid = scene.pid,
+              let f = await GuideSight.find(e, only: GuideSight.isOnly(e, in: scene.elements), pid: pid, on: scene.display) else { return nil }
+        return CGPoint(x: f.midX, y: f.midY)
     }
 
     private func decide(page: BrowserDriver.Page, scene: GuideScene, vision: Bool, log: [String], correction: String?) async throws -> GuideAction {

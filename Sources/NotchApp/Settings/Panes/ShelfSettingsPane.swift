@@ -38,7 +38,7 @@ struct ShelfSettingsPane: View {
                         ForEach(AppSettings.ShelfExpiry.allCases) { Text($0.label).tag($0) }
                     } label: {
                         RowLabel(title: "Clear unpinned files",
-                                 subtitle: "Pin a file (right-click it on the shelf) to keep it. Only the shelf entry goes; the file itself isn't touched.")
+                                 subtitle: "Pin a file (right-click it on the shelf) to keep it. Only the shelf entry goes; the file stays where it is. A copy the shelf made itself (of a screenshot, or a photo dragged from Photos) goes to the Trash an hour later.")
                     }
                 }
             }

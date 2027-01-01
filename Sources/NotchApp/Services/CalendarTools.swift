@@ -111,26 +111,42 @@ extension CalendarManager {
         return event.eventIdentifier ?? ""
     }
 
-    /// Moves an event, keeping its length unless a new end is given. Returns the old times (for undo).
+    /// The event that starts at `start`. A repeating event's days all share one identifier, and asking for that
+    /// alone gives the first of them, months ago: so it's looked up by its day, and never guessed.
+    private func event(id: String, on start: Date) throws -> EKEvent {
+        let near = store.predicateForEvents(withStart: start.addingTimeInterval(-86_400), end: start.addingTimeInterval(86_400), calendars: nil)
+        let events = store.events(matching: near)
+        guard let index = Self.occurrence(of: id, at: start, among: events.map { ($0.eventIdentifier, $0.startDate) }) else {
+            throw ToolError.notFound("that event")
+        }
+        return events[index]
+    }
+
+    nonisolated static func occurrence(of id: String, at start: Date, among events: [(id: String?, start: Date?)]) -> Int? {
+        events.firstIndex { $0.id == id && abs(($0.start ?? .distantPast).timeIntervalSince(start)) < 1 }
+    }
+
+    /// Moves the event that starts at `day`, keeping its length unless a new end is given. Returns the old times,
+    /// and its identifier now (a day moved out of a series can get one of its own), for undo.
     @discardableResult
-    func move(id: String, to start: Date, end: Date?) throws -> (start: Date, end: Date) {
+    func move(id: String, on day: Date, to start: Date, end: Date?) throws -> (id: String, start: Date, end: Date) {
         try ensureAccess()
-        guard let event = store.event(withIdentifier: id) else { throw ToolError.notFound("that event") }
+        let event = try event(id: id, on: day)
         guard event.calendar?.allowsContentModifications != false else { throw ToolError.readOnly(event.calendar?.title ?? "") }
-        let old = (event.startDate!, event.endDate!)
-        let length = old.1.timeIntervalSince(old.0)
+        let old = (start: event.startDate!, end: event.endDate!)
+        let length = old.end.timeIntervalSince(old.start)
         event.startDate = start
         event.endDate = end ?? start.addingTimeInterval(length)
         try store.save(event, span: .thisEvent, commit: true)
         reload()
-        return old
+        return (event.eventIdentifier ?? id, old.start, old.end)
     }
 
-    /// Deletes an event and returns a draft that can recreate it (for undo).
+    /// Deletes the event that starts at `day` and returns a draft that can recreate it (for undo).
     @discardableResult
-    func delete(id: String) throws -> EventDraft {
+    func delete(id: String, on day: Date) throws -> EventDraft {
         try ensureAccess()
-        guard let event = store.event(withIdentifier: id) else { throw ToolError.notFound("that event") }
+        let event = try event(id: id, on: day)
         guard event.calendar?.allowsContentModifications != false else { throw ToolError.readOnly(event.calendar?.title ?? "") }
         let draft = EventDraft(title: event.title ?? "Event", start: event.startDate, end: event.endDate,
                                allDay: event.isAllDay, location: event.location, notes: event.notes,

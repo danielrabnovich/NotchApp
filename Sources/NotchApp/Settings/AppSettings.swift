@@ -434,7 +434,16 @@ final class AppSettings: ObservableObject {
     static let addOnKeys = ["calendarEnabled", "timerEnabled", "mixerEnabled", "controlsEnabled", "statsEnabled",
                             "cameraMirrorEnabled", "morningBrief"]
 
+    /// Checking other apps for updates contacts Homebrew and each app's own site, so a new install only
+    /// does it once it's picked in the welcome window. It was always on before that was asked: an
+    /// install from then keeps it. (It has no registered default: with one it would always look chosen.)
+    nonisolated static func settleUpdateChecks(in defaults: UserDefaults) {
+        guard defaults.object(forKey: "updateChecks") == nil else { return }
+        defaults.set(defaults.bool(forKey: "leanDefaultsApplied") || defaults.bool(forKey: "hasLaunchedBefore"), forKey: "updateChecks")
+    }
+
     private init() {
+        Self.settleUpdateChecks(in: defaults)
         defaults.register(defaults: [
             "openMode": OpenMode.hover.rawValue,
             "hoverDelay": 0.15,
@@ -495,7 +504,6 @@ final class AppSettings: ObservableObject {
             "taildropToShelf": true,
             "mixerEnabled": false,
             "controlsEnabled": false,
-            "updateChecks": true,
             "updateChecksApps": true,
             "updateAlerts": true,
             "keepAwakeDisplay": true,

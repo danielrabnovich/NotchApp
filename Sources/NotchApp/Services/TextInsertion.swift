@@ -13,6 +13,6 @@ enum TextInsertion {
             ActivityCenter.shared.show(.notice(title: "Copied", detail: "Press ⌘V to paste", icon: "doc.on.clipboard"), for: 2)
             return
         }
-        SelectionText.replace(with: text, in: .init(pid: target.processIdentifier, appName: target.localizedName), after: 0.2)
+        SelectionText.insert(text, in: .init(pid: target.processIdentifier, appName: target.localizedName), after: 0.2)
     }
 }

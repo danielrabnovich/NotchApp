@@ -18,6 +18,8 @@ final class AskSession: ObservableObject {
     @Published private(set) var answer = ""
     /// The answer is new text for the selection, not words about it.
     @Published private(set) var replaces = false
+    /// Made from part of the selection, or only part of an answer: to read and copy, not to put over the whole of it.
+    @Published private(set) var partial = false
     @Published private(set) var running = false
     @Published private(set) var error: String?
 
@@ -45,6 +47,7 @@ final class AskSession: ObservableObject {
         asked = q
         answer = ""
         replaces = false
+        partial = false
         error = nil
         guard AssistantStore.shared.aiAvailable(for: .text) else {
             error = AssistantStore.needsModel
@@ -58,13 +61,17 @@ final class AskSession: ObservableObject {
             let around = await context.value
             let user = Self.prompt(question: q, selection: selection, appName: appName, around: around, past: Array(past))
             do {
-                let result = try await AITool.$current.withValue(.text) {
-                    try await OllamaClient.chatStream(system: Self.system, user: user) { soFar in
-                        await MainActor.run { [weak self] in self?.show(soFar) }
+                let usage = ModelUsage()
+                let result = try await AITool.$usage.withValue(usage) {
+                    try await AITool.$current.withValue(.text) {
+                        try await OllamaClient.chatStream(system: Self.system, user: user) { soFar in
+                            await MainActor.run { [weak self] in self?.show(soFar) }
+                        }
                     }
                 }
                 try Task.checkCancellation()
                 show(result)
+                partial = usage.cutShort || selection.count > Self.selectionLimit
             } catch is CancellationError {
             } catch {
                 self.error = error.localizedDescription
@@ -92,13 +99,11 @@ final class AskSession: ObservableObject {
 
     /// Puts the answer where the selection was: the pill goes first so the paste lands in the app.
     func replace() {
-        guard !answer.isEmpty else { return }
+        guard !answer.isEmpty, !partial else { return }
         let text = answer, source = source
         SelectionPill.shared.hide()
         NSRunningApplication(processIdentifier: source.pid)?.activate()
-        SelectionText.replace(with: text, in: source, after: 0.2)
-        ActivityCenter.shared.show(.notice(title: "Replaced", detail: "In \(source.appName ?? "the app") · ⌘Z to undo",
-                                           icon: "sparkles", tone: .success), for: 3)
+        SelectionText.replaceNow(self.text, with: text, in: source, icon: "sparkles")
     }
 
     func copy() {
@@ -128,6 +133,9 @@ final class AskSession: ObservableObject {
     your latest version.
     """
 
+    /// The most of a selection the model is given.
+    nonisolated static let selectionLimit = 8_000
+
     nonisolated static func prompt(question: String, selection: String, appName: String?, around: AXReader.Result?,
                                            past: [(question: String, answer: String)] = []) -> String {
         var lines: [String] = []
@@ -137,7 +145,7 @@ final class AskSession: ObservableObject {
         if let excerpt = excerpt(around?.text ?? "", near: selection) {
             lines.append("\nText around the selection:\n<<<\n\(excerpt)\n>>>")
         }
-        lines.append("\nSelected text:\n<<<\n\(selection.prefix(8_000))\n>>>")
+        lines.append("\nSelected text:\n<<<\n\(selection.prefix(selectionLimit))\n>>>")
         if !past.isEmpty {
             lines.append("\nEarlier in this conversation:")
             for turn in past { lines.append("User: \(turn.question)\nYou: \(turn.answer.prefix(4_000))") }
@@ -309,11 +317,11 @@ struct AskCard: View {
 
     private var actions: some View {
         HStack(spacing: 6) {
-            if ask.replaces {
+            if ask.replaces, !ask.partial {
                 action("Replace", "text.insert", primary: true) { ask.replace() }
             }
             action("Copy", "doc.on.doc") { ask.copy() }
-            if !ask.replaces {
+            if !ask.replaces, !ask.partial {
                 action("Replace selection", "text.insert") { ask.replace() }
             }
             Spacer(minLength: 0)

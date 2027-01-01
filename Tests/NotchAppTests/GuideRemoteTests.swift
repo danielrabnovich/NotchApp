@@ -61,10 +61,10 @@ struct GuideActionTests {
         #expect(done?.say == "All set.")
     }
 
-    @Test func theFirstTagWins() {
-        let a = GuideAction.parse("Click Keys [CLICK:#4] and then later [CLICK:#9]")
-        #expect(a?.kind == .click(4))
-        #expect(a?.say == "Click Keys and then later")
+    /// Which of two tags is the model's own can't be told, so neither is acted on.
+    @Test func severalTagsAreRefused() {
+        #expect(GuideAction.parse("Click Keys [CLICK:#4] and then later [CLICK:#9]") == nil)
+        #expect(GuideAction.read("Click Keys.\n[CLICK:#4]\n[CLICK:#9]") == .failure(.several))
     }
 
     @Test func aMissingSentenceGetsOne() {

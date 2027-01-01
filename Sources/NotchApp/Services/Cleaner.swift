@@ -101,6 +101,12 @@ final class Cleaner: ObservableObject {
     @Published private(set) var snapshots: [String] = []
     @Published var lastError: String?
 
+    /// A finished scan to draw (ScreenRenders).
+    func preview(_ found: [Category]) {
+        categories = Dictionary(uniqueKeysWithValues: found.map { ($0.id, $0) })
+        scanned = Date()
+    }
+
     private var lowSpaceAlerted: Date?
     private var diskTimer: Timer?
 
@@ -240,9 +246,9 @@ final class Cleaner: ObservableObject {
         return result.out.split(separator: "\n").compactMap { line -> Item? in
             let path = String(line)
             // Skip app data, anything inside an app or package, and hidden folders.
-            guard !path.hasPrefix(library), !path.contains(".app/"), !path.contains("/."),
-                  !path.hasSuffix(".app") else { return nil }
+            guard !path.hasPrefix(library), !path.contains("/."), !path.hasSuffix(".app") else { return nil }
             let url = URL(fileURLWithPath: path)
+            guard !isInsidePackage(url) else { return nil }
             guard let v = try? url.resourceValues(forKeys: keys), v.isDirectory != true else { return nil }
             let used = max(v.contentAccessDate ?? .distantPast, v.contentModificationDate ?? .distantPast)
             guard used < cutoff else { return nil }
@@ -252,6 +258,23 @@ final class Cleaner: ObservableObject {
         .sorted { $0.size > $1.size }
         .prefix(40)
         .map { $0 }
+    }
+
+    /// Inside something that's one item in Finder: a photo library, a virtual machine, a video project. Its
+    /// files aren't loose ones, and taking one breaks the whole. The names cover those whose app isn't here
+    /// to say that its folders are packages.
+    nonisolated static func isInsidePackage(_ url: URL) -> Bool {
+        let known: Set<String> = ["app", "photoslibrary", "photolibrary", "aplibrary", "migratedphotolibrary", "musiclibrary", "tvlibrary",
+                                  "imovielibrary", "fcpbundle", "fcpcache", "logicx", "band", "theater", "lrlibrary", "lrdata", "cocatalog",
+                                  "utm", "pvm", "pvmp", "vmwarevm", "vbox", "sparsebundle", "backupbundle", "bundle", "framework",
+                                  "xcarchive", "dtps", "docset", "lproj", "download", "rtfd", "pages", "numbers", "key"]
+        var folder = url.deletingLastPathComponent()
+        while folder.path.count > 1 {
+            if known.contains(folder.pathExtension.lowercased()) { return true }
+            if !folder.pathExtension.isEmpty, (try? folder.resourceValues(forKeys: [.isPackageKey]))?.isPackage == true { return true }
+            folder.deleteLastPathComponent()
+        }
+        return false
     }
 
     nonisolated static func allocatedSize(_ url: URL) -> Int64 {
@@ -274,13 +297,14 @@ final class Cleaner: ObservableObject {
 
     // MARK: - Clean
 
-    /// Moves everything picked to the Trash (and empties the Trash if that was picked).
+    /// Moves everything picked to the Trash. With the Trash picked too, what was in it before goes first: what
+    /// was picked just now stays there, to be put back if it was a mistake.
     func clean() {
         guard !cleaning, !scanning else { return }
         let picked = selected.filter { $0 != .trash }
         let urls = picked.flatMap { categories[$0]?.items ?? [] }.map(\.url).filter { !excluded.contains($0) }
-        let freed = selectedSize
         let emptyTrash = selected.contains(.trash)
+        let freed = selectedSize, emptied = emptyTrash ? categories[.trash]?.size ?? 0 : 0
         guard !urls.isEmpty || emptyTrash else { return }
         cleaning = true
         lastError = nil
@@ -290,21 +314,24 @@ final class Cleaner: ObservableObject {
             self.lastError = error
             if error == nil {
                 self.lastFreed = freed
-                ActivityCenter.shared.show(.notice(title: emptyTrash ? "Freed \(formatBytes(freed))" : "\(formatBytes(freed)) to the Trash",
-                                                   detail: emptyTrash ? "Cleaner" : "Cleaner · empty the Trash to free it",
+                let moved = "\(formatBytes(freed - emptied)) to the Trash"
+                ActivityCenter.shared.show(.notice(title: emptyTrash ? "Freed \(formatBytes(emptied))" : moved,
+                                                   detail: !emptyTrash ? "Cleaner · empty the Trash to free it" : urls.isEmpty ? "Cleaner" : "Cleaner · then \(moved)",
                                                    icon: "sparkles"), for: 4)
             }
             self.scan()
         }
-        let trashThenFinish: @MainActor (String?) -> Void = { error in
-            guard emptyTrash else { finish(error); return }
-            Self.emptyTrash { ok in finish(error ?? (ok ? nil : "Allow NotchApp to control Finder in Privacy & Security → Automation")) }
+        let movePicked: @MainActor (String?) -> Void = { earlier in
+            guard !urls.isEmpty else { finish(earlier); return }
+            NSWorkspace.shared.recycle(urls) { _, error in
+                // Some items may be in use or protected; the rest still go.
+                let message = error.map { _ in "Some items couldn't be moved (they may be in use)" }
+                Task { @MainActor in finish(earlier ?? message) }
+            }
         }
-        guard !urls.isEmpty else { trashThenFinish(nil); return }
-        NSWorkspace.shared.recycle(urls) { _, error in
-            // Some items may be in use or protected; the rest still go.
-            let message = error.map { _ in "Some items couldn't be moved (they may be in use)" }
-            Task { @MainActor in trashThenFinish(message) }
+        guard emptyTrash else { movePicked(nil); return }
+        Self.emptyTrash { ok in
+            movePicked(ok ? nil : "The Trash wasn't emptied: allow NotchApp to control Finder in Privacy & Security → Automation")
         }
     }
 

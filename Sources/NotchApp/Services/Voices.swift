@@ -250,6 +250,7 @@ final class VoicePrints {
     static let margin: Float = 0.1
 
     private(set) var people: [Person] = []
+    private var canSave = true
 
     private static var file: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -257,9 +258,10 @@ final class VoicePrints {
     }
 
     private init() {
-        if let data = try? Data(contentsOf: Self.file), let people = try? JSONDecoder().decode([Person].self, from: data) {
-            self.people = people
-        }
+        let saved = SavedData.list(Person.self, at: Self.file, sealed: false, name: "Named voices")
+        people = saved.items
+        canSave = saved.canSave
+        if saved.lost { save() }
     }
 
     /// The name a print belongs to, when it's clear.
@@ -300,7 +302,7 @@ final class VoicePrints {
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(people) else { return }
+        guard canSave, let data = try? JSONEncoder().encode(people) else { return }
         try? data.write(to: Self.file, options: .atomic)
     }
 }

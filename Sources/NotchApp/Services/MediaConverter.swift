@@ -403,7 +403,7 @@ final class MediaConverter: ObservableObject {
 
     private func start(_ job: Job) {
         let source = job.source, op = job.operation, id = job.id, software = job.software
-        let output = Self.outputURL(for: source, op, keepingName: job.saving == .sameName, avoiding: reserved)
+        let output = Self.outputURL(for: source, op, keepingName: job.saving == .sameName, replacing: job.saving == .replace, avoiding: reserved)
         reserved.insert(output.path)
         let size = Cleaner.allocatedSize(source)
         update(id) { $0.state = .running; $0.progress = op.usesFFmpeg ? 0 : nil; $0.sourceSize = size }
@@ -813,10 +813,10 @@ final class MediaConverter: ObservableObject {
     }
 
     /// "Clip.mov" → "Clip (compressed).mp4" (or "Clip.mp4" when keeping the name), numbered if that name is taken.
-    nonisolated private static func outputURL(for source: URL, _ op: Operation, keepingName: Bool = false, avoiding reserved: Set<String> = []) -> URL {
+    nonisolated private static func outputURL(for source: URL, _ op: Operation, keepingName: Bool = false, replacing: Bool = false, avoiding reserved: Set<String> = []) -> URL {
+        // One that takes the original's place has to be made where it is.
         let folder = source.deletingLastPathComponent()
-        let writable = FileManager.default.isWritableFile(atPath: folder.path)
-        let dir = writable ? folder : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let dir = replacing && FileManager.default.isWritableFile(atPath: folder.path) ? folder : ShelfStore.resultFolder(for: source)
         let base = source.deletingPathExtension().lastPathComponent + (keepingName ? "" : op.suffix)
         let ext = op.outputExtension ?? source.pathExtension
         var url = dir.appendingPathComponent(base).appendingPathExtension(ext)

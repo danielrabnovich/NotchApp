@@ -258,6 +258,8 @@ enum ScreenElements {
     static let limit = 160
     /// Controls scrolled out of view that are offered too.
     static let hiddenLimit = 30
+    /// Added to the name of the field with the cursor, for the model.
+    static let cursorMark = " (has the cursor)"
 
     /// How far a frame is outside a visible area (0 inside).
     private static func distance(_ f: CGRect, _ area: CGRect) -> CGFloat {
@@ -355,7 +357,7 @@ enum ScreenElements {
             let role: String = AXReader.value(focused, kAXRoleAttribute) ?? ""
             if let kind = kind(of: focused, role: role), let f = frame(of: focused), f.width >= 4, f.height >= 4,
                display.contains(CGPoint(x: f.midX, y: f.midY)) {
-                add(kind, (label(of: focused, role: role) ?? kind) + " (has the cursor)", f)
+                add(kind, (label(of: focused, role: role) ?? kind) + cursorMark, f)
             }
         }
 
@@ -444,6 +446,26 @@ enum ScreenElements {
         if role == "AXTextField", (AXReader.value(element, kAXSubroleAttribute) as String?) == "AXSearchField" { return "search field" }
         if role == "AXRadioButton", (AXReader.value(element, kAXSubroleAttribute) as String?) == "AXTabButton" { return "tab" }
         return kinds[role]
+    }
+
+    /// What a control is and what it's called now, as the list would have it.
+    static func control(_ element: AXUIElement) -> (kind: String, label: String)? {
+        let role: String = AXReader.value(element, kAXRoleAttribute) ?? ""
+        guard let kind = kind(of: element, role: role) else { return nil }
+        return (kind, label(of: element, role: role) ?? kind)
+    }
+
+    /// The frame of the control of this kind and name at a point (what's hit can be the text inside it).
+    static func frame(of kind: String, named label: String, at point: CGPoint, pid: pid_t) -> CGRect? {
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit) == .success,
+              var node = hit else { return nil }
+        for _ in 0..<6 {
+            if let found = control(node), found.kind == kind, found.label == label { return frame(of: node) }
+            guard let parent: AXUIElement = AXReader.value(node, kAXParentAttribute) else { return nil }
+            node = parent
+        }
+        return nil
     }
 
     /// What the control is called: its title, description, the label beside it, its placeholder,

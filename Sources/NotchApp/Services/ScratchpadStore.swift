@@ -33,9 +33,19 @@ final class ScratchpadStore: ObservableObject {
 
     func load() {
         applyingSync = true
-        text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        var encoding = String.Encoding.utf8
+        if let saved = (try? String(contentsOf: url, encoding: .utf8)) ?? (try? String(contentsOf: url, usedEncoding: &encoding)) {
+            text = saved
+            loaded = true
+        } else if FileManager.default.fileExists(atPath: url.path) {
+            // Typing would replace what's there: it's kept beside the new note, or nothing is saved.
+            let kept = SavedData.setAside(url)
+            loaded = kept != nil
+            SavedData.tell("Your note couldn't be read", kept: kept)
+        } else {
+            loaded = true
+        }
         applyingSync = false
-        loaded = true
     }
 
     private func scheduleSave() {
@@ -55,13 +65,14 @@ final class ScratchpadStore: ObservableObject {
 
     /// The note as sync sees it; nil while it has never had any text (nothing to send).
     var synced: SyncNote? {
-        guard modified != nil || !text.isEmpty else { return nil }
+        guard loaded, modified != nil || !text.isEmpty else { return nil }
         let date = modified ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
         return SyncNote(text: text, modified: date)
     }
 
     /// The iPhone's text (already merged with anything typed here): shown and saved, not sent back.
     func applyFromSync(_ note: SyncNote) {
+        guard loaded else { return }
         saveWork?.cancel()
         applyingSync = true
         text = note.text

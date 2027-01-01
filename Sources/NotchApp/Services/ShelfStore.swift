@@ -70,7 +70,9 @@ final class ShelfStore: ObservableObject {
 
     func load() {
         let defaults = UserDefaults.standard
-        var stored = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([Stored].self, from: $0) }
+        leaving = defaults.dictionary(forKey: leavingKey) as? [String: Date] ?? [:]
+        let saved = SavedData.list(Stored.self, in: defaults, key: key, name: "Shelf")
+        var stored = saved?.items
         if stored == nil, let paths = defaults.stringArray(forKey: "shelf.paths") {
             // From before quick drops: everything already on the shelf was put there to keep.
             stored = paths.map { Stored(path: $0, added: Date(), pinned: true) }
@@ -79,11 +81,24 @@ final class ShelfStore: ObservableObject {
         items = (stored ?? [])
             .filter { FileManager.default.fileExists(atPath: $0.path) }
             .map { ShelfItem(url: URL(fileURLWithPath: $0.path), added: $0.added, pinned: $0.pinned, isScreenshot: $0.screenshot ?? false) }
+        if saved?.lost == true {
+            // The list couldn't all be read: the files only the shelf has are still in its folder, so they go
+            // back on it, pinned (which ones were is part of what's lost).
+            let known = Set(items.map(\.url.standardizedFileURL.path))
+            let kept = (try? FileManager.default.contentsOfDirectory(at: Self.keptFolder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+            items += kept.filter { !known.contains($0.standardizedFileURL.path) && leaving[$0.standardizedFileURL.path] == nil }
+                .map { ShelfItem(url: $0, pinned: true) }
+        }
+        held = heldNow
         removeExpired()
         save()
+        sweepLeaving()
         expiryTimer?.invalidate()
         expiryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { _ in
-            MainActor.assumeIsolated { ShelfStore.shared.removeExpired() }
+            MainActor.assumeIsolated {
+                ShelfStore.shared.removeExpired()
+                ShelfStore.shared.sweepLeaving()
+            }
         }
         expiryTimer?.tolerance = 6.0
     }
@@ -114,7 +129,7 @@ final class ShelfStore: ObservableObject {
     // MARK: - Temporary files
 
     /// Shelf copies of files that were about to disappear.
-    static var keptFolder: URL {
+    nonisolated static var keptFolder: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NotchApp/Shelf Files", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -156,14 +171,51 @@ final class ShelfStore: ObservableObject {
         }
     }
 
-    /// Deletes kept copies that are no longer on the shelf. Only ever touches the shelf's own folder.
-    private func cleanKeptFolder() {
-        let folder = Self.keptFolder.standardizedFileURL
-        let onShelf = Set(items.map(\.url.standardizedFileURL.path))
-        let kept = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for file in kept where !onShelf.contains(file.standardizedFileURL.path) {
-            try? FileManager.default.removeItem(at: file)
+    /// Where something made from `source` is saved: beside it, unless that's one of the shelf's own folders
+    /// (nobody would find it there) or can't be written to; then Downloads.
+    nonisolated static func resultFolder(for source: URL) -> URL {
+        let folder = source.deletingLastPathComponent().standardizedFileURL
+        let own = [keptFolder, clippingsFolder].contains { folder.path == $0.standardizedFileURL.path || folder.path.hasPrefix($0.standardizedFileURL.path + "/") }
+        return !own && FileManager.default.isWritableFile(atPath: folder.path) ? folder
+            : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Kept copies that have left the shelf, and when. The copy is often the only one there is (a screenshot
+    /// dragged off its thumbnail, a photo from Photos, a file from the iPhone), so it goes to the Trash, never
+    /// deleted outright, and not at once: an app it was just dropped into may still be reading it.
+    private var leaving: [String: Date] = [:]
+    private let leavingKey = "shelf.leaving"
+    /// Kept copies on the shelf at the last save.
+    private var held: Set<String> = []
+    static let leavingTime: TimeInterval = 60 * 60
+    /// (Swapped by the tests, which mustn't fill anyone's Trash.)
+    var moveToTrash: (URL) -> Bool = { (try? FileManager.default.trashItem(at: $0, resultingItemURL: nil)) != nil }
+
+    private var heldNow: Set<String> {
+        let folder = Self.keptFolder.standardizedFileURL.path + "/"
+        return Set(items.map(\.url.standardizedFileURL.path).filter { $0.hasPrefix(folder) })
+    }
+
+    /// Notes which kept copies came off the shelf since the last save (and which came back). Only ones that
+    /// were on it: anything else in the folder isn't the shelf's to tidy.
+    private func noteLeaving() {
+        let now = heldNow
+        for path in held.subtracting(now) { leaving[path] = Date() }
+        for path in now { leaving[path] = nil }
+        held = now
+        UserDefaults.standard.set(leaving, forKey: leavingKey)
+    }
+
+    /// Kept copies gone from the shelf for an hour go to the Trash.
+    func sweepLeaving(now: Date = Date()) {
+        let due = leaving.filter { now.timeIntervalSince($0.value) >= Self.leavingTime }
+        guard !due.isEmpty else { return }
+        for path in due.keys {
+            // One the Trash won't take stays where it is, and is tried again.
+            if FileManager.default.fileExists(atPath: path), !moveToTrash(URL(fileURLWithPath: path)) { continue }
+            leaving[path] = nil
         }
+        UserDefaults.standard.set(leaving, forKey: leavingKey)
     }
 
     // MARK: - Copying the latest drop
@@ -247,7 +299,7 @@ final class ShelfStore: ObservableObject {
             ?? pb.data(forType: .tiff).flatMap({ NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }) {
             let name = urls.first.map { $0.deletingPathExtension().lastPathComponent }
                 ?? "Image \(Date().formatted(.dateTime.year().month(.twoDigits).day(.twoDigits).hour().minute().second()))"
-            let target = Self.keptFolder.appendingPathComponent(name).appendingPathExtension("png")
+            let target = Self.free(Self.keptFolder.appendingPathComponent(name).appendingPathExtension("png"))
             if (try? png.write(to: target)) != nil { urls = [target] }
         }
         guard !urls.isEmpty else { return false }
@@ -420,8 +472,7 @@ final class ShelfStore: ObservableObject {
     func compress(_ files: [ShelfItem]) {
         let urls = files.map(\.url)
         guard let first = urls.first else { return }
-        let folder = FileManager.default.isWritableFile(atPath: first.deletingLastPathComponent().path)
-            ? first.deletingLastPathComponent() : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let folder = Self.resultFolder(for: first)
         let name = Self.zipName(for: urls)
         let output = Self.free(folder.appendingPathComponent(name))
         Task.detached {
@@ -443,7 +494,7 @@ final class ShelfStore: ObservableObject {
         var made: [URL] = []
         for item in files {
             let base = item.url.deletingPathExtension().lastPathComponent + " copy"
-            let target = Self.free(item.url.deletingLastPathComponent().appendingPathComponent(base).appendingPathExtension(item.url.pathExtension))
+            let target = Self.free(Self.resultFolder(for: item.url).appendingPathComponent(base).appendingPathExtension(item.url.pathExtension))
             if (try? FileManager.default.copyItem(at: item.url, to: target)) != nil { made.append(target) }
         }
         add(made)
@@ -500,7 +551,8 @@ final class ShelfStore: ObservableObject {
         save()
     }
 
-    /// Drops unpinned files past their time (and anything whose file has gone). The file itself stays put.
+    /// Drops unpinned files past their time (and anything whose file has gone). The file itself stays put;
+    /// one only the shelf has goes to the Trash (`leaving`).
     func removeExpired() {
         let expiry = AppSettings.shared.shelfExpiry
         let now = Date()
@@ -546,18 +598,14 @@ final class ShelfStore: ObservableObject {
         }
     }
 
-    /// Screenshots on the Desktop go to the Trash; the shelf's own copies are simply deleted.
+    /// Cleans up a screenshot. The shelf's own copy may be the only one, so it goes the same way.
     private static func trash(_ url: URL) {
         guard FileManager.default.fileExists(atPath: url.path) else { return }
-        if url.standardizedFileURL.path.hasPrefix(keptFolder.standardizedFileURL.path) {
-            try? FileManager.default.removeItem(at: url)
-        } else {
-            try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
-        }
+        try? FileManager.default.trashItem(at: url, resultingItemURL: nil)
     }
 
     private func save() {
-        cleanKeptFolder()
+        noteLeaving()
         let stored = items.map { Stored(path: $0.url.path, added: $0.added, pinned: $0.pinned, screenshot: $0.isScreenshot) }
         UserDefaults.standard.set(try? JSONEncoder().encode(stored), forKey: key)
     }
@@ -566,7 +614,7 @@ final class ShelfStore: ObservableObject {
 
     /// Where links and answers saved from a web search live as small files, so the shelf (which
     /// holds files) can keep them: a .webloc per link, a .txt per answer.
-    static var clippingsFolder: URL {
+    nonisolated static var clippingsFolder: URL {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NotchApp/Shelf Clippings", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

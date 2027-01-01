@@ -340,17 +340,20 @@ enum OllamaClient {
 
         let (bytes, _) = try await session.bytes(for: request)
         var text = ""
+        var ended = false
         var lastEmit = Date.distantPast
         for try await line in bytes.lines {
             try Task.checkCancellation()
             guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
             if let error = obj["error"] as? String { throw OllamaError(message: error) }
             text += ((obj["message"] as? [String: Any])?["content"] as? String) ?? ""
+            if obj["done"] as? Bool == true { ended = obj["done_reason"] as? String != "length" }
             if Date().timeIntervalSince(lastEmit) > 0.05 {
                 lastEmit = Date()
                 await onText(stripThinking(text))
             }
         }
+        if !ended { AITool.usage?.noteCutShort() }
         let final = stripThinking(text).trimmingCharacters(in: .whitespacesAndNewlines)
         await onText(final)
         return final

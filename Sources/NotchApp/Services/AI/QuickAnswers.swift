@@ -50,6 +50,9 @@ enum QuickAnswers {
     private struct Parser {
         let chars: [Character]
         var i = 0
+        /// How far in we are: thousands of brackets or signs in a row (something pasted) would run out of stack.
+        private var depth = 0
+        private static let deepest = 100
         init(_ s: String) { chars = Array(s.filter { $0 != " " }) }
 
         mutating func parse() -> Double? {
@@ -80,6 +83,9 @@ enum QuickAnswers {
 
         /// A sign binds looser than ^, as on paper (and in Spotlight): -2^2 is -4.
         private mutating func unary() -> Double? {
+            depth += 1
+            defer { depth -= 1 }
+            guard depth <= Self.deepest else { return nil }
             if i < chars.count, chars[i] == "-" { i += 1; return unary().map { -$0 } }
             if i < chars.count, chars[i] == "+" { i += 1; return unary() }
             return power()
@@ -103,6 +109,9 @@ enum QuickAnswers {
         }
 
         private mutating func primary() -> Double? {
+            depth += 1
+            defer { depth -= 1 }
+            guard depth <= Self.deepest * 2 else { return nil }
             guard i < chars.count else { return nil }
             if chars[i] == "(" {
                 i += 1

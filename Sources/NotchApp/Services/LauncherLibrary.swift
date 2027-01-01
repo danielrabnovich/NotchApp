@@ -58,7 +58,7 @@ final class LauncherLibrary: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        items = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([LauncherItem].self, from: $0) } ?? []
+        items = SavedData.list(LauncherItem.self, in: defaults, key: key, name: "Snippets")?.items ?? []
     }
 
     func save(_ item: LauncherItem) {

@@ -66,6 +66,12 @@ final class AgentMonitor: ObservableObject {
     @Published private(set) var sessions: [Session] = []
     @Published private(set) var installed: Set<Tool> = []
 
+    /// Sessions to draw (ScreenRenders).
+    func preview(_ sessions: [Session]) {
+        self.sessions = sessions
+        installed = Set(sessions.map(\.tool))
+    }
+
     private var timer: Timer?
     private var tick = 0
     private var viewers = 0

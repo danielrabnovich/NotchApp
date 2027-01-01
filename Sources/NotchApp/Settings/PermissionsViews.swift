@@ -108,7 +108,7 @@ enum Onboarding {
     }
 }
 
-private struct OnboardingView: View {
+struct OnboardingView: View {
     let done: () -> Void
     @ObservedObject private var permissions = Permissions.shared
     @EnvironmentObject private var settings: AppSettings
@@ -238,6 +238,9 @@ private struct FeaturePicker: View {
                 isOn: { $0.statsEnabled }, set: { $0.statsEnabled = $1; $0.controlsEnabled = $1; $0.toolsEnabled = $1 }),
         Feature(id: "agents", icon: "terminal", title: "Coding agents", detail: "Claude Code, Codex and others: who's waiting",
                 isOn: { $0.agentsEnabled }, set: { $0.agentsEnabled = $1 }),
+        // The Controls tab is where they're listed.
+        Feature(id: "updates", icon: "arrow.down.circle", title: "App updates", detail: "Asks Homebrew and your other apps' sites every six hours",
+                isOn: { $0.updateChecks }, set: { $0.updateChecks = $1; if $1 { $0.controlsEnabled = true } }),
     ]
 
     var body: some View {

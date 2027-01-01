@@ -52,7 +52,7 @@ struct AddToShelfIntent: AppIntent {
         let urls = files.compactMap { file -> URL? in
             if let url = file.fileURL { return url }
             // Made by an earlier action, with no file of its own yet: kept with the Shelf's files.
-            let target = ShelfStore.keptFolder.appendingPathComponent(file.filename)
+            let target = ShelfStore.free(ShelfStore.keptFolder.appendingPathComponent((file.filename as NSString).lastPathComponent))
             return (try? file.data.write(to: target)) != nil ? target : nil
         }
         ShelfStore.shared.add(urls)

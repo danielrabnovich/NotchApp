@@ -29,8 +29,8 @@ final class AICommandStore: ObservableObject {
     }
 
     private init() {
-        let saved = UserDefaults.standard.data(forKey: "aiCommands").flatMap { try? JSONDecoder().decode([AICommand].self, from: $0) }
-        commands = saved ?? Self.defaults
+        let saved = SavedData.list(AICommand.self, in: .standard, key: "aiCommands", name: "AI Commands")
+        commands = saved.flatMap { $0.items.isEmpty && $0.lost ? nil : $0.items } ?? Self.defaults
     }
 
     static let defaults: [AICommand] = [
@@ -156,35 +156,90 @@ enum SelectionText {
         }
     }
 
-    /// Pastes `text` over the selection in the source app (which keeps its selection while the
-    /// notch is up, since the notch never takes over as the active app). The clipboard is put
-    /// back afterwards.
-    static func replace(with text: String, in source: Source, after delay: TimeInterval = 0.55) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            guard let app = NSRunningApplication(processIdentifier: source.pid) else { return }
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier != source.pid { app.activate() }
-            let pasteboard = NSPasteboard.general
-            let saved = pasteboard.pasteboardItems?.map { item -> NSPasteboardItem in
-                let copy = NSPasteboardItem()
-                for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
-                return copy
-            } ?? []
+    /// Puts `text` in place of `original`, in the app it was selected in. False, changing nothing, when that
+    /// isn't what's selected there any more: another app is in front, or something else is picked.
+    static func replace(_ original: String, with text: String, in source: Source, after delay: TimeInterval = 0.55) async -> Bool {
+        try? await Task.sleep(for: .seconds(delay))
+        guard await bringBack(source), let now = await selected(in: source), isSame(now, original) else {
+            DebugHooks.log("Selection: not replaced in \(source.appName ?? "?"): it isn't the same any more")
+            return false
+        }
+        await paste(text)
+        return true
+    }
+
+    /// Pastes `text` where the cursor is in an app, over any selection. The clipboard is put back afterwards.
+    static func insert(_ text: String, in source: Source, after delay: TimeInterval = 0.55) {
+        Task {
+            try? await Task.sleep(for: .seconds(delay))
+            if await bringBack(source, evenFromAnotherApp: true) { await paste(text) }
+        }
+    }
+
+    /// The source app in front (it keeps its selection while the notch is up). Not when they've gone on to
+    /// another one: pulling it forward would be the last thing they'd want.
+    private static func bringBack(_ source: Source, evenFromAnotherApp: Bool = false) async -> Bool {
+        guard let app = NSRunningApplication(processIdentifier: source.pid) else { return false }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if front == source.pid { return true }
+        guard evenFromAnotherApp || front == nil || front == getpid() else { return false }
+        app.activate()
+        for _ in 0..<10 {
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == source.pid { return true }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return evenFromAnotherApp
+    }
+
+    /// What's selected in the source app right now: through Accessibility, or by copying it where that says nothing.
+    private static func selected(in source: Source) async -> String? {
+        if let (text, now) = read(), now.pid == source.pid { return text }
+        return await withCheckedContinuation { done in
+            copy { text, now in done.resume(returning: now?.pid == source.pid ? text : nil) }
+        }
+    }
+
+    /// The same words: apps differ in the spaces and line breaks they report.
+    nonisolated static func isSame(_ a: String, _ b: String) -> Bool {
+        let words = { (s: String) in s.split(whereSeparator: \.isWhitespace) }
+        return !words(a).isEmpty && words(a) == words(b)
+    }
+
+    private static func paste(_ text: String) async {
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.pasteboardItems?.map { item -> NSPasteboardItem in
+            let copy = NSPasteboardItem()
+            for type in item.types { if let data = item.data(forType: type) { copy.setData(data, forType: type) } }
+            return copy
+        } ?? []
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        ClipboardHistory.shared.ignoreCurrent()
+        try? await Task.sleep(for: .milliseconds(80))
+        let v = CGKeyCode(9) // kVK_ANSI_V
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: nil, virtualKey: v, keyDown: down)
+            e?.flags = .maskCommand
+            e?.post(tap: .cghidEventTap)
+        }
+        // Give the app a moment to read the clipboard, then put the user's back.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
             pasteboard.clearContents()
-            pasteboard.setString(text, forType: .string)
+            if !saved.isEmpty { pasteboard.writeObjects(saved) }
             ClipboardHistory.shared.ignoreCurrent()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-                let v = CGKeyCode(9) // kVK_ANSI_V
-                for down in [true, false] {
-                    let e = CGEvent(keyboardEventSource: nil, virtualKey: v, keyDown: down)
-                    e?.flags = .maskCommand
-                    e?.post(tap: .cghidEventTap)
-                }
-                // Give the app a moment to read the clipboard, then put the user's back.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    pasteboard.clearContents()
-                    if !saved.isEmpty { pasteboard.writeObjects(saved) }
-                    ClipboardHistory.shared.ignoreCurrent()
-                }
+        }
+    }
+
+    /// For a Replace they clicked themselves: says how it went, and leaves the text on the clipboard when the
+    /// selection has changed.
+    static func replaceNow(_ original: String, with text: String, in source: Source, icon: String) {
+        Task {
+            if await replace(original, with: text, in: source, after: 0.2) {
+                ActivityCenter.shared.show(.notice(title: "Replaced", detail: "In \(source.appName ?? "the app") · ⌘Z to undo", icon: icon, tone: .success), for: 3)
+            } else {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                ActivityCenter.shared.show(.notice(title: "Copied instead: the selection changed", detail: "Press ⌘V where you want it", icon: icon, tone: .warning), for: 5)
             }
         }
     }
@@ -196,7 +251,8 @@ enum SelectionText {
 enum AICommandRunner {
     static func run(_ command: AICommand) {
         let assistant = AssistantStore.shared
-        if let context = assistant.screenContext, context.hasSelection, let selection = context.selection {
+        // (What was captured with the screen stops at 8,000 characters: a longer selection is read again, whole.)
+        if let context = assistant.screenContext, context.hasSelection, let selection = context.selection, selection.count < 8_000 {
             let source = context.pid.map { SelectionText.Source(pid: $0, appName: context.appName) }
             return start(command, text: selection, source: source)
         }

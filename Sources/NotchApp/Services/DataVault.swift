@@ -151,7 +151,7 @@ enum DataVault {
         } catch Failure.unreadable {
             // Only the app itself, with its real key, sets a file aside (a test's throwaway key
             // would otherwise move the person's files).
-            if usesKeychain { try? FileManager.default.moveItem(at: url, to: url.appendingPathExtension("unreadable")) }
+            if usesKeychain { _ = SavedData.setAside(url) }
             return nil
         } catch {
             return nil

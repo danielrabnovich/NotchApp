@@ -1,6 +1,6 @@
 # NotchApp Privacy Policy
 
-_Last updated: December 15, 2026_
+_Last updated: December 31, 2026_
 
 NotchApp is a Mac app that runs on your computer. It has no accounts, no analytics, no tracking and no
 servers of its own. Nothing about you or how you use NotchApp is collected by its developer.
@@ -51,6 +51,7 @@ NotchApp only contacts a service when you use the feature that needs it.
 | Telling voices apart in calls (optional download) | Hugging Face (FluidInference's models), once | Nothing about you; a download |
 | Developer add-ons (only those you turn on) | GitHub, Vercel, Linear, Sentry | Requests with your own token, to read your own data |
 | LocalSend and Taildrop | Devices on your own network or tailnet | The files you send |
+| Updates for your other apps (off until you pick it when setting up; on if you had NotchApp before that was asked) | Homebrew (through your own `brew`), and the update address of each app that has one | Ordinary requests, every six hours, which show them your IP address |
 | Updates | GitHub (api.github.com, raw.githubusercontent.com) | A request naming NotchApp's version |
 
 Updates and the list of features switched off remotely (used only if a macOS update breaks a feature
