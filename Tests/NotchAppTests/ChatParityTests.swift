@@ -15,7 +15,7 @@ import Testing
         UserDefaults.standard.set(true, forKey: "debugDryRun")
         defer { UserDefaults.standard.removeObject(forKey: "debugDryRun") }
         store.send(text, way)
-        for _ in 0..<200 where store.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+        for _ in 0..<200 where store.isRunning || store.unkept { try? await Task.sleep(for: .milliseconds(20)) }
         return store.messages.last
     }
 
@@ -33,6 +33,8 @@ import Testing
         for q in Self.asked + (try SearchStressTests.sets.flatMap(SearchStressTests.cases)).map(\.q) {
             bar.update(q)
             chat.update(q)
+            // Once more, for a card that says what's true this second (the space left on a disk in use).
+            if bar.card?.title() != chat.card?.title() { bar.update(q); chat.update(q) }
             if bar.card?.title() != chat.card?.title() { lost.append("\(q): the card") }
             let long = q.split(separator: " ").count > 4
             for (i, row) in bar.items.enumerated() where !chat.items.contains(where: { $0.id == row.id }) {
@@ -148,6 +150,19 @@ import Testing
         let reply = await say("mu", .command(mute))
         #expect(reply?.job?.ranTitle == mute.title)
         #expect(store.messages.map(\.text) == ["mu", "Done: \(mute.title)"])
+    }
+
+    /// A new chat the instant a reply is done, before it's been kept.
+    @Test func aNewChatRightAfterAReplyLosesNothing() async {
+        for n in 1...20 {
+            store.newChat()
+            store.send("\(n) + 1000 + 1")
+            while store.isRunning { await Task.yield() }
+            store.newChat()
+            let saved = store.history.first { $0.title == "\(n) + 1000 + 1" }
+            #expect(saved != nil)
+            if let saved { store.delete(saved) }
+        }
     }
 
     /// Kept with the chat, and a card from some later version only costs the picture.

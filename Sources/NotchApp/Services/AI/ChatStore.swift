@@ -478,7 +478,11 @@ final class ChatStore: ObservableObject {
     func stop() {
         task?.cancel()
         task = nil
-        guard let last = messages.indices.last, messages[last].isRunning else { return }
+        guard let last = messages.indices.last, messages[last].isRunning else {
+            if unkept { keep() }
+            return
+        }
+        unkept = false
         stopped.insert(messages[last].id)
         if messages[last].text.isEmpty { messages[last].state = .failed(Message.stopped) } else { messages[last].state = .done; keep() }
     }
@@ -500,6 +504,7 @@ final class ChatStore: ObservableObject {
 
     /// Puts the conversation as it is now at the top of the history.
     private func keep() {
+        unkept = false
         let lines = Self.lines(messages)
         guard lines.contains(where: { !$0.user }) else { return }
         // Before the history that names them, on the same queue, so a clean-up never finds them unnamed.
@@ -514,6 +519,9 @@ final class ChatStore: ObservableObject {
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
         writeHistory()
     }
+
+    /// A reply that's finished a moment before it's kept: a new chat started in between keeps it first.
+    private(set) var unkept = false
 
     private static let writeQueue = DispatchQueue(label: "NotchApp.ChatStore.history", qos: .utility)
 
@@ -574,6 +582,7 @@ final class ChatStore: ObservableObject {
                 // the conversation is: a sum, a timer, an app to open.
                 let after = earlier.last?.text
                 if files.isEmpty, way != .typed || Self.isDoneAtOnce(question, after: after) {
+                    unkept = true
                     await search(question, conversation: earlier.isEmpty ? nil : Self.transcript(earlier), after: after, into: id, way: way)
                     guard !Task.isCancelled else { return }
                     keep()
