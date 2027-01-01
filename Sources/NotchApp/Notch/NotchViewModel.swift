@@ -190,8 +190,9 @@ final class NotchViewModel: ObservableObject {
         }
         if onAsk, assistant.current == nil, assistant.suggesting {
             // Fit the results-as-you-type list: content insets (8 + 16), the compact bar with its
-            // glow room (7 + 38), the gap (6), the list's padding (2 × 5) and its rows.
-            let list = 85 + CGFloat(assistant.suggestionRows) * 30
+            // glow room (7 + 38), the gap (6), the list's padding (2 × 5), a live card and its rows.
+            let card = assistant.suggestionCard ? LiveCardView.height + SuggestionList.inset : 0
+            let list = 85 + card + CGFloat(assistant.suggestionRows) * 30
             return CGSize(width: openWidth, height: notchSize.height + min(258, max(168, list)))
         }
         let roomy = onAsk && (assistant.current != nil || RambleStore.shared.active)

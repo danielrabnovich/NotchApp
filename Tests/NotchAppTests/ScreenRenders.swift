@@ -1,4 +1,5 @@
 import AppKit
+import NotchKit
 import SwiftUI
 import Testing
 @testable import NotchApp
@@ -277,6 +278,77 @@ import Testing
         }
         print("LONGCHAT \(took)")
         #expect(took < .seconds(1.5))
+    }
+
+    /// The cards that show while you type, at the widths and wordings most likely to go wrong.
+    @Test(.enabled(if: only == nil || only == "live")) func live() async {
+        LiveCards.shared.loadNow(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Places.tsv"))
+        let suggestions = SearchSuggestions.shared
+        for (name, q) in [("far", "how far is"), ("far-one", "how far is tokyo"), ("far-two", "how far is tokyo from paris"), ("far-close", "how far is oxford from london"),
+                          ("far-across", "how far is auckland from madrid"), ("far-long", "distance between san francisco de macorís and ho chi minh city"),
+                          ("time", "what time is it"), ("time-there", "what time is it in tokyo"), ("time-day", "what time is it in new york"),
+                          ("time-long", "what time is it in petropavlovsk-kamchatsky"), ("bill-start", "$184 dinner"), ("bill-four", "$184 dinner, 4 people"),
+                          ("bill-tip", "$184 dinner, 4 people, 20% tip"), ("bill-many", "$2,450,000.55 dinner for 24 people with 18% tip"), ("bill-seven", "€96 lunch, 7 people")] {
+            suggestions.update(q)
+            await notch("live-" + name, CGSize(width: 644, height: 190), wait: 0.6) {
+                SuggestionList(items: suggestions.items, card: suggestions.card, selected: .constant(0), copied: nil, perform: { _ in })
+                    .padding(SuggestionList.inset)
+                    .notchSurface(RoundedRectangle(cornerRadius: SuggestionList.radius, style: .continuous))
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        // The rest of them, with a made-up day, battery and sky.
+        LiveCards.shared.pretend = { f in
+            let day = Calendar.current.startOfDay(for: Date())
+            f.busy = { start in [(9.0, 9.5), (10, 11.5), (15, 16), (16, 16.5)].map { DateInterval(start: start.addingTimeInterval($0.0 * 3600), end: start.addingTimeInterval($0.1 * 3600)) } }
+            f.now = day.addingTimeInterval(13.2 * 3600)
+            f.near = f.places?.named("new york")
+            f.battery = { .init(level: 64, charging: true, minutes: 48) }
+            f.storage = { (212_000_000_000, 994_000_000_000) }
+            f.memory = { (9 << 30, 32 << 30) }
+            f.weather = { place, n in
+                let kinds: [String: LiveFacts.Weather.Kind] = ["Lisbon": .clear, "London": .rain, "Oslo": .snow, "Miami": .storm, "San Francisco": .fog, "Paris": .partly, "Berlin": .cloud]
+                return place?.name == "Tokyo" ? nil : .init(place: place?.name ?? "Here", temperature: "\(61 + n)°", detail: "feels 58° · 52° to 66°", kind: kinds[place?.name ?? ""] ?? .clear, night: place == nil)
+            }
+            f.luck = 11
+        }
+        let more = ["am i free tomorrow", "am i free today", "my day friday", "3pm in tokyo", "3pm in tokyo and london", "9am in paris, tokyo, sydney and london", "timer 10 min", "timer 1 min", "pomodoro", "battery", "storage",
+                    "ram", "sunset in lisbon", "sunset in tokyo", "daylight", "moon", "full moon", "weather", "weather in lisbon", "weather in paris", "weather in berlin", "weather in london", "weather in oslo", "weather in miami",
+                    "weather in san francisco", "weather in tokyo", "flip a coin", "roll a die", "roll 2 dice", "roll 10 dice", "random number between 1 and 100", "pick pizza, sushi or tacos", "wake up at 7",
+                    "$300k over 30 years at 6%", "15% of 240", "20% off $80", "12 x 7", "5 miles in km", "72 f in c", "250 kg in lbs", "days until christmas", "days until halloween", "year progress", "#ff6a3d", "navy hex", "ivory hex",
+                    "y = x^2 - 4", "y = sin(x)", "y = tan(x)", "plot 1/x", "y = x^3 - 4x + 2 sin(x) - 1", "255 in binary", "4026531840 in binary", "sos in morse", "hello there in morse"]
+        // (RENDER_HALF=0 or 1: every other one, for two runs side by side.)
+        let half = ProcessInfo.processInfo.environment["RENDER_HALF"].flatMap(Int.init)
+        for (i, q) in more.enumerated() where half == nil || i % 2 == half {
+            suggestions.update(q)
+            await notch(String(format: "more-%02d", i), CGSize(width: 644, height: 114), wait: 0.12) {
+                SuggestionList(items: suggestions.items, card: suggestions.card, selected: .constant(0), copied: nil, perform: { _ in }).frame(height: 104, alignment: .top).clipped()
+            }
+        }
+        LiveCards.shared.pretend = nil
+
+        // The whole page, in the height the notch gives it: the bar, the card and its rows all fit.
+        let model = NotchViewModel(notchSize: CGSize(width: 200, height: 32), hasPhysicalNotch: true, screenWidth: 1512)
+        model.tab = .ask
+        model.isOpen = true
+        for (name, q) in [("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner")] {
+            suggestions.update(q)
+            let height = model.openSize.height - model.notchSize.height
+            suggestions.clear()
+            Task { try? await Task.sleep(for: .milliseconds(250)); suggestions.update(q) }
+            await notch("live-" + name, CGSize(width: 644, height: height - 24), wait: 1.4) { AskView(viewModel: model) }
+        }
+        // Return on "timer 10 min", a little later.
+        suggestions.clear()
+        let timer = TimerStore.shared
+        timer.mode = .timer; timer.timerMinutes = 10; timer.start()
+        suggestions.holdTimer()
+        let held = model.openSize.height - model.notchSize.height
+        suggestions.clear()
+        Task { try? await Task.sleep(for: .milliseconds(250)); suggestions.holdTimer() }
+        await notch("live-page-timer", CGSize(width: 644, height: held - 24), wait: 1.4) { AskView(viewModel: model) }
+        timer.reset()
+        suggestions.clear()
     }
 
     @Test(.enabled(if: only == nil || only == "search")) func search() async {

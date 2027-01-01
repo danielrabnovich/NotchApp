@@ -65,6 +65,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 - **Weather data by Open-Meteo.com** (https://open-meteo.com), under CC BY 4.0.
 - **Synced lyrics** from LRCLIB (https://lrclib.net).
+- **Cities and land outlines** on the distance card from Natural Earth (naturalearthdata.com), which is in the public domain.
 - **Emoji names and keywords** from Unicode's emoji-test.txt and the Unicode CLDR Project, under the Unicode License v3:
 
 ```

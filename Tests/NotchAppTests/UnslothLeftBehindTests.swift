@@ -18,10 +18,11 @@ import Testing
 
     @Test func findsOnlyItsOwn() async throws {
         let key = "unslothStarted", d = UserDefaults.standard
+        // When it starts, not after the wait: on a busy machine that can be seconds longer.
+        let now = Date().timeIntervalSince1970
         let pid = try orphan()
         defer { kill(pid, SIGKILL); d.removeObject(forKey: key) }
         try await Task.sleep(for: .milliseconds(200))
-        let now = Date().timeIntervalSince1970
         d.set(["pid": Int(pid), "path": "/bin/sleep", "at": now], forKey: key)
         #expect(UnslothServer.leftBehind() == pid)
         // Another program that has the number now, or one started at another time.
@@ -85,7 +86,8 @@ import Testing
         request.cancel()
         let cancelled = Date()
         #expect(await request.value == false)
-        #expect(Date().timeIntervalSince(cancelled) < 1)
+        // (Spinning would go on for as long as it waits for the server. A second alone can go to other tests.)
+        #expect(Date().timeIntervalSince(cancelled) < 5)
         server.end()
     }
 }

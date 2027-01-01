@@ -42,7 +42,7 @@ NotchApp only contacts a service when you use the feature that needs it.
 | Web answers in Search | Brave Search (its API if you added a key), DuckDuckGo, Bing, then the top result pages | Your search words; ordinary page requests |
 | Written answers with a cloud model (only if you chose one) | The provider you picked: Anthropic, OpenAI, OpenRouter, Google Gemini, Groq, DeepSeek, Z.ai or your own server | Your question and the context it needs (search results, the text of a screen you asked about) |
 | Claude Code / Codex as the model | Runs the `claude` or `codex` command already on your Mac, under your own sign-in | As above, through that tool |
-| Weather | Open-Meteo (api.open-meteo.com) | The place's coordinates, or the city name you typed |
+| Weather | Open-Meteo (api.open-meteo.com) | The place's coordinates, or the city name you typed. Typing a whole city after "weather in" in Search asks for it before you press Return, and sends only that city's coordinates |
 | Synced lyrics | LRCLIB (lrclib.net) | The song's title, artist, album and length |
 | Where your traffic exits (VPN, Network) | ipinfo.io, Cloudflare (1.1.1.1) | An ordinary request, which shows them your IP address |
 | Speed test | Apple's servers, through macOS's `networkQuality` | Test traffic |

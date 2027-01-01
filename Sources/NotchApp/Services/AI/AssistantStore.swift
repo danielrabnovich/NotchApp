@@ -402,6 +402,8 @@ final class AssistantStore: ObservableObject {
     @Published var suggesting = false
     /// How many rows the results-as-you-type list shows (placeholders included), so the notch fits it.
     @Published var suggestionRows = 0
+    /// A live card (a globe, a clock, a bill) stands above them.
+    @Published var suggestionCard = false
     /// The ⌘K list is open over the suggestions: the notch takes its full height for it.
     @Published var actionsOpen = false
     /// The emoji picker (":" in the bar) is showing: it takes the full height too.

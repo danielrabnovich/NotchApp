@@ -73,6 +73,8 @@ cp build/MediaAdapter.dylib MediaAdapter/adapter.pl "$APP/Contents/Resources/"
 [ -f Resources/AppIcon.icns ] && cp Resources/AppIcon.icns "$APP/Contents/Resources/"
 # The emoji picker's list (scripts/build-emoji.py makes it).
 cp Resources/Emoji.json "$APP/Contents/Resources/"
+# Cities, for how far and what time (scripts/build-places.py makes it).
+cp Resources/Places.tsv "$APP/Contents/Resources/"
 cp -R Resources/RouterModel.mlmodelc "$APP/Contents/Resources/"
 # Its training questions and benchmark: RoutingMemory retrains it on this Mac with the person's corrections.
 cp scripts/routing/train.jsonl "$APP/Contents/Resources/RouterTraining.jsonl"
