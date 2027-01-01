@@ -68,8 +68,9 @@ final class SearchSuggestions: ObservableObject {
     /// Placeholder rows held while file matches load. Files and screenshots can fill the list, so
     /// hold all of it: when fewer arrive the list shrinks, which reads better than rows popping in.
     var placeholderRows: Int { loadingFiles ? max(0, visibleRows - rows) : 0 }
-    /// Rows there's room for: two under a card.
-    var visibleRows: Int { card == nil ? Self.maxRows : 2 }
+    /// Rows there's room for: two under a card, one under a tall one.
+    var visibleRows: Int { Self.rows(under: card) }
+    static func rows(under card: LiveCard?) -> Int { card.map { $0.isTall ? 1 : 2 } ?? maxRows }
     /// Rows in the list; an answered card isn't one.
     private var rows: Int { items.count - (card?.leads == true ? 1 : 0) }
     private var query = ""
@@ -180,7 +181,11 @@ final class SearchSuggestions: ObservableObject {
         var card = LiveCards.shared.read(raw)
         if let asked = card, AssistantStore.answersAQuestion(asked, after: after) { card = nil }
         // A command says what it does better than an answer about its words.
-        if card?.isAnswer == true, acts, !head.isEmpty { card = nil }
+        // (A definition is the whole point of asking for one: opening Dictionary comes under it.)
+        if card?.isAnswer == true, card?.isEntry == false, acts, !head.isEmpty { card = nil }
+        if card?.isEntry == true, card?.isAnswer == true, case .command(let c)? = head.first, case .openURL = c.action {
+            head[0] = .command(Command(action: c.action, title: "Open in Dictionary", subtitle: "The whole entry, with examples and where it’s from", icon: c.icon, verb: c.verb))
+        }
         let answer = card?.isAnswer == true ? card.map(QuickAnswers.Answer.init) : QuickAnswers.answer(q)
         if let answer { head.insert(.answer(answer), at: card?.isAnswer == true ? 0 : head.count) }
         if answer != nil, card?.isAnswer == false { card = nil }
@@ -376,9 +381,9 @@ final class SearchSuggestions: ObservableObject {
 
     /// What a picked answer puts on the clipboard: a clock that's been up a while says the time it shows now.
     func copy(_ answer: QuickAnswers.Answer) {
-        let live = items.first == .answer(answer) ? card.flatMap { $0.isAnswer ? $0.copy : nil } : nil
+        if items.first == .answer(answer), let card, card.isAnswer { return card.putOnClipboard() }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(live ?? answer.copyValue, forType: .string)
+        NSPasteboard.general.setString(answer.copyValue, forType: .string)
     }
 
     func open(_ app: AppIndex.App) {
@@ -389,8 +394,27 @@ final class SearchSuggestions: ObservableObject {
     private func publishRows() {
         guard place == .bar else { return }
         let rows = min(rows + placeholderRows, visibleRows)
-        if AssistantStore.shared.suggestionCard != (card != nil) { AssistantStore.shared.suggestionCard = card != nil }
+        let height = card.map(LiveCardView.height(of:)) ?? 0
+        if AssistantStore.shared.suggestionCard != height { AssistantStore.shared.suggestionCard = height }
         if AssistantStore.shared.suggestionRows != rows { AssistantStore.shared.suggestionRows = rows }
+    }
+}
+
+extension LiveCard {
+    /// A QR code goes as its picture, and a secret marked so
+    /// that clipboard histories, NotchApp's included, leave it alone.
+    func putOnClipboard() {
+        guard let copy else { return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        guard case .drawn(let card) = self else { pb.setString(copy, forType: .string); return }
+        if case .qr(let text)? = card.face, let image = QRPicture.image(text, side: 600), let tiff = image.tiffRepresentation,
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            pb.setData(png, forType: .png)
+            return
+        }
+        pb.setString(copy, forType: .string)
+        if card.secret == true { pb.setData(Data(), forType: .init("org.nspasteboard.ConcealedType")) }
     }
 }
 

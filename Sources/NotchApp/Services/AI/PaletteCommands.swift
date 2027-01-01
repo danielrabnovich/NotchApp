@@ -169,13 +169,16 @@ enum PaletteCommands {
 
     // MARK: - Define
 
+    static func dictionary(_ word: String) -> String? {
+        DCSCopyTextDefinition(nil, word as CFString, CFRange(location: 0, length: (word as NSString).length))?.takeRetainedValue() as String?
+    }
+
     /// "define serendipity": the Mac's own dictionary, offline.
     static func define(_ lower: String) -> Command? {
         guard let prefix = ["define ", "definition of ", "meaning of ", "dict "].first(where: lower.hasPrefix) else { return nil }
         let word = String(lower.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
         guard !word.isEmpty, let url = URL(string: "dict://" + (word.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? word)) else { return nil }
-        let definition = DCSCopyTextDefinition(nil, word as CFString, CFRange(location: 0, length: (word as NSString).length))?
-            .takeRetainedValue() as String?
+        let definition = dictionary(word)
         // "serendipity ser·en·dip·i·ty | ˌserənˈdipədē | noun the occurrence…": skip the headword and
         // pronunciation, keep the definition, short enough to fit the row.
         let summary = definition.map { text -> String in

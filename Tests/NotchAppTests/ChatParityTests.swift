@@ -23,7 +23,7 @@ import Testing
     static let asked = ["22*300", "=24/7", "24/7", "(22+8)*15", "240 + 15%", "5 ft 11 in in cm", "how far is tokyo from paris", "what time is it in tokyo", "$184 dinner, 4 people, 20% tip",
                         "days until christmas", "flip a coin", "roll 2d6", "battery", "moon", "y = sin(x)", "2x + 3 = 11", "timer 10m", "volume 40", "note buy milk", "task call sam", "mute",
                         "open safari", "safari", "turn off haptics", "settings glances", "shortcut", "/", "help", "define serendipity", "red pandas", "how do magnets work", "search the web for red pandas",
-                        "ask guide to open system settings", "weather in paris", "what's on tomorrow", "find the invoice from march", "float note", "remind me to call sam at 5", "24 in hex", "#ff6a3d"]
+                        "ask guide to open system settings", "weather in paris", "what's on tomorrow", "find the invoice from march", "float note", "remind me to call sam at 5", "24 in hex", "#ff6a3d", "chmod 755", "http 404", "sha256 hello", "base64 hello", "10.0.0.0/22", "0 9 * * 1-5", "regex a+ in banana", "camel case user id", "#777 on white", "ease-in-out", "unicode é", "1789583400", "{\"a\": 1}", "this month", "dev tools", "lorem"]
 
     /// Each row of the bar's is over the chat's field too, or is what sending does.
     @Test func everythingTheBarOffers() async throws {
@@ -65,6 +65,33 @@ import Testing
         // All in the one conversation, each under its question.
         #expect(store.messages.count == 8)
         #expect(store.messages.map(\.text)[0] == "22*300")
+    }
+
+    /// The cards that aren't dots are replies too, and what they're given is looked after.
+    @Test func developersCards() async throws {
+        store.newChat()
+        defer { store.newChat(); chat.clear() }
+        for (q, title) in [("chmod 755", "rwxr-xr-x"), ("http 404", "Not Found"), ("#ff6a3d", "rgb(255, 106, 61)"), ("0 9 * * 1-5", nil), ("this month", nil)] as [(String, String?)] {
+            let card = await say(q)?.job?.card
+            #expect(card?.face != nil && (title == nil || card?.title == title), "\(q): \(card?.title ?? "nothing")")
+        }
+        // A new one each time it's asked for, and the one that was showing.
+        chat.update("uuid")
+        let shown = chat.card?.title()
+        let first = await say("uuid")?.job?.card?.title
+        #expect(first != nil && first == shown)
+        chat.update("u"); chat.update("uuid")
+        #expect(await say("uuid")?.job?.card?.title != first)
+        // A password is on the card, and not in what's kept or told to a model.
+        let reply = await say("password 24")
+        let password = try #require(reply?.job?.card?.title)
+        #expect(password.count == 24 && reply?.text.contains(password) == false)
+        let kept = try JSONEncoder().encode(store.history)
+        #expect(!String(decoding: kept, as: UTF8.self).contains(password))
+        #expect(ChatStore.unsigned("is eyJhbGc.eyJzdWI.c2lnbmF0 ok?") == "is eyJhbGc.eyJzdWI.(signature left out) ok?")
+        // Pasted code in a conversation is for talking about.
+        #expect(ChatStore.isDoneAtOnce(#"{"a": 1, "b": 2}"#, after: nil) && !ChatStore.isDoneAtOnce(#"{"a": 1, "b": 2}"#, after: "Show me the file."))
+        #expect(!ChatStore.isDoneAtOnce("define that", after: "It’s an ephemeral port."))
     }
 
     @Test func theSameCoin() async {

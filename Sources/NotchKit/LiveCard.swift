@@ -27,6 +27,8 @@ public enum LiveCard: Equatable, Sendable {
 
     public static func read(_ text: String, _ facts: LiveFacts) -> LiveCard? {
         let locale = facts.locale
+        // Pasted code can be long, and its capitals and line breaks are part of it.
+        if let card = DevCards.read(text, facts) { return .drawn(card) }
         guard text.count <= 120, !text.contains(where: \.isNewline) else { return nil }
         if let bill = bill(text, locale: locale) { return bill }
         if let places = facts.places {
@@ -101,6 +103,21 @@ public enum LiveCard: Equatable, Sendable {
             return secondsLeft(at: now) == 0 ? "Time’s up" : started && ends == nil ? "Paused" : started ? "Until \(done)" : "Would end at \(done)"
         case .drawn(let card): return card.detail + (card.key.map { keyed ? " · " + $0.words : "" } ?? "")
         }
+    }
+
+    /// Drawn taller, for code and the like.
+    public var isTall: Bool { if case .drawn(let card) = self { card.face?.isTall == true } else { false } }
+
+    /// A word's entry in the dictionary.
+    public var isEntry: Bool {
+        guard case .drawn(let card) = self, case .entry? = card.face else { return false }
+        return true
+    }
+
+    /// Pasted material (JSON), which in a conversation is for talking about.
+    public var isMaterial: Bool {
+        guard case .drawn(let card) = self, case .code? = card.face else { return false }
+        return true
     }
 
     /// There's no more to come: an answer, or all there is to say.

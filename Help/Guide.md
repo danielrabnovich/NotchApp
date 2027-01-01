@@ -56,6 +56,20 @@ Ask "what's the right answer to this question", "explain this error", "summarize
 ## Sums and numbers {assistant}
 Type a sum in Search or in a chat and the answer shows as you type: 22*30+15, 240 + 15%, (4+5)^2, 17 mod 5. It knows sqrt, log (base 10), ln or "natural log of 10", "log base 2 of 8", 5! or "5 factorial", "5 choose 2" and "5 permute 2", sin, cos and tan (radians, or add "degrees"), gcd, lcm, abs, round, floor(3.7), ceil(3.2), max(3, 7) and min(3, 7). Start with = when it could be read as something else: =24/7. Other bases: "255 in binary", "0o755", "ff in octal", "1201 base 3 to hex", "0xff + 1 in binary", any base from 2 to 36, and "2026 in roman numerals". Each dot on the card is one, up to 1,500; for bigger numbers and fractions, big dots stand for the largest place and smaller ones for the next two, and the card says what they're worth. Return copies the answer in Search; in a chat it's sent, and the card is the reply (click it to copy).
 
+## Cards for developers {assistant}
+Type "dev tools" in Search for a list. They're worked out on this Mac as you type or paste; Return copies the answer, and the smaller values on a card copy with a click.
+- Paste a JWT (or copy one and type "jwt"): what it says, and when it runs out. Its signature isn't checked.
+- Paste JSON (or copy it and type "json"): laid out and coloured, or the line that's wrong. "diff" compares your last two copies, "word count" counts what's copied.
+- "sha256 hello" (also md5, sha1, sha384, sha512; on its own, of what's copied), "base64 hello", "base64 decode aGVsbG8=", "url encode a b", "html escape <b>".
+- "uuid", "uuid v7", "strong password", "password 24" (kept out of clipboard history and chats), "lorem 50 words", "qr https://example.com" (Return copies the picture).
+- "regex \d+ in order 66" marks what it finds; "regex \d+" alone tries it on what's copied.
+- "0 9 * * 1-5" says when it runs and when it's next; "cron every weekday at 9am" writes the line. "1767225600" or "timestamp" for Unix time.
+- "chmod 755" or "rwxr-xr-x", "http 404", "10.0.0.0/22", "5 GB at 100 Mbps", "unicode é", "u+1f600".
+- "#ff6a3d" with its tints and shades (click one to copy it), "#777 on white" for contrast, "#ff0080 to #7928ca" for a gradient's CSS, "cubic-bezier(.4, 0, .2, 1)", "1920x1080 aspect ratio", "16:9 at 1200", "user id in snake case".
+
+## Words and months {assistant}
+"define serendipity", "ephemeral meaning" or "what does ephemeral mean" shows the entry from your Mac's own dictionary; the row under it opens Dictionary. "this month", "march 2027" or "calendar june" shows that month.
+
 ## Search in a chat {assistant}
 A chat does what Search does. As you type, cards, commands, apps, files and answers come up over the field; ↑ goes up into them, Return does the highlighted one, and with none highlighted it sends your message. Esc puts them away. Commands ("timer 10m", "volume 40") run and say so in the conversation, and a running timer counts down there with Pause and Stop. Type : and the start of a name for emoji. Once a conversation is under way, short replies such as "3 weeks ago" stay part of it.
 

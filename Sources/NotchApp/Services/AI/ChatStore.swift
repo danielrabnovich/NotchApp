@@ -494,7 +494,7 @@ final class ChatStore: ObservableObject {
             Saved.Line(user: m.role == .user, text: m.text,
                        sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) },
                        by: m.by, files: m.files.isEmpty ? nil : m.files, attached: m.sent.isEmpty ? nil : m.sent,
-                       card: m.job?.card.flatMap { try? JSONEncoder().encode($0) })
+                       card: m.job?.card.flatMap { $0.secret == true ? nil : $0 }.flatMap { try? JSONEncoder().encode($0) })
         }
     }
 
@@ -717,13 +717,19 @@ final class ChatStore: ObservableObject {
         }
     }
 
+    /// A token pasted earlier, without the signature that makes it work: what it says is enough to talk about.
+    static func unsigned(_ text: String) -> String {
+        text.replacingOccurrences(of: #"(eyJ[\w-]+\.[\w-]+)\.[\w-]+"#, with: "$1.(signature left out)", options: .regularExpression)
+    }
+
     /// The conversation as text for the model, with each answer's sources listed under it.
     private static func transcript(_ messages: [Message]) -> String {
         messages.map { m in
             guard m.role == .assistant else {
+                let said = unsigned(m.text)
                 // What was attached stays in the conversation, shortened, so later questions can refer to it.
-                if let files = m.attachedText { return "User: \(m.text)\n(Files the user attached:\n\(files.prefix(6000)))" }
-                return m.files.isEmpty ? "User: \(m.text)" : "User: \(m.text)\n(Attached: \(m.files.joined(separator: ", ")))"
+                if let files = m.attachedText { return "User: \(said)\n(Files the user attached:\n\(files.prefix(6000)))" }
+                return m.files.isEmpty ? "User: \(said)" : "User: \(said)\n(Attached: \(m.files.joined(separator: ", ")))"
             }
             var out = "Assistant: \(Self.uncited(String(m.text.prefix(2000))))"
             if !m.sources.isEmpty {
@@ -849,6 +855,12 @@ extension ChatStore.Message {
     /// (for the history, and for the model to know what was found when asked a follow-up).
     static func words(for job: AssistantStore.Job) -> String {
         if let ran = job.ranTitle { return "Done: \(ran)" }
+        if let card = job.card, card.secret == true {
+            if case .secret? = card.face { return "Made a password. It isn’t kept with the chat." }
+            return "\(card.title) · \(card.detail)\(card.copy.map { "\n\($0)" } ?? "")"
+        }
+        if let card = job.card, case .code? = card.face, let all = card.copy { return "\(card.title) · \(card.detail)\n\(all.prefix(6000))" }
+        if let card = job.card, case .entry? = card.face, let meaning = card.copy { return meaning }
         if let card = job.card { return card.detail.isEmpty ? card.title : "\(card.title) · \(card.detail)" }
         if let answer = job.answer, !answer.isEmpty { return answer }
         guard job.state == .done else { return "" }

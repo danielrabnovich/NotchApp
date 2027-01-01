@@ -156,6 +156,8 @@ enum CommandParser {
             return templates.filter { $0.title.lowercased().contains(rest) || ($0.subtitle ?? "").lowercased().contains(rest) }
         }
 
+        if ["dev tools", "developer tools", "devtools", "dev utils", "developer utilities", "toolbox"].contains(lower) { return toolbox }
+
         // "emoji": the picker, which is ":" and a name.
         if ["emoji", "emojis", "emoji picker", "emoticons", "symbols", "special characters"].contains(lower) { return [emojiTemplate] }
 
@@ -729,7 +731,21 @@ enum CommandParser {
         templates.first { if case .template(prefix) = $0.action { true } else { false } }!
     }
 
-    static let templates: [Command] = [
+    /// The cards for developers, which nobody would guess were there: picking one types it.
+    static let toolbox: [Command] = [
+        Command(action: .template("json"), title: "json", subtitle: "What’s copied, laid out and checked · also: jwt, diff, word count", icon: "curlybraces", verb: "Use"),
+        Command(action: .template("sha256 "), title: "sha256 …", subtitle: "Also: md5, base64, url encode, html escape", icon: "number", verb: "Use"),
+        Command(action: .template("uuid"), title: "uuid", subtitle: "Also: uuid v7, strong password, timestamp, lorem", icon: "barcode", verb: "Use"),
+        Command(action: .template("regex "), title: "regex \\d+ in …", subtitle: "Shows what it finds, or tries it on what’s copied", icon: "text.magnifyingglass", verb: "Use"),
+        Command(action: .template("cron every weekday at 9am"), title: "cron every weekday at 9am", subtitle: "Or a crontab line, in words and with when it’s next", icon: "calendar.badge.clock", verb: "Use"),
+        Command(action: .template("chmod 755"), title: "chmod 755", subtitle: "Also: http 404, 10.0.0.0/22, 5 GB at 100 Mbps", icon: "lock.rectangle", verb: "Use"),
+        Command(action: .template("#ff6a3d"), title: "#ff6a3d", subtitle: "Its shades · also: #777 on white, #f08 to #72c, 16:9 at 1200", icon: "paintpalette", verb: "Use"),
+        Command(action: .template("snake case "), title: "snake case …", subtitle: "Also: camel, kebab, constant · ease-in-out, unicode é, qr <link>", icon: "textformat", verb: "Use"),
+    ]
+
+    static let templates: [Command] = listed + toolbox
+
+    private static let listed: [Command] = [
         Command(action: .template("task "), title: "task …", subtitle: "“task call mom tomorrow 3pm” · or “tasks: milk, eggs” for several",
                 icon: "checklist", verb: "Use"),
         Command(action: .template("note "), title: "note …", subtitle: "Jot a line into Notes", icon: "note.text", verb: "Use"),

@@ -655,15 +655,17 @@ struct KeyText: View {
 struct KeyCap: View {
     let text: String
     var onAccent = false
+    /// Over a colour that white wouldn't show on.
+    var ink = Color.white
 
     var body: some View {
         KeyText(text: text, size: 10)
             .font(.system(size: 10, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white.opacity(onAccent ? 0.95 : 0.55))
+            .foregroundStyle(ink.opacity(onAccent ? 0.95 : 0.55))
             .padding(.horizontal, 5)
             .frame(minWidth: 18, minHeight: 17)
-            .background(RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(.white.opacity(onAccent ? 0.22 : 0.08)))
-            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(.white.opacity(onAccent ? 0 : 0.08), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 4.5, style: .continuous).fill(ink.opacity(onAccent ? (ink == .white ? 0.22 : 0.12) : 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 4.5, style: .continuous).strokeBorder(ink.opacity(onAccent ? 0 : 0.08), lineWidth: 1))
     }
 }
 

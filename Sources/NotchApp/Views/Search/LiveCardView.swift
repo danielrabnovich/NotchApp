@@ -15,6 +15,9 @@ struct LiveCardView: View {
     var onScreen = true
 
     static let height: CGFloat = 104
+    /// Code and the like: as tall as the notch has room for over one row.
+    static let tallHeight: CGFloat = 138
+    static func height(of card: LiveCard) -> CGFloat { card.isTall ? tallHeight : height }
     /// Concentric with the list's surface around it.
     private static let radius = SuggestionList.radius - SuggestionList.inset
     /// The dots' end of the card.
@@ -31,7 +34,7 @@ struct LiveCardView: View {
                 TimelineView(.everyMinute) { content(at: $0.date) }
             }
         }
-        .frame(height: Self.height)
+        .frame(height: Self.height(of: card))
     }
 
     /// Ticking: its digits change at once, as a clock's do.
@@ -41,17 +44,16 @@ struct LiveCardView: View {
         let title = card.title(at: now), detail = card.detail(at: now, keyed: false)
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         return GeometryReader { room in
-          ZStack(alignment: .leading) {
+          if case .drawn(let drawn) = card, let face = drawn.face {
+            FaceCard(card: drawn, face: face, colors: Self.colors(drawn.hue), hint: { AnyView(action(ink: $0)) }, width: room.size.width)
+                .frame(width: room.size.width, height: room.size.height)
+                .foregroundStyle(.white)
+                .transition(.opacity)
+          } else { ZStack(alignment: .leading) {
             DotsView(card: card, onScreen: onScreen)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(copied ? "Copied" : hint)
-                    if !copied, key { KeyCap(text: "↩", onAccent: true) }
-                }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.85))
-                .opacity(card.leads && (selected || copied) ? 1 : 0)
+                action()
                 Spacer(minLength: 0)
                 Text(title)
                     .font(.system(size: 38, weight: .semibold))
@@ -77,7 +79,7 @@ struct LiveCardView: View {
             .padding(.bottom, 11)
             .animation(counting ? nil : still ? .easeOut(duration: 0.15) : .spring(duration: 0.4, bounce: 0.15), value: title)
             .animation(.easeOut(duration: 0.2), value: detail)
-          }
+          } }
         }
         .background { background(at: now) }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -88,6 +90,17 @@ struct LiveCardView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(card.detail(at: now))")
         .accessibilityAddTraits(card.isAnswer ? .isButton : [])
+    }
+
+    /// What Return does, in the corner.
+    private func action(ink: Color = .white) -> some View {
+        HStack(spacing: 5) {
+            Text(copied ? "Copied" : hint)
+            if !copied, key { KeyCap(text: "↩", onAccent: true, ink: ink) }
+        }
+        .foregroundStyle(ink)
+        .font(.system(size: 11, weight: .medium))
+        .opacity(card.leads && (selected || copied) ? 0.85 : 0)
     }
 
     private func legend(_ key: Counting.Key) -> some View {

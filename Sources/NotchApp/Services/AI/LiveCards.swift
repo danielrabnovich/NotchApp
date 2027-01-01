@@ -1,3 +1,4 @@
+import AppKit
 import EventKit
 import Foundation
 import IOKit.ps
@@ -14,6 +15,10 @@ final class LiveCards {
     private var places: Places?
     private var loading = false
     private var luck = UInt64.random(in: 1...UInt64.max)
+    private var random = LiveCards.freshBytes()
+    private static func freshBytes() -> [UInt8] { (0..<96).map { _ in UInt8.random(in: 0...255) } }
+    /// A UUID or a password is up: it stays the same one until it's gone.
+    private var made = false
     /// A coin or a die is up: the same throw stays while its question is typed out.
     private var thrown = false
 
@@ -53,6 +58,7 @@ final class LiveCards {
         } else {
             thrown = false
         }
+        if case .drawn(let drawn)? = card, drawn.made == true { made = true } else if made { made = false; random = Self.freshBytes() }
         return card ?? measured(text) ?? countdown(text, facts) ?? dates(text)
     }
 
@@ -64,6 +70,18 @@ final class LiveCards {
         f.here = here
         f.near = here ?? zoneCity
         f.luck = luck
+        f.random = random
+        f.clipboard = { [isApp] in
+            let pb = NSPasteboard.general
+            guard isApp, !ClipboardHistory.isPrivate(types: Set((pb.types ?? []).map(\.rawValue))) else { return nil }
+            return pb.string(forType: .string)
+        }
+        f.define = { PaletteCommands.dictionary($0) }
+        f.copies = { [isApp] in
+            guard isApp else { return nil }
+            let texts = ClipboardHistory.shared.clips.sorted { $0.date > $1.date }.compactMap(\.text).prefix(2)
+            return texts.count == 2 ? (texts[1], texts[0]) : nil
+        }
         f.zoneNamed = { QuickAnswers.timeZone(for: $0) }
         f.battery = {
             let b = BatteryMonitor.shared

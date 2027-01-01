@@ -1214,9 +1214,8 @@ private struct CardReply: View {
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .onTapGesture {
-                guard let answer = card.copy else { return }
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(answer, forType: .string)
+                guard card.copy != nil else { return }
+                card.putOnClipboard()
                 Haptics.tap()
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }

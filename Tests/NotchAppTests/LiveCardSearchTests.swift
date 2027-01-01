@@ -24,10 +24,10 @@ import Testing
         #expect(s.items.contains(.search("how far is tokyo from paris")))
         #expect(s.items.filter { if case .answer = $0 { true } else { false } }.count == 1)
         // The card isn't a row, and the notch makes room for both.
-        #expect(AssistantStore.shared.suggestionCard)
+        #expect(AssistantStore.shared.suggestionCard > 0)
         #expect(AssistantStore.shared.suggestionRows == min(2, s.items.count - 1))
         s.update("red pandas")
-        #expect(s.card == nil && !AssistantStore.shared.suggestionCard)
+        #expect(s.card == nil && AssistantStore.shared.suggestionCard == 0)
         s.update("$184 dinner, 4 people")
         #expect(s.card?.isAnswer == true)
     }
@@ -36,7 +36,7 @@ import Testing
         s.update("what time is it in tokyo")
         #expect(s.card?.isAnswer == true)
         s.clear()
-        #expect(s.card == nil && s.items.isEmpty && !AssistantStore.shared.suggestionCard)
+        #expect(s.card == nil && s.items.isEmpty && AssistantStore.shared.suggestionCard == 0)
     }
 
     /// Sums and conversions keep their row, and commands stay commands.
@@ -171,7 +171,9 @@ import Testing
             (f.battery, f.storage, f.memory) = ({ nil }, { (1, 2) }, { (1, 2) })
         }
         let about = ["far", "distance", "time", "miles", "km", "weather", "forecast", "free", "busy", "my day", "calendar", "schedule", "storage", "space", "days until", "sunset", "sunrise",
-                     "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda", "square root", "how many", "what day"]
+                     "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda", "square root", "how many", "what day",
+                     // A word's meaning, from the Mac's dictionary.
+                     "define ", "what does "]
         var shown: [String] = []
         let all = Array(questions)
         // A few at a time: the tests beside this one need the main thread too, some of them on time.

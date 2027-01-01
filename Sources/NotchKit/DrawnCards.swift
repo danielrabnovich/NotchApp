@@ -31,6 +31,14 @@ public struct LiveFacts {
     public var busy: (Date) -> [DateInterval]? = { _ in nil }
     /// A place (nil: here) and how many days ahead; nil until it's known.
     public var weather: (Place?, Int) -> Weather? = { _, _ in nil }
+    /// Text on the clipboard, for "json" or "jwt" on its own; nil when it's marked private.
+    public var clipboard: () -> String? = { nil }
+    /// The last two texts copied, older first.
+    public var copies: () -> (String, String)? = { nil }
+    /// What the Mac's dictionary says of a word.
+    public var define: (String) -> String? = { _ in nil }
+    /// 64 random bytes, the same ones for as long as the card that used them is up.
+    public var random: [UInt8] = Array(0..<64)
     /// Changes when a coin is to be flipped again.
     public var luck: UInt64 = 1
 
@@ -64,6 +72,19 @@ public struct DrawnCard: Equatable, Sendable, Codable {
     public var key: Counting.Key?
     /// All there is to say, though there's nothing to copy (the battery, a plot): a whole reply in a chat.
     public var told = false
+    /// Drawn in place of the dots.
+    public var face: Face?
+    public var values: [CardValue]?
+    /// Made from `LiveFacts.random`: it's kept while it's up, and a new one's made next time.
+    public var made: Bool?
+    /// Not for keeping: a password, or what a token says.
+    public var secret: Bool?
+
+    /// One with a face of its own.
+    init(_ title: String, _ detail: String, _ face: Face, _ hue: Hue, copy: String? = nil, values: [CardValue]? = nil) {
+        self.init(title, detail, .bits([]), hue, copy: copy)
+        (self.face, self.values) = (face, values)
+    }
 
     public init(_ title: String, _ detail: String, _ picture: DotField.Picture, _ hue: Hue, copy: String? = nil, again: Bool = false, key: Counting.Key? = nil) {
         (self.title, self.detail, self.picture, self.hue, self.copy, self.again, self.key) = (title, detail, picture, hue, copy, again, key)
@@ -83,8 +104,11 @@ public enum DrawnCards {
         if let card = chance(q, raw, facts) ?? based(raw, facts) ?? morse(raw) ?? year(q, facts) ?? told(mac(q, facts)) { return card }
         // "1:30" keeps its colon.
         let asked = text.lowercased().filter { !"'’?,.!".contains($0) }.split(separator: " ").joined(separator: " ")
-        return day(asked, facts) ?? sleep(raw, q, facts) ?? difference(q, facts) ?? cities(raw, facts) ?? sun(q, facts) ?? told(moon(q, facts)) ?? weather(q, facts)
-            ?? told(equation(raw)) ?? sum(worded, facts)
+        // (In short runs: the compiler gives up on a long one.)
+        if let card = entry(raw, facts) ?? told(month(q, facts)) ?? day(asked, facts) { return card }
+        if let card = sleep(raw, q, facts) ?? difference(q, facts) ?? cities(raw, facts) { return card }
+        if let card = sun(q, facts) ?? told(moon(q, facts)) ?? weather(q, facts) { return card }
+        return told(equation(raw)) ?? sum(worded, facts)
     }
 
     // MARK: - Helpers
@@ -303,7 +327,7 @@ public enum DrawnCards {
 
     // MARK: - Colour, bits, Morse
 
-    private static let named: [String: UInt32] = [
+    static let named: [String: UInt32] = [
         "red": 0xFF0000, "green": 0x008000, "blue": 0x0000FF, "yellow": 0xFFFF00, "orange": 0xFFA500, "purple": 0x800080, "pink": 0xFFC0CB, "teal": 0x008080,
         "navy": 0x000080, "coral": 0xFF7F50, "tomato": 0xFF6347, "gold": 0xFFD700, "indigo": 0x4B0082, "violet": 0xEE82EE, "turquoise": 0x40E0D0,
         "salmon": 0xFA8072, "crimson": 0xDC143C, "lavender": 0xE6E6FA, "maroon": 0x800000, "olive": 0x808000, "lime": 0x00FF00, "cyan": 0x00FFFF,
@@ -341,7 +365,9 @@ public enum DrawnCards {
         let known = name?.capitalized ?? named.first { $0.value == value }?.key.capitalized
         // The form that wasn't typed is the one wanted.
         let title = typedHex ? rgb : hex
-        return DrawnCard(title, [known, typedHex ? hex : rgb, hsl].compactMap { $0 }.joined(separator: " · "), .swatch(value), .neutral, copy: title)
+        var card = DrawnCard(title, [known, typedHex ? hex : rgb, hsl].compactMap { $0 }.joined(separator: " · "), .swatch(value), .neutral, copy: title)
+        card.face = .colour(value, shades: Shades.of(value))
+        return card
     }
 
     private static let code: [Character: String] = [

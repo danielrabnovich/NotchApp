@@ -440,7 +440,7 @@ final class AssistantStore: ObservableObject {
     /// How many rows the results-as-you-type list shows (placeholders included), so the notch fits it.
     @Published var suggestionRows = 0
     /// A live card (a globe, a clock, a bill) stands above them.
-    @Published var suggestionCard = false
+    @Published var suggestionCard: CGFloat = 0
     /// The ⌘K list is open over the suggestions: the notch takes its full height for it.
     @Published var actionsOpen = false
     /// The emoji picker (":" in the bar) is showing: it takes the full height too.
@@ -723,6 +723,10 @@ final class AssistantStore: ObservableObject {
             return .open(app.app, appName)
         }
         if mayAct, !asker.isBar, asker.after == nil, let app = AppIndex.shared.systemSettings(for: q) { return .open(app, q) }
+        // A word's meaning is given here, rather than by opening Dictionary.
+        if mayAct, !asker.isBar, let card = LiveCards.shared.read(q), card.isEntry, card.isAnswer {
+            return Self.answersAQuestion(card, after: asker.after) ? .search : .card(card)
+        }
         if mayAct {
             let instant = Self.instantCommands(q)
             if instant.count == 1, instant[0].runsWithoutReview { return .command(instant[0]) }
@@ -742,7 +746,11 @@ final class AssistantStore: ObservableObject {
 
     /// "3 weeks ago", after being asked when it was.
     static func answersAQuestion(_ card: LiveCard, after: String?) -> Bool {
-        card.couldBeReply && after?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") == true
+        // Pasted code in a conversation is what it's about now: the model reads it.
+        if card.isMaterial, after != nil { return true }
+        // "Define that": what was just said.
+        if card.isEntry, after != nil, ["that", "this", "it", "these", "those", "them"].contains(card.title()) { return true }
+        return card.couldBeReply && after?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") == true
     }
 
     private static func launch(_ app: AppIndex.App, asked name: String) {

@@ -34,7 +34,7 @@ struct SuggestionList: View {
 
     /// The first item that's a row.
     private var firstRow: Int { card?.leads == true ? 1 : 0 }
-    private var visibleRows: Int { card == nil ? Self.maxRows : 2 }
+    private var visibleRows: Int { SearchSuggestions.rows(under: card) }
 
     var body: some View {
         VStack(spacing: Self.inset) {

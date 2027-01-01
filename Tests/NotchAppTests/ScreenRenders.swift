@@ -183,6 +183,8 @@ import Testing
             for _ in 0..<200 where store.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
         }
         await typed("sum", "22*300")
+        await typed("colour", "#ff6a3d")
+        await typed("json-narrow", #"{"id":42,"name":"Ada","tags":["a","b"],"active":true}"#, small)
         await typed("sum-narrow", "22*30+15", small)
         await typed("rows", "settings")
         await typed("command", "timer 10m")
@@ -196,6 +198,8 @@ import Testing
         await typed("replies", "")
         await typed("replies-narrow", "", small)
         await typed("over-replies", "100 / 3")
+        for q in ["chmod 755", "sha256 hello", "http 404", "this month"] { await say(q) }
+        await typed("dev-replies", "")
         await typed("over-replies-narrow", "15 + 27 + 3 + 40 + 8", small)
         store.newChat()
         await say("timer 10m")
@@ -365,6 +369,40 @@ import Testing
         #expect(took < .seconds(1.5))
     }
 
+    /// The cards that aren't dots, wide and in a narrow chat.
+    @Test(.enabled(if: only == nil || only == "dev")) func dev() async {
+        func part(_ s: String) -> String { Data(s.utf8).base64EncodedString().replacingOccurrences(of: "=", with: "") }
+        func jwt(_ body: String) -> String { part(#"{"alg":"HS256","typ":"JWT"}"#) + "." + part(body) + ".c2lnbmF0dXJlc2lnbmF0dXJlc2ln" }
+        let now = Int(Date().timeIntervalSince1970)
+        let suggestions = SearchSuggestions.shared
+        defer { suggestions.clear(); LiveCards.shared.pretend = nil }
+        LiveCards.shared.pretend = { f in
+            f.clipboard = { "The quick brown fox jumps over the lazy dog.\nIt did so twice on Tuesday, and once more on Friday with order 66." }
+            f.copies = { ("func greet() {\n    print(\"hi\")\n}\n// done", "func greet(_ name: String) {\n    print(\"hi \\(name)\")\n}\n// done") }
+        }
+        let json = #"{"id":42,"name":"Ada","tags":["a","b"],"active":true,"manager":null,"address":{"city":"London","zip":"N1 9GU"}}"#
+        let good = jwt("{\"sub\":\"1234567890\",\"name\":\"Ada Lovelace\",\"role\":\"admin\",\"iat\":\(now - 2400),\"exp\":\(now + 1300)}")
+        let gone = jwt("{\"sub\":\"42\",\"iat\":\(now - 400_000),\"exp\":\(now - 200_000)}")
+        let colours = ["#ff6a3d", "#1e293b", "#ffe14d", "contrast #777 on white", "contrast #ffd000 on #ffffff", "#ff0080 to #7928ca", "gradient #0f2027 to #203a43 to #2c5364 135deg"]
+        let times = ["0 9 * * 1-5", "*/15 * * * *", "cron every monday and thursday at 17:30", "0 */6 1 * *", "1789583400", "timestamp"]
+        let ids = ["uuid", "uuid v7", "sha256 hello", "md5 hello", "sha512 the quick brown fox", "sha256", good, gone]
+        let code = [json, "{\n  \"a\": 1,\n  \"b\" 2,\n  \"c\": 3\n}", "json", "diff", "regex \\d+ in order 66 and 12 of 2027", "regex \\b\\w{5}\\b", "regex [0-9 in abc"]
+        let web = ["http 404", "http 200", "http 503", "http 431", "10.0.0.0/22", "192.168.1.77/24", "chmod 755", "chmod 6", "-rw-r--r--"]
+        let text = ["base64 Hello, World!", "base64 decode SGVsbG8sIFdvcmxkIQ==", "url encode name=Zoë & co", "url encode plain", "camel case user profile image url", "title case the quick brown fox jumps over"]
+        let shapes = ["1920x1080 aspect ratio", "9:16 at 1080", "3440x1440 ratio", "cubic-bezier(.34, 1.56, .64, 1)", "ease-in-out", "unicode é", "u+1f600", "→", "u+fdfa"]
+        let rest = ["qr https://example.com/hello", "strong password", "password 40", "lorem", "lorem 40 words", "word count", "5 GB at 100 Mbps", "80 gb at 2.5 gbps", "define serendipity", "define run", "define ephemeral", "define set", "define kubernetes", "this month", "august 2026", "february 2027"]
+        for (i, q) in (colours + times + ids + code + web + text + shapes + rest).enumerated() {
+            suggestions.update(q)
+            guard let card = suggestions.card else { Issue.record("no card: \(q)"); continue }
+            let height = LiveCardView.height(of: card)
+            for (kind, width) in [("wide", 634.0), ("slim", 326)] {
+                let view = LiveCardView(card: card, selected: true, copied: false).frame(width: width)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black).environment(\.colorScheme, .dark)
+                await draw(String(format: "dev-%@-%02d", kind, i), size: CGSize(width: width + 12, height: height + 10), wait: 0.05, view)
+            }
+        }
+    }
+
     /// The cards that show while you type, at the widths and wordings most likely to go wrong.
     @Test(.enabled(if: only == nil || only == "live")) func live() async {
         LiveCards.shared.loadNow(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Places.tsv"))
@@ -419,7 +457,7 @@ import Testing
         let model = NotchViewModel(notchSize: CGSize(width: 200, height: 32), hasPhysicalNotch: true, screenWidth: 1512)
         model.tab = .ask
         model.isOpen = true
-        for (name, q) in [("page-empty", ""), ("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner"), ("page-sum", "22*30+15"), ("page-maybe", "24/7")] {
+        for (name, q) in [("page-empty", ""), ("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner"), ("page-sum", "22*30+15"), ("page-maybe", "24/7"), ("page-define", "define serendipity"), ("page-json", #"{"id":42,"name":"Ada","tags":["a","b"],"active":true}"#), ("page-colour", "#ff6a3d"), ("page-tools", "dev tools")] {
             suggestions.update(q)
             let height = model.openSize.height - model.notchSize.height
             suggestions.clear()
