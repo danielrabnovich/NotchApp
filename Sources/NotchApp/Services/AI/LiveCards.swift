@@ -32,7 +32,7 @@ final class LiveCards {
     }
 
     /// The same, at once (tests).
-    func loadNow(from url: URL) { places = Places(contentsOf: url) }
+    func loadNow(from url: URL) { if places == nil { places = Places(contentsOf: url) } }
 
     /// The app itself, rather than a test: only it reads the calendar and asks for the weather.
     private let isApp = Bundle.main.bundleIdentifier?.hasPrefix("com.notchapp.") == true

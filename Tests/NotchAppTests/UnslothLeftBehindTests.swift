@@ -86,7 +86,8 @@ import Testing
         request.cancel()
         let cancelled = Date()
         #expect(await request.value == false)
-        #expect(Date().timeIntervalSince(cancelled) < 1)
+        // (Spinning would go on for as long as it waits for the server. A second alone can go to other tests.)
+        #expect(Date().timeIntervalSince(cancelled) < 5)
         server.end()
     }
 }

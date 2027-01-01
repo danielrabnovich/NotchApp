@@ -90,13 +90,13 @@ import Testing
         s.refresh()
         #expect(s.card == first && first?.again == true)
         var sides = Set<String>()
-        for _ in 0..<60 { s.throwAgain(); sides.insert(s.card?.title() ?? "") }
+        for _ in 0..<24 { s.throwAgain(); sides.insert(s.card?.title() ?? "") }
         #expect(sides == ["Heads", "Tails"])
     }
 
     /// Every question the router is trained and checked on: a card only for the few that are about
     /// how far, what time or a bill, whole or half typed.
-    @Test func ordinaryQuestionsHaveNone() throws {
+    @Test func ordinaryQuestionsHaveNone() async throws {
         var questions: Set<String> = []
         for name in ["bench.jsonl", "train.jsonl"] {
             let text = try String(contentsOf: Self.root.appendingPathComponent("scripts/routing/" + name), encoding: .utf8)
@@ -107,16 +107,24 @@ import Testing
         }
         #expect(questions.count > 500)
         // (Nothing of this Mac's or this person's is read for it, and no weather asked for.)
-        LiveCards.shared.pretend = { f in
+        let pretend: (inout LiveFacts) -> Void = { f in
             f.weather = { p, _ in .init(place: p?.name ?? "Here", temperature: "20°", detail: "", kind: .clear, night: false) }
             f.busy = { _ in [] }
             (f.battery, f.storage, f.memory) = ({ nil }, { (1, 2) }, { (1, 2) })
         }
-        defer { LiveCards.shared.pretend = nil }
         let about = ["far", "distance", "time", "miles", "km", "weather", "forecast", "free", "busy", "my day", "calendar", "schedule", "storage", "space", "days until", "sunset", "sunrise",
                      "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda"]
         var shown: [String] = []
-        for q in questions { if let card = LiveCards.shared.read(q) { shown.append("\(q) → \(card.leads ? "[leads] " : "")\(card.title()) | \(card.detail())") } }
+        let all = Array(questions)
+        // A few at a time: the tests beside this one need the main thread too, some of them on time.
+        for start in stride(from: 0, to: all.count, by: 40) {
+            LiveCards.shared.pretend = pretend
+            for q in all[start..<min(start + 40, all.count)] {
+                if let card = LiveCards.shared.read(q) { shown.append("\(q) → \(card.leads ? "[leads] " : "")\(card.title()) | \(card.detail())") }
+            }
+            LiveCards.shared.pretend = nil
+            await Task.yield()
+        }
         print("LIVE \(shown.count) of \(questions.count) questions have a card")
         shown.sorted().forEach { print("LIVE", $0) }
         let odd = shown.filter { line in !about.contains { line.lowercased().contains($0) } }

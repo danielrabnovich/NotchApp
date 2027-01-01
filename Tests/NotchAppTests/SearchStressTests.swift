@@ -51,6 +51,7 @@ import Testing
             if !got.hasSearch, c.top != "cmd", c.q != "?" { stuck.append("\(c.q) → only “\(got.title)”") }
             let kind = ["plan", "app", "send"].contains(got.kind) ? "search" : got.kind
             if c.top != "any", kind != c.top { misses.append("\(c.q) → \(got.kind) “\(got.title)”, wanted \(c.top)") }
+            await Task.yield() // the tests beside this one need the main thread too
         }
         print("STRESS \(name) top row \(all.count - misses.count)/\(all.count), no way to search \(stuck.count)")
         misses.forEach { print("STRESS top: \($0)") }
