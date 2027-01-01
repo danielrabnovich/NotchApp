@@ -18,8 +18,7 @@ import Testing
 
     @Test func searchesAreNotCommands() async throws {
         // App names count as things to control: the list of apps loads first.
-        AppIndex.shared.refreshIfNeeded()
-        try await Task.sleep(for: .seconds(2))
+        try await appsLoaded()
         var wrong: [String] = [], unsure: [String] = []
         for (q, isCommand) in try Self.rows() {
             let sure = RouteClassifier.understanding(q)?.0.route == .actions
@@ -36,4 +35,15 @@ import Testing
     func theOnesThatWereWrong(_ q: String) {
         #expect(RouteClassifier.understanding(q)?.0.route != .actions)
     }
+}
+
+/// The list of installed apps, which loads in the background: a busy CI machine can take far longer than
+/// the moment it needs here. (Safari is on every Mac.)
+func appsLoaded() async throws {
+    AppIndex.shared.refreshIfNeeded()
+    let start = Date()
+    while AppIndex.shared.search("safari", limit: 1).isEmpty, Date().timeIntervalSince(start) < 60 {
+        try await Task.sleep(for: .milliseconds(100))
+    }
+    #expect(!AppIndex.shared.search("safari", limit: 1).isEmpty, "The app list never loaded")
 }

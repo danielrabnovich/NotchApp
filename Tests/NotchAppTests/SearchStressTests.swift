@@ -42,8 +42,7 @@ import Testing
     }
 
     @Test(arguments: sets) func topRow(name: String) async throws {
-        AppIndex.shared.refreshIfNeeded()
-        try await Task.sleep(for: .seconds(2))
+        try await appsLoaded()
         var misses: [String] = [], stuck: [String] = []
         let all = try Self.cases(name)
         for c in all {
@@ -62,8 +61,7 @@ import Testing
     }
 
     @Test(arguments: sets) func whereItGoes(name: String) async throws {
-        AppIndex.shared.refreshIfNeeded()
-        try await Task.sleep(for: .seconds(2))
+        try await appsLoaded()
         // Nobody's real calendar, notes or files decide a score (and Spotlight isn't asked per message).
         PersonalContext.fixtures = []
         defer { PersonalContext.fixtures = nil }
