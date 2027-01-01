@@ -551,10 +551,15 @@ public enum DevCards {
             guard m[0].count >= 3 else { return DrawnCard(m[0].padding(toLength: 3, withPad: "·", startingAt: 0), "Owner, group, everyone", .keys((Int(m[0], radix: 8) ?? 0) << (3 * (3 - m[0].count))), .slate) }
             bits = Int(m[0].suffix(3), radix: 8)
         } else if let m = groups(#"^(?:chmod )?[-dl]?([r-][w-][xst-][r-][w-][xst-][r-][w-][xst-])@?$"#, q), m[0].contains(where: \.isLetter) {
-            bits = m[0].reduce(0) { $0 << 1 | ($1 == "-" ? 0 : 1) }
+            bits = m[0].reduce(0) { (sum: Int, c: Character) -> Int in sum * 2 + (c == "-" ? 0 : 1) }
         }
         guard let bits else { return nil }
-        let text = (0..<9).map { bits >> (8 - $0) & 1 == 1 ? ["r", "w", "x"][$0 % 3] : "-" }.joined()
+        // (Spelled out: an older compiler gives up on it in one line.)
+        let letters = ["r", "w", "x"]
+        let text = (0..<9).map { (i: Int) -> String in
+            let on = (bits >> (8 - i)) & 1
+            return on == 1 ? letters[i % 3] : "-"
+        }.joined()
         func can(_ v: Int) -> String {
             [0: "nothing", 7: "everything", 4: "read", 5: "read and run", 6: "read and write", 2: "write", 3: "write and run", 1: "run"][v] ?? ""
         }
