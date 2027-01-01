@@ -41,8 +41,8 @@ final class SearchSuggestions: ObservableObject {
     static let shared = SearchSuggestions()
 
     @Published private(set) var items: [Suggestion] = []
-    /// What's being asked, drawn above the rows while it's typed. Once it's an answer it stands for
-    /// the first row, so Return copies it.
+    /// What's being asked, drawn above the rows while it's typed. Once it `leads` it stands for the
+    /// first row: Return copies an answer, and starts a timer.
     @Published private(set) var card: LiveCard?
     @Published var selected = 0
     /// File matches are on their way: the list holds placeholder rows for them so they don't pop in.
@@ -57,16 +57,23 @@ final class SearchSuggestions: ObservableObject {
     /// Rows there's room for: two under a card.
     var visibleRows: Int { card == nil ? Self.maxRows : 2 }
     /// Rows in the list; an answered card isn't one.
-    private var rows: Int { items.count - (card?.isAnswer == true ? 1 : 0) }
+    private var rows: Int { items.count - (card?.leads == true ? 1 : 0) }
     private var query = ""
     var currentQuery: String { query }
+    /// A timer was just started from its card, which stays up under the empty bar and runs down.
+    private(set) var holding = false
 
     func update(_ raw: String) {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         query = q
         fileTask?.cancel()
         loadingFiles = false
-        guard !q.isEmpty else { set([]); return }
+        guard !q.isEmpty else {
+            LiveCards.shared.forgetWeather()
+            if !holding { set([]) }
+            return
+        }
+        holding = false
         if let rows = guiding(q) {
             set(rows)
             return
@@ -146,9 +153,18 @@ final class SearchSuggestions: ObservableObject {
         // With a model, "plan a trip to Lisbon" or "remind me to … and …" can become a set of actions.
         if AssistantStore.shared.aiAvailable(for: .search), CommandPlanner.looksLikeRequest(q) { head.append(.plan(q)) }
         var card = LiveCards.shared.read(raw)
+        // A command says what it does better than an answer about its words.
+        if card?.isAnswer == true, acts, !head.isEmpty { card = nil }
         let answer = card?.isAnswer == true ? card.map(QuickAnswers.Answer.init) : QuickAnswers.answer(q)
         if let answer { head.insert(.answer(answer), at: card?.isAnswer == true ? 0 : head.count) }
         if answer != nil, card?.isAnswer == false { card = nil }
+        // A timer: to start, or the one that's going.
+        if case .command(let c)? = head.first {
+            if case .startTimer(let minutes) = c.action { card = LiveCards.timer(minutes: minutes) }
+            if case .startPomodoro = c.action { card = LiveCards.timer(minutes: TimerStore.shared.focusMinutes) }
+        }
+        if ["timer", "time left", "timer left", "how long left", "how much time is left", "pause timer", "stop timer", "resume timer"].contains(q.lowercased()),
+           let running = LiveCards.running { card = running }
         let (appQuery, explicit) = AppIndex.stripLaunchPrefix(q)
         let apps = AppIndex.shared.search(appQuery, limit: explicit ? 3 : 2)
         // A Shortcut whose name starts with what's typed leads, like a strong app match.
@@ -242,12 +258,35 @@ final class SearchSuggestions: ObservableObject {
         selected = min(max(selected + delta, 0), items.count - 1)
     }
 
+    /// After its card's Return: the timer running down, with what can be done to it.
+    func holdTimer() {
+        fileTask?.cancel()
+        loadingFiles = false
+        query = ""
+        guard let card = LiveCards.running else { clear(); return }
+        holding = true
+        let paused = TimerStore.shared.state == .paused
+        let rows = [paused ? Command(action: .resumeTimer, title: "Resume the timer", icon: "play.fill", verb: "Resume")
+                        : Command(action: .pauseTimer, title: "Pause the timer", icon: "pause.fill", verb: "Pause"),
+                    Command(action: .stopTimer, title: "Stop the timer", icon: "stop.fill", verb: "Stop")]
+        set(rows.map { .command($0) }, card: card)
+        selected = 0
+    }
+
+    /// Return on a coin or dice: once more.
+    func throwAgain() {
+        LiveCards.shared.throwAgain()
+        refresh()
+    }
+
     var current: Suggestion? { items.indices.contains(selected) ? items[selected] : nil }
 
     func clear() {
         fileTask?.cancel()
         loadingFiles = false
         query = ""
+        holding = false
+        LiveCards.shared.forgetWeather()
         set([])
     }
 
@@ -265,5 +304,15 @@ final class SearchSuggestions: ObservableObject {
         let rows = min(rows + placeholderRows, visibleRows)
         if AssistantStore.shared.suggestionCard != (card != nil) { AssistantStore.shared.suggestionCard = card != nil }
         if AssistantStore.shared.suggestionRows != rows { AssistantStore.shared.suggestionRows = rows }
+    }
+}
+
+extension Command.Action {
+    /// Starts, pauses or stops a countdown.
+    var isTimer: Bool {
+        switch self {
+        case .startTimer, .startPomodoro, .pauseTimer, .resumeTimer, .stopTimer: true
+        default: false
+        }
     }
 }

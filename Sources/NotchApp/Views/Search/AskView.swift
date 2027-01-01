@@ -195,6 +195,7 @@ struct AskView: View {
         }
         .onChange(of: viewModel.isOpen) { _, open in
             guard !open else { return }
+            if suggestions.holding { suggestions.clear() }
             QuickLook.shared.close()
             actionPanel.close()
             // Drop focus so the next open focuses the field afresh (and its caret shows).
@@ -205,9 +206,13 @@ struct AskView: View {
         .onChange(of: viewModel.tab) { _, _ in QuickLook.shared.close() }
         // A model came up: the AI actions can join the row.
         .onChange(of: assistant.status) { _, _ in AppActions.shared.refresh() }
+        // Ended, or paused from somewhere else: its card and rows follow.
+        .onReceive(TimerStore.shared.$state.removeDuplicates().dropFirst().receive(on: RunLoop.main)) { _ in
+            if suggestions.holding { suggestions.holdTimer() }
+        }
         .onChange(of: commands.confirmation?.id) { _, new in
             // An action that ran straight from the bar: clear it for the next thing.
-            if new != nil, assistant.current == nil { query = ""; suggestions.clear() }
+            if new != nil, assistant.current == nil { query = ""; if !suggestions.holding { suggestions.clear() } }
         }
         .onChange(of: query) { old, q in
             actionPanel.close()
@@ -243,10 +248,12 @@ struct AskView: View {
     /// Acts on a suggestion: copy an answer, open an app or file, or run the full search.
     private func perform(_ item: Suggestion) {
         switch item {
+        case .answer where suggestions.current == item && suggestions.card?.again == true:
+            suggestions.throwAgain()
         case .answer(let a):
             NSPasteboard.general.clearContents()
             // A clock that's been up a while says the time it shows now.
-            let live = suggestions.current == item ? suggestions.card.flatMap { $0.isAnswer ? $0.title() : nil } : nil
+            let live = suggestions.current == item ? suggestions.card.flatMap { $0.isAnswer ? $0.copy : nil } : nil
             NSPasteboard.general.setString(live ?? a.copyValue, forType: .string)
             copied = a.title
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if copied == a.title { copied = nil } }
@@ -265,7 +272,14 @@ struct AskView: View {
                 query = prefix
                 return
             }
+            let timer = if case .timer? = suggestions.card { c.action.isTimer } else { false }
             assistant.ran([c], for: suggestions.currentQuery)
+            // Started from its card: the card stays, and runs down.
+            if timer {
+                query = ""
+                suggestions.holdTimer()
+                return
+            }
             // A command that started a job (an AI Command, a question about the window) shows it:
             // emptying the bar would clear it.
             query = assistant.current.map(barText) ?? ""

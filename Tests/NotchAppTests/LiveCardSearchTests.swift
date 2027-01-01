@@ -42,15 +42,56 @@ import Testing
     /// Sums and conversions keep their row, and commands stay commands.
     @Test func othersAreAsTheyWere() {
         defer { s.clear() }
-        for q in ["15% of 240", "5 miles in km", "12*7"] {
+        for q in ["2 + 3 * 4", "sqrt(2)", "-4 f in c"] {
             s.update(q)
-            #expect(s.card == nil, "\(q)")
             #expect(s.items.contains { if case .answer = $0 { true } else { false } }, "\(q)")
         }
-        for q in ["timer 10 min", "task call mum", "lunch time", "how far along is the project", "$200 flight deals"] {
+        // What a card copies is what the row did.
+        for q in ["15% of 240", "20% off 80", "7.5% of 1250", "5 miles in km", "3 kg to lbs", "72 f in c", "days until christmas", "12*7"] {
+            s.update(q)
+            guard case .answer(let shown)? = s.current, let plain = QuickAnswers.answer(q) else { Issue.record("no answer for \(q)"); continue }
+            #expect(s.card?.isAnswer == true, "\(q)")
+            #expect(shown.copyValue == plain.copyValue, "\(q)")
+        }
+        for q in ["task call mum", "volume 40", "dark mode on", "lunch time", "how far along is the project", "$200 flight deals"] {
             s.update(q)
             #expect(s.card == nil, "\(q)")
         }
+    }
+
+    /// A timer's card starts it, stays up, and can be paused and stopped from there.
+    @Test func aTimerRunsDown() throws {
+        let timer = TimerStore.shared
+        defer { timer.reset(); s.clear() }
+        s.update("timer 10 min")
+        #expect(s.card?.title() == "10:00" && s.card?.leads == true && s.card?.isAnswer == false)
+        guard case .command(let start)? = s.current, case .startTimer(10) = start.action else { Issue.record("Return doesn't start it"); return }
+        timer.mode = .timer; timer.timerMinutes = 10; timer.start()
+        s.holdTimer()
+        #expect(s.holding && s.items.count == 2 && s.card?.leads == false)
+        let left = try #require(s.card?.secondsLeft(at: Date()))
+        #expect((598...600).contains(left))
+        #expect(s.card?.secondsLeft(at: Date().addingTimeInterval(60)) ?? 0 <= 540)
+        s.update("") // the bar empties when a command runs
+        #expect(s.card != nil)
+        timer.pause()
+        s.holdTimer()
+        #expect(s.card?.detail() == "Paused")
+        timer.reset()
+        s.holdTimer()
+        #expect(s.card == nil && !s.holding && s.items.isEmpty)
+    }
+
+    /// The same coin while it's typed out; Return flips it again.
+    @Test func aCoinIsFlippedAgain() {
+        defer { s.clear() }
+        s.update("flip a coin")
+        let first = s.card
+        s.refresh()
+        #expect(s.card == first && first?.again == true)
+        var sides = Set<String>()
+        for _ in 0..<60 { s.throwAgain(); sides.insert(s.card?.title() ?? "") }
+        #expect(sides == ["Heads", "Tails"])
     }
 
     /// Every question the router is trained and checked on: a card only for the few that are about
@@ -65,9 +106,17 @@ import Testing
             }
         }
         #expect(questions.count > 500)
-        let about = ["far", "distance", "time", "miles", "km", "bill", "tip", "split", "dinner", "lunch"]
+        // (Nothing of this Mac's or this person's is read for it, and no weather asked for.)
+        LiveCards.shared.pretend = { f in
+            f.weather = { p, _ in .init(place: p?.name ?? "Here", temperature: "20°", detail: "", kind: .clear, night: false) }
+            f.busy = { _ in [] }
+            (f.battery, f.storage, f.memory) = ({ nil }, { (1, 2) }, { (1, 2) })
+        }
+        defer { LiveCards.shared.pretend = nil }
+        let about = ["far", "distance", "time", "miles", "km", "weather", "forecast", "free", "busy", "my day", "calendar", "schedule", "storage", "space", "days until", "sunset", "sunrise",
+                     "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda"]
         var shown: [String] = []
-        for q in questions { if let card = LiveCards.shared.read(q) { shown.append("\(q) → \(card.title()) | \(card.detail())") } }
+        for q in questions { if let card = LiveCards.shared.read(q) { shown.append("\(q) → \(card.leads ? "[leads] " : "")\(card.title()) | \(card.detail())") } }
         print("LIVE \(shown.count) of \(questions.count) questions have a card")
         shown.sorted().forEach { print("LIVE", $0) }
         let odd = shown.filter { line in !about.contains { line.lowercased().contains($0) } }

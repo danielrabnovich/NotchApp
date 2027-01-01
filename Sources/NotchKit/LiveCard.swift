@@ -10,18 +10,31 @@ public enum LiveCard: Equatable, Sendable {
     case clock(place: String?, zone: TimeZone, waiting: Bool = false)
     /// `tip` in percent.
     case bill(total: Double, symbol: String, people: Int, tip: Double)
+    /// A countdown: `ends` while it runs, `left` (seconds) when it's paused or yet to start.
+    case timer(total: Double, ends: Date?, left: Double, started: Bool)
+    /// The others, which don't change while they're up.
+    case drawn(DrawnCard)
 
     /// - Parameters:
     ///   - here: where this Mac is, for "how far is Tokyo", if that's known.
     ///   - zoneNamed: other names for a time zone ("pst", "uk"), tried before the cities.
     public static func read(_ text: String, places: Places?, here: Place? = nil, locale: Locale = .current,
-                            zoneNamed: (String) -> TimeZone? = { _ in nil }) -> LiveCard? {
+                            zoneNamed: @escaping (String) -> TimeZone? = { _ in nil }) -> LiveCard? {
+        var facts = LiveFacts()
+        (facts.places, facts.here, facts.near, facts.locale, facts.zoneNamed) = (places, here, here, locale, zoneNamed)
+        return read(text, facts)
+    }
+
+    public static func read(_ text: String, _ facts: LiveFacts) -> LiveCard? {
+        let locale = facts.locale
         guard text.count <= 120, !text.contains(where: \.isNewline) else { return nil }
         if let bill = bill(text, locale: locale) { return bill }
-        guard let places else { return nil }
-        let words = Places.fold(text)
-        return clock(words, places: places, zoneNamed: zoneNamed)
-            ?? globe(words, places: places, here: here, miles: locale.measurementSystem != .metric)
+        if let places = facts.places {
+            let words = Places.fold(text)
+            if let card = clock(words, places: places, zoneNamed: facts.zoneNamed)
+                ?? globe(words, places: places, here: facts.here, miles: locale.measurementSystem != .metric) { return card }
+        }
+        return DrawnCards.read(text, facts).map { .drawn($0) }
     }
 
     // MARK: - What it says
@@ -33,8 +46,26 @@ public enum LiveCard: Equatable, Sendable {
         case let .globe(from, to, _): (to ?? from)?.name ?? "How far?"
         case let .clock(_, zone, _): now.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: zone))
         case let .bill(total, symbol, people, tip): Self.money((total * (1 + tip / 100)) / Double(people), symbol, locale: locale)
+        case .timer: Self.countdown(secondsLeft(at: now))
+        case .drawn(let card): card.title
         }
     }
+
+    /// Whole seconds left on a timer.
+    public func secondsLeft(at now: Date) -> Int {
+        guard case let .timer(_, ends, left, _) = self else { return 0 }
+        return max(0, Int((ends.map { $0.timeIntervalSince(now) } ?? left).rounded(.up)))
+    }
+
+    private static func countdown(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    /// Return does it over (a coin flip) rather than copying it.
+    public var again: Bool { if case .drawn(let card) = self { card.again } else { false } }
+
+    /// What Return copies.
+    public var copy: String? { if case .drawn(let card) = self { card.copy } else { isAnswer ? title() : nil } }
 
     /// The small line under it.
     public func detail(at now: Date = Date(), locale: Locale = .current, home: TimeZone = .current) -> String {
@@ -59,8 +90,15 @@ public enum LiveCard: Equatable, Sendable {
             let all = Self.money(total * (1 + tip / 100), symbol, locale: locale), percent = "\(tip.formatted(.number.locale(locale)))%"
             if people > 1 { return tip > 0 ? "Each, with a \(percent) tip · \(all) for \(people)" : "Each · \(all) for \(people)" }
             return tip > 0 ? "With a \(percent) tip of \(Self.money(total * tip / 100, symbol, locale: locale))" : "Add “4 people” or “20% tip”"
+        case let .timer(_, ends, left, started):
+            let done = (ends ?? now.addingTimeInterval(left)).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: home))
+            return secondsLeft(at: now) == 0 ? "Time’s up" : started && ends == nil ? "Paused" : started ? "Until \(done)" : "Would end at \(done)"
+        case .drawn(let card): return card.detail
         }
     }
+
+    /// It stands for the first row below it, which Return then does: an answer, or a timer to start.
+    public var leads: Bool { if case .timer(_, _, _, let started) = self { !started } else { isAnswer } }
 
     /// Whether there's an answer yet, rather than a card waiting for the rest.
     public var isAnswer: Bool {
@@ -68,6 +106,9 @@ public enum LiveCard: Equatable, Sendable {
         case let .globe(from, to, _): from != nil && to != nil
         case let .clock(_, _, waiting): !waiting
         case let .bill(_, _, people, tip): people > 1 || tip > 0
+        // Return starts it: that's the command's to say.
+        case .timer: false
+        case .drawn(let card): card.copy != nil
         }
     }
 

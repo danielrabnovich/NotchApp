@@ -7,6 +7,8 @@ import SwiftUI
 struct LiveCardView: View {
     let card: LiveCard
     let selected: Bool
+    /// What Return does: "Copy", "Start", "Again".
+    var hint = "Copy"
     let copied: Bool
     var onScreen = true
 
@@ -18,11 +20,18 @@ struct LiveCardView: View {
 
     var body: some View {
         // Once a minute is enough for the words; the dots keep their own seconds.
-        TimelineView(.everyMinute) { context in
-            content(at: context.date)
+        Group {
+            if counting {
+                TimelineView(.periodic(from: .now, by: 1)) { content(at: $0.date) }
+            } else {
+                TimelineView(.everyMinute) { content(at: $0.date) }
+            }
         }
         .frame(height: Self.height)
     }
+
+    /// Ticking: its digits change at once, as a clock's do.
+    private var counting: Bool { if case .timer(_, _?, _, _) = card { true } else { false } }
 
     private func content(at now: Date) -> some View {
         let title = card.title(at: now), detail = card.detail(at: now)
@@ -32,17 +41,17 @@ struct LiveCardView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    Text(copied ? "Copied" : "Copy")
+                    Text(copied ? "Copied" : hint)
                     if !copied { KeyCap(text: "↩", onAccent: true) }
                 }
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))
-                .opacity(card.isAnswer && (selected || copied) ? 1 : 0)
+                .opacity(card.leads && (selected || copied) ? 1 : 0)
                 Spacer(minLength: 0)
                 Text(title)
                     .font(.system(size: 38, weight: .semibold))
                     .tracking(-0.8)
-                    .contentTransition(still ? .opacity : .numericText())
+                    .contentTransition(still || counting ? .identity : .numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                 Text(detail)
@@ -57,14 +66,14 @@ struct LiveCardView: View {
             .padding(.trailing, Self.pictureWidth)
             .padding(.top, 9)
             .padding(.bottom, 11)
-            .animation(still ? .easeOut(duration: 0.15) : .spring(duration: 0.4, bounce: 0.15), value: title)
+            .animation(counting ? nil : still ? .easeOut(duration: 0.15) : .spring(duration: 0.4, bounce: 0.15), value: title)
             .animation(.easeOut(duration: 0.2), value: detail)
         }
         .background { background(at: now) }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
-                .strokeBorder(.white.opacity(card.isAnswer && selected ? 0.4 : 0.1), lineWidth: 1)
+                .strokeBorder(.white.opacity(card.leads && selected ? 0.4 : 0.1), lineWidth: 1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title), \(detail)")
@@ -77,10 +86,30 @@ struct LiveCardView: View {
         case .globe: (0x16306B, 0x0B1738)
         case .clock: card.isNight(at: now) ? (0x1A1B4B, 0x090A20) : (0x9C5216, 0x43200C)
         case .bill: (0x0F4A36, 0x072419)
+        case .timer: (0x4A1F47, 0x210C22)
+        case .drawn(let drawn): Self.colors(drawn.hue)
         }
         return RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
             .fill(LinearGradient(colors: [Color(rgb: colors.0), Color(rgb: colors.1)], startPoint: .topTrailing, endPoint: .bottomLeading))
             .animation(.easeInOut(duration: 0.35), value: colors.0)
+    }
+}
+
+extension LiveCardView {
+    fileprivate static func colors(_ hue: DrawnCard.Hue) -> (UInt32, UInt32) {
+        switch hue {
+        case .blue: (0x16306B, 0x0B1738)
+        case .night: (0x1A1B4B, 0x090A20)
+        case .amber: (0x9C5216, 0x43200C)
+        case .green: (0x0F4A36, 0x072419)
+        case .violet: (0x35256E, 0x170F35)
+        case .teal: (0x0C4A50, 0x062327)
+        case .plum: (0x4A1F47, 0x210C22)
+        case .slate: (0x2A3550, 0x121828)
+        case .red: (0x6B1F1F, 0x2C0D0D)
+        case .sky: (0x1D5A8C, 0x0C2A47)
+        case .neutral: (0x2B2B30, 0x141416)
+        }
     }
 }
 
@@ -109,12 +138,14 @@ extension LiveCard {
         case let .globe(from, to, _): return .globe(from: at(from), to: at(to))
         case .clock: return .clock(seconds: local(now)?.seconds ?? 0, night: isNight(at: now))
         case let .bill(_, _, people, tip): return .shares(count: people, tip: tip / (100 + tip))
+        case let .timer(total, _, _, _): return .drain(total: Int(total), left: secondsLeft(at: now))
+        case .drawn(let card): return card.picture
         }
     }
 }
 
 /// The dots, in a layer of their own. Draws only while they're moving: a settled card costs nothing
-/// (a clock moves once a second, for its second hand).
+/// (a clock or a timer moves once a second).
 private struct DotsView: NSViewRepresentable {
     let card: LiveCard
     let onScreen: Bool
@@ -194,7 +225,10 @@ final class DotsLayerView: NSView {
         let picture = card.picture(at: Date())
         let ticked = link == nil && !redraw && Self.isTick(from: field.picture, to: picture)
         let changed = field.show(picture, in: room, from: CGPoint(x: bounds.width / 2, y: 0))
-        if case .clock = card { tick() } else { second?.invalidate(); second = nil }
+        switch card {
+        case .clock, .timer(_, _?, _, _): tick()
+        default: second?.invalidate(); second = nil
+        }
         guard changed || redraw else { return }
         if window?.screen == nil || ticked {
             // On no display, so nothing would move them (pictures drawn for a test). Or only the second
@@ -264,8 +298,9 @@ final class DotsLayerView: NSView {
                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage()
     }
 
-    /// The same clock, a second or so later.
+    /// The same clock or timer, a second or so later.
     private static func isTick(from old: DotField.Picture?, to new: DotField.Picture) -> Bool {
+        if case let .drain(before, had)? = old, case let .drain(total, left) = new { return before == total && (1...2).contains(had - left) }
         guard case let .clock(before, wasNight)? = old, case let .clock(after, night) = new, wasNight == night else { return false }
         return (1...2).contains(after - before)
     }

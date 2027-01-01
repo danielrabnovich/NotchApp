@@ -14,12 +14,16 @@ enum QuickAnswers {
     }
 
     static func answer(_ raw: String) -> Answer? {
+        let q = clean(raw)
+        guard !q.isEmpty else { return nil }
+        return percent(q) ?? conversion(q) ?? timeIn(q) ?? daysUntil(q) ?? today(q) ?? math(q)
+    }
+
+    private static func clean(_ raw: String) -> String {
         var q = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         for prefix in ["what is ", "what's ", "whats ", "calculate ", "calc ", "convert ", "how much is ", "="]
         where q.hasPrefix(prefix) { q.removeFirst(prefix.count) }
-        q = q.trimmingCharacters(in: CharacterSet(charactersIn: " ?="))
-        guard !q.isEmpty else { return nil }
-        return percent(q) ?? conversion(q) ?? timeIn(q) ?? daysUntil(q) ?? today(q) ?? math(q)
+        return q.trimmingCharacters(in: CharacterSet(charactersIn: " ?="))
     }
 
     // MARK: - Maths
@@ -132,14 +136,26 @@ enum QuickAnswers {
 
     // MARK: - Units
 
-    private static func conversion(_ q: String) -> Answer? {
+    private static func conversion(_ q: String) -> Answer? { measure(q)?.answer }
+
+    /// A conversion with its parts, for drawing. `celsius` only for a temperature.
+    struct Measured {
+        let amount: Double, from: String, value: Double, to: String, celsius: Double?
+        let answer: Answer
+    }
+
+    static func measured(_ raw: String) -> Measured? { measure(clean(raw)) }
+
+    private static func measure(_ q: String) -> Measured? {
         let pattern = #"^(-?[\d.,]+)\s*([a-z°'"/ ]+?)\s+(?:to|in|into|as)\s+([a-z°'"/ ]+?)$"#
         guard let m = groups(pattern, q), let amount = number(m[0]),
               let from = unit(m[1]), let to = unit(m[2]), type(of: from) == type(of: to) else { return nil }
         let result = Measurement(value: amount, unit: from).converted(to: to)
         let value = format(result.value, maxDecimals: 2)
-        return Answer(title: "\(value) \(to.symbol)", subtitle: "\(format(amount)) \(from.symbol)",
-                      copyValue: format(result.value, grouping: false, maxDecimals: 2), icon: "arrow.left.arrow.right")
+        let answer = Answer(title: "\(value) \(to.symbol)", subtitle: "\(format(amount)) \(from.symbol)",
+                            copyValue: format(result.value, grouping: false, maxDecimals: 2), icon: "arrow.left.arrow.right")
+        let celsius = (from as? UnitTemperature).map { Measurement(value: amount, unit: $0).converted(to: .celsius).value }
+        return Measured(amount: amount, from: from.symbol, value: result.value, to: to.symbol, celsius: celsius, answer: answer)
     }
 
     private static let day = UnitDuration(symbol: "d", converter: UnitConverterLinear(coefficient: 86_400))
@@ -239,11 +255,30 @@ enum QuickAnswers {
 
     // MARK: - Dates
 
-    private static func daysUntil(_ q: String) -> Answer? {
-        guard let target = groups(#"^(?:how many )?days (?:until|till|til|to|before) (.+)$"#, q)?.first,
-              let date = date(from: target) else { return nil }
+    enum Countdown: Equatable { case waiting, days(Int, Date) }
+
+    /// "days until Christmas", or the start of it.
+    static func countdown(_ raw: String) -> Countdown? {
+        let q = clean(raw)
+        let asks = #"^(?:(?:how many )?days (?:until|till|til|to|before)|how long (?:until|till|til))"#
+        if groups(asks + "()$", q) != nil { return .waiting }
+        guard let target = groups(asks + " (.+)$", q)?.first else { return nil }
+        if let date = date(from: target) { return .days(days(to: date), date) }
+        let could = names + Calendar.current.monthSymbols.map { $0.lowercased() } + Calendar.current.weekdaySymbols.map { $0.lowercased() } + ["tomorrow", "next", "the"]
+        return could.contains { $0.hasPrefix(target) } ? .waiting : nil
+    }
+
+    private static func days(to date: Date) -> Int {
         let cal = Calendar.current
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: date)).day ?? 0
+        return cal.dateComponents([.day], from: cal.startOfDay(for: Date()), to: cal.startOfDay(for: date)).day ?? 0
+    }
+
+    private static let names = ["christmas", "christmas day", "christmas eve", "new year", "new years", "new year's", "new years day", "new year's day", "new years eve",
+                                "new year's eve", "halloween", "valentines", "valentines day", "valentine's day", "independence day", "july 4th", "4th of july", "thanksgiving",
+                                "st patricks day", "st patrick's day"]
+
+    private static func daysUntil(_ q: String) -> Answer? {
+        guard case let .days(days, date)? = countdown(q) else { return nil }
         let when = date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().year())
         return Answer(title: "\(days) day\(abs(days) == 1 ? "" : "s")", subtitle: "until \(when)",
                       copyValue: "\(days)", icon: "calendar")
@@ -267,8 +302,18 @@ enum QuickAnswers {
             return nil
         }
         switch text {
-        case "christmas": return next(month: 12, day: 25)
-        case "new year", "new years", "new year's", "new years day": return next(month: 1, day: 1)
+        case "christmas", "christmas day": return next(month: 12, day: 25)
+        case "christmas eve": return next(month: 12, day: 24)
+        case "new year", "new years", "new year's", "new years day", "new year's day": return next(month: 1, day: 1)
+        case "new years eve", "new year's eve": return next(month: 12, day: 31)
+        case "st patricks day", "st patrick's day": return next(month: 3, day: 17)
+        case "thanksgiving":
+            // The fourth Thursday of November.
+            for year in [0, 1].map({ cal.component(.year, from: now) + $0 }) {
+                let parts = DateComponents(year: year, month: 11, weekday: 5, weekdayOrdinal: 4)
+                if let d = cal.date(from: parts), d >= cal.startOfDay(for: now) { return d }
+            }
+            return nil
         case "halloween": return next(month: 10, day: 31)
         case "valentines", "valentine's day", "valentines day": return next(month: 2, day: 14)
         case "independence day", "july 4th", "4th of july": return next(month: 7, day: 4)

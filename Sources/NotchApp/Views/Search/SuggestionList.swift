@@ -24,21 +24,21 @@ struct SuggestionList: View {
     private static let highlightRadius = radius - inset
 
     /// The first item that's a row.
-    private var firstRow: Int { card?.isAnswer == true ? 1 : 0 }
+    private var firstRow: Int { card?.leads == true ? 1 : 0 }
     private var visibleRows: Int { card == nil ? Self.maxRows : 2 }
 
     var body: some View {
         VStack(spacing: Self.inset) {
             if let card {
-                LiveCardView(card: card, selected: card.isAnswer && selected == 0,
+                LiveCardView(card: card, selected: card.leads && selected == 0, hint: items.first.map(hint) ?? "",
                              copied: copied != nil && copied == items.first.map(title), onScreen: onScreen)
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        guard card.isAnswer, let first = items.first else { return }
+                        guard card.leads, let first = items.first else { return }
                         selected = 0
                         perform(first)
                     }
-                    .onHover { if $0, card.isAnswer { selected = 0 } }
+                    .onHover { if $0, card.leads { selected = 0 } }
                     .transition(.opacity)
             }
             rows
@@ -210,7 +210,7 @@ struct SuggestionList: View {
 
     private func hint(_ item: Suggestion) -> String {
         switch item {
-        case .answer(let a): copied == a.title ? "Copied" : "Copy"
+        case .answer(let a): card?.again == true ? "Again" : copied == a.title ? "Copied" : "Copy"
         case .app, .file: "Open"
         case .search: "Search"
         case .command(let c): c.verb

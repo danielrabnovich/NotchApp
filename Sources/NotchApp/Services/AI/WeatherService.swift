@@ -1,5 +1,6 @@
 import Foundation
 import NotchDesign
+import NotchKit
 
 /// Weather from Open-Meteo (free, no API key). Web pages for weather are script-rendered and scrape badly.
 struct WeatherReport: Equatable, Sendable, Codable {
@@ -107,7 +108,16 @@ enum WeatherService {
     }
 
     static func report(location: String?, dayOffset: Int) async throws -> WeatherReport {
-        let place = try await geocode(location?.isEmpty == false ? location! : await defaultLocation())
+        try await report(geocode(location?.isEmpty == false ? location! : await defaultLocation()), dayOffset: dayOffset)
+    }
+
+    /// The weather at a city already known, or here: only its coordinates are sent.
+    static func report(at place: Place?) async throws -> WeatherReport {
+        guard let place else { return try await report(location: nil, dayOffset: 0) }
+        return try await report((place.name, place.latitude, place.longitude), dayOffset: 0)
+    }
+
+    private static func report(_ place: (name: String, lat: Double, lon: Double), dayOffset: Int) async throws -> WeatherReport {
         let fahrenheit = Locale.current.measurementSystem == .us
         var comps = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         comps.queryItems = [

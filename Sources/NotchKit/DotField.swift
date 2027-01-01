@@ -20,12 +20,70 @@ public final class DotField {
         case clock(seconds: Int, night: Bool)
         /// `tip`: the share of the whole that's tip, 0–1.
         case shares(count: Int, tip: Double)
+        /// A disc with `share` of it in the first colour.
+        case pie(Double, UInt32, UInt32)
+        case array(rows: Int, columns: Int)
+        /// A dot for each day, the gone ones faint.
+        case days(Int, done: Int)
+        case picked(Int, of: Int, roll: UInt64)
+        /// One length in two units.
+        case rulers(Double, Double)
+        case thermometer(Double)
+        /// A day, in hours: what's taken, and where it is now.
+        case band([SIMD2<Double>], from: Double, to: Double, now: Double?)
+        /// Seconds since midnight in each place.
+        case clocks([Int])
+        /// Seconds left of a timer.
+        case drain(total: Int, left: Int)
+        case cell(Double, charging: Bool)
+        /// How far the sun is through its day; nil when it's down.
+        case arc(Double?)
+        case moon(Double)
+        case sky(LiveFacts.Weather.Kind, night: Bool)
+        case coin(heads: Bool, roll: UInt64)
+        case dice([Int], roll: UInt64)
+        case moons(Int)
+        case swatch(UInt32)
+        /// Heights from 0 to 1, and where nought is.
+        case plot([Double?], zero: Double)
+        case bits([Bool])
+        case morse(String)
 
-        var kind: Int {
+        /// Dots scatter on the way between kinds, and when something's thrown again.
+        func scatters(from old: Picture?) -> Bool { old.map { $0.kind != kind || $0.roll != roll } ?? true }
+
+        private var roll: UInt64 {
+            switch self {
+            case let .picked(_, _, roll), let .coin(_, roll), let .dice(_, roll): roll
+            default: 0
+            }
+        }
+
+        private var kind: Int {
             switch self {
             case .globe: 0
             case .clock: 1
             case .shares: 2
+            case .pie: 3
+            case .array: 4
+            case .days: 5
+            case .picked: 6
+            case .rulers: 7
+            case .thermometer: 8
+            case .band: 9
+            case .clocks: 10
+            case .drain: 11
+            case .cell: 12
+            case .arc: 13
+            case .moon: 14
+            case .sky: 15
+            case .coin: 16
+            case .dice: 17
+            case .moons: 18
+            case .swatch: 19
+            case .plot: 20
+            case .bits: 21
+            case .morse: 22
             }
         }
     }
@@ -68,7 +126,7 @@ public final class DotField {
     /// False when it's the one they're already making.
     @discardableResult public func show(_ new: Picture, in area: CGRect, from source: CGPoint) -> Bool {
         guard new != picture || area != self.area else { return false }
-        let first = picture == nil, changed = picture?.kind != new.kind
+        let first = picture == nil, changed = new.scatters(from: picture)
         self.area = area
         if first {
             for i in dots.indices {
@@ -231,6 +289,7 @@ public final class DotField {
                 let d = (Float(k) + 0.5).squareRoot() / Float(each).squareRoot() * r, a = Float(k) * 2.399963
                 put(center + [cos(a) * d, sin(a) * d], Double(k) >= Double(each) * (1 - tip) ? Self.accent : mint, size: n > 6 ? 0.6 : 0.8)
             }
+        default: Self.lay(picture, in: area) { put($0, $1, alpha: $2, size: $3) }
         }
         // The rest wait where the others are, unseen, ready for a bigger picture.
         guard used > 0 else { return }
@@ -315,6 +374,13 @@ public final class DotField {
     func facing(_ place: SIMD2<Double>) -> Float {
         let u = Self.unit(lat: place.x, lon: place.y)
         return (u.x * cos(turnTo.y) + u.y * sin(turnTo.y)) * cos(turnTo.x) + u.z * sin(turnTo.x)
+    }
+
+    /// The space the dots to be seen take up.
+    var extent: CGRect {
+        dots.reduce(CGRect.null) { box, dot in
+            dot.alpha < 0.05 ? box : box.union(CGRect(x: CGFloat(dot.p.x), y: CGFloat(dot.p.y), width: 0.01, height: 0.01))
+        }
     }
 
     // MARK: - Sums
