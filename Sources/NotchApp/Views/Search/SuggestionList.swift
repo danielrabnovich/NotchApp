@@ -80,7 +80,7 @@ struct SuggestionList: View {
                 .background(alignment: .top) {
                     if items.indices.contains(lit), lit >= firstRow {
                         RoundedRectangle(cornerRadius: Self.highlightRadius, style: .continuous)
-                            .fill(Color.accentColor.gradient)
+                            .fill(Color.accentColor)
                             .frame(height: rowHeight)
                             .offset(y: CGFloat(lit - firstRow) * rowHeight)
                     }
@@ -107,11 +107,11 @@ struct SuggestionList: View {
             // A long query truncates the title; the detail drops out rather than shrinking to a letter.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 9) {
-                    titleText(item)
+                    titleText(item, highlighted)
                     if let sub = subtitle(item) {
                         Text(sub)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(highlighted ? 0.8 : 0.5))
+                            .foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.55))
                             .lineLimit(1)
                             .truncationMode(.tail)
                             // Ideal width small, so a long detail (a definition) truncates into
@@ -119,21 +119,21 @@ struct SuggestionList: View {
                             .frame(minWidth: 90, idealWidth: 90, maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                titleText(item)
+                titleText(item, highlighted)
             }
             Spacer(minLength: 8)
             if highlighted {
                 HStack(spacing: 5) {
                     if case .file = item, !inChat {
-                        KeyCap(text: "⌘Y", onAccent: true)
-                        Text("Preview").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+                        KeyCap(text: "⌘Y", onAccent: true, ink: Ink.onAccent)
+                        Text("Preview").font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.onAccent)
                             .padding(.trailing, 4)
                     }
                     Text(hint(item))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.85))
-                    if !(item.isAnswer && copied == title(item)), items.indices.contains(selected), items[selected] == item { KeyCap(text: "↩", onAccent: true) }
-                    if item.hasActions, !inChat { KeyCap(text: "⌘K", onAccent: true).padding(.leading, 3) }
+                        .foregroundStyle(Ink.onAccent)
+                    if !(item.isAnswer && copied == title(item)), items.indices.contains(selected), items[selected] == item { KeyCap(text: "↩", onAccent: true, ink: Ink.onAccent) }
+                    if item.hasActions, !inChat { KeyCap(text: "⌘K", onAccent: true, ink: Ink.onAccent).padding(.leading, 3) }
                 }
                 // The action keeps its size however long the query gets.
                 .fixedSize()
@@ -144,10 +144,10 @@ struct SuggestionList: View {
         .frame(height: rowHeight)
     }
 
-    private func titleText(_ item: Suggestion) -> some View {
+    private func titleText(_ item: Suggestion, _ highlighted: Bool) -> some View {
         Text(title(item))
             .font(.system(size: item.isAnswer ? 15 : 13, weight: item.isAnswer ? .semibold : .regular).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.95))
+            .foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.95))
             .lineLimit(1)
             .truncationMode(.tail)
     }
@@ -155,34 +155,34 @@ struct SuggestionList: View {
     @ViewBuilder private func icon(_ item: Suggestion, highlighted: Bool) -> some View {
         switch item {
         case .answer(let a):
-            Image(systemName: a.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.8))
+            Image(systemName: a.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.8))
         case .app(let app):
             Image(nsImage: NSWorkspace.shared.icon(forFile: app.url.path)).resizable()
         case .file(let url):
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable()
         case .search:
             Image(systemName: assistant.aiAvailable(for: .search) ? "sparkle.magnifyingglass" : "magnifyingglass")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.65))
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.65))
         case .command(let c):
             if case .quitApp(let pid) = c.action, let icon = NSRunningApplication(processIdentifier: pid)?.icon {
                 Image(nsImage: icon).resizable()
             } else {
-                // In what it does' colour; white on the highlight, which is the accent colour.
+                // In what it does' colour; the accent's own ink on the highlight, which is the accent colour.
                 Image(systemName: c.icon).font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(highlighted ? AnyShapeStyle(.white) : c.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.white.opacity(0.75)))
+                    .foregroundStyle(highlighted ? AnyShapeStyle(Ink.onAccent) : c.tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.white.opacity(0.75)))
             }
         case .send(_, let place):
-            Image(systemName: place.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+            Image(systemName: place.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.75))
         case .followUp:
             Image(systemName: "bubble.left.and.text.bubble.right").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+                .foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.75))
         case .plan:
-            Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+            Image(systemName: "sparkles").font(.system(size: 13, weight: .semibold)).foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.75))
         case .doInApp:
             if let icon = AppActions.shared.context.flatMap({ NSRunningApplication(processIdentifier: $0.pid)?.icon }) {
                 Image(nsImage: icon).resizable()
             } else {
-                Image(systemName: "wand.and.stars").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white.opacity(highlighted ? 1 : 0.75))
+                Image(systemName: "wand.and.stars").font(.system(size: 13, weight: .semibold)).foregroundStyle(highlighted ? Ink.onAccent : .white.opacity(0.75))
             }
         }
     }

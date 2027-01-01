@@ -14,23 +14,23 @@ struct EventRow: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let now = context.date
+            let past = event.end <= now && !event.allDay
             HStack(alignment: .center, spacing: 14) {
                 Image(systemName: event.call != nil ? "video.fill" : "calendar")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(NP.soft)
                     .frame(width: 22)
                 HStack(alignment: .center, spacing: 10) {
-                    Capsule().fill(event.color).frame(width: 3).padding(.vertical, 2)
+                    Capsule().fill(event.color.opacity(past ? 0.45 : 1)).frame(width: 3).padding(.vertical, 2)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(event.title).font(.body.weight(.medium)).lineLimit(1)
-                        if let detail { Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1) }
+                        Text(event.title).font(.body.weight(.medium)).foregroundStyle(past ? NP.soft : .primary).lineLimit(1)
+                        if let detail { Text(detail).font(.subheadline.monospacedDigit()).foregroundStyle(NP.soft).lineLimit(1) }
                     }
                     Spacer(minLength: 8)
                     trailing(now: now)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .opacity(event.end <= now && !event.allDay ? 0.45 : 1)
         }
         .contentShape(.rect)
     }
@@ -49,7 +49,7 @@ struct EventRow: View {
             Link(destination: call.url) {
                 Text("Join").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 6)
-                    .background(event.color.gradient, in: .capsule)
+                    .background(event.color.underWords, in: .capsule)
             }
             .simultaneousGesture(TapGesture().onEnded { Haptics.send() })
             .accessibilityLabel("Join on \(call.service)")
@@ -57,7 +57,7 @@ struct EventRow: View {
             let (text, soon) = when(now: now)
             Text(text)
                 .font(.subheadline.monospacedDigit().weight(soon ? .bold : .regular))
-                .foregroundStyle(soon ? event.color : .secondary)
+                .foregroundStyle(soon ? event.color.ink : NP.soft)
         }
     }
 
@@ -117,7 +117,6 @@ struct BirthdayLine: View {
 struct WeatherBadge: View {
     let report: WeatherStore.Report
     @Binding var open: Bool
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Button {
@@ -146,14 +145,13 @@ struct WeatherBadge: View {
     }
 
     /// The notch's colours are made for black; on a light page they go deeper.
-    private func readable(_ color: Color) -> Color { scheme == .dark ? color : color.mix(with: .black, by: 0.35) }
+    private func readable(_ color: Color) -> Color { color.ink }
 }
 
 /// The next hours, as the notch's forecast: what to know first (rain from noon, strong sun), then
 /// one column an hour with the chance of rain once any is likely.
 struct ForecastPanel: View {
     let report: WeatherStore.Report
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let hours = Array(report.hours.dropFirst().prefix(6))
@@ -170,7 +168,7 @@ struct ForecastPanel: View {
                     }
                     Text(headline.text)
                     Spacer(minLength: 8)
-                    Text(WeatherLook.describe(report.code)).foregroundStyle(Color.secondary).fontWeight(.regular)
+                    Text(WeatherLook.describe(report.code)).foregroundStyle(NP.soft).fontWeight(.regular)
                 }
                 .font(.subheadline.weight(headline.kind == .calm ? .regular : .semibold))
                 .foregroundStyle(color(headline.kind))
@@ -178,7 +176,7 @@ struct ForecastPanel: View {
                     ForEach(hours) { hour in
                         VStack(spacing: 7) {
                             Text(hour.date, format: .dateTime.hour(.defaultDigits(amPM: .narrow)))
-                                .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                .font(.caption.weight(.medium)).foregroundStyle(NP.soft)
                             WeatherSymbol(code: hour.code, isDay: hour.isDay, size: 20)
                                 .frame(height: 22)
                             Text("\(Int(hour.temp.rounded()))°")
@@ -187,7 +185,7 @@ struct ForecastPanel: View {
                             if rainy {
                                 Text(hour.rain >= 30 ? "\(hour.rain)%" : " ")
                                     .font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(NP.rain)
+                                    .foregroundStyle(NP.rain.ink)
                             }
                         }
                         .frame(maxWidth: .infinity)
@@ -200,13 +198,13 @@ struct ForecastPanel: View {
 
     private func color(_ kind: WeatherStore.Report.Kind) -> Color {
         switch kind {
-        case .rain: NP.rain
-        case .sun: .orange
+        case .rain: NP.rain.ink
+        case .sun: Color.orange.ink
         case .wind, .calm: .secondary
         }
     }
 
-    private func readable(_ color: Color) -> Color { scheme == .dark ? color : color.mix(with: .black, by: 0.35) }
+    private func readable(_ color: Color) -> Color { color.ink }
 }
 
 /// The sky as a symbol: in colour on dark, as the notch draws it (white clouds, a gold sun); on a
@@ -254,7 +252,7 @@ struct TodayInvite: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Your day, as the notch shows it").font(.headline)
                     Text("Events from this iPhone's calendar and the weather where you are, beside your tasks. Events stay on the phone; the forecast is asked for your rough area only.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(NP.soft)
                         .fixedSize(horizontal: false, vertical: true)
                     Button {
                         Haptics.tap()
@@ -271,7 +269,7 @@ struct TodayInvite: View {
                     Haptics.tap()
                     dismiss()
                 } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(NP.soft)
                         .frame(width: 28, height: 28).background(NP.raised, in: .circle)
                 }
                 .buttonStyle(.plain)

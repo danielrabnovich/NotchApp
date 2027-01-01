@@ -498,7 +498,7 @@ private struct TodayTaskRow: View {
             if let due = task.due {
                 Text(due < now ? "Overdue" : due.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 10).monospacedDigit())
-                    .foregroundStyle(due < now ? Color.orange.opacity(0.85) : .white.opacity(0.45))
+                    .foregroundStyle(due < now ? Color.orange.opacity(0.85) : .white.opacity(0.55))
             }
         }
         .frame(height: 22)
@@ -572,7 +572,7 @@ private struct EventRow: View {
     let now: Date
 
     var body: some View {
-        let color = Color(nsColor: event.calendar?.color ?? .systemBlue)
+        let color = Color(nsColor: Ink.onBlack(event.calendar?.color ?? .systemBlue))
         let link = !event.isAllDay && event.endDate > now && event.startDate.timeIntervalSince(now) < 15 * 60
             ? MeetingLinks.find(in: event) : nil
         HStack(spacing: 8) {
@@ -691,7 +691,7 @@ private struct WeekStrip: View {
                 // Smaller in a narrow strip, where today's two bold digits ran wider than the column.
                 .font(.system(size: isToday ? (pitch < 30 ? 16 : 19) : (pitch < 30 ? 14 : 15),
                               weight: isToday ? .bold : weekend ? .semibold : .medium).monospacedDigit())
-                .foregroundStyle(isToday ? Color(nsColor: .systemRed) : .white.opacity(past ? 0.3 : weekend || isPicked ? 1 : 0.6))
+                .foregroundStyle(isToday ? Color(nsColor: .systemRed) : .white.opacity(past ? 0.5 : weekend || isPicked ? 1 : 0.6))
                 .lineLimit(1)
                 .fixedSize()
                 .frame(height: 22)

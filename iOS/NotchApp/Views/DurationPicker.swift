@@ -65,7 +65,7 @@ struct DurationSheet: View {
                         dismiss()
                     }
                     .font(.subheadline.weight(.semibold))
-                    .tint(tint)
+                    .tint(tint.ink)
                 }
             }
             RulerPicker(stops: Self.stops(kind), selection: $minutes, tint: tint, label: label)
@@ -79,7 +79,7 @@ struct DurationSheet: View {
                 } label: {
                     Text(kind == .timer ? "Start Timer" : "Keep Awake")
                         .font(.title3.weight(.semibold))
-                        .foregroundStyle(tint)
+                        .foregroundStyle(tint.ink)
                         .padding(.horizontal, 22).frame(height: 54)
                         .background(tint.opacity(0.18), in: .capsule)
                 }
@@ -88,11 +88,11 @@ struct DurationSheet: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text(readout)
                         .font(.system(size: 50, weight: .light).monospacedDigit())
-                        .foregroundStyle(tint)
+                        .foregroundStyle(tint.ink)
                         .contentTransition(.numericText(value: Double(minutes)))
                         .lineLimit(1).minimumScaleFactor(0.6)
                         .accessibilityIdentifier("readout")
-                    Text(until).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(until).font(.footnote.monospacedDigit()).foregroundStyle(NP.soft)
                 }
                 .animation(.snappy(duration: 0.2), value: minutes)
             }
@@ -143,7 +143,6 @@ struct RulerPicker: View {
     let label: (Int) -> String?
     @State private var position = ScrollPosition(idType: Int.self)
     @State private var index = 0
-    @Environment(\.colorScheme) private var scheme
 
     private let step: CGFloat = 16
 
@@ -202,14 +201,15 @@ struct RulerPicker: View {
         return VStack(spacing: 8) {
             Text(text ?? " ")
                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
+                .foregroundStyle(lit ? AnyShapeStyle(tint.ink) : AnyShapeStyle(NP.soft))
                 .fixedSize()
                 .frame(height: 18)
             Capsule()
                 .frame(width: 3, height: text == nil ? 44 : 52)
                 .frame(height: 52, alignment: .center)
         }
-        // Past the pointer: dim, more so on a light page, where a pale tint still reads as lit.
-        .foregroundStyle(tint.opacity(lit ? 1 : scheme == .dark ? 0.35 : 0.2))
+        // Past the pointer: dim ticks, and grey numbers, which still have to be read to pick one.
+        .foregroundStyle(tint.opacity(lit ? 1 : 0.35))
     }
 }
 

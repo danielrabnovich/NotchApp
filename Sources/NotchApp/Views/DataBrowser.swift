@@ -221,7 +221,7 @@ struct DataBrowserView: View {
                 .transaction { $0.animation = nil }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .background(NotchControl.page)
+            .background(NotchControl.greyPage)
         }
         .ignoresSafeArea()
         .frame(minWidth: 860, minHeight: 520)
@@ -240,7 +240,7 @@ private struct DataSidebar: View {
                 Text("YOUR DATA")
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(0.6)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.soft)
                     .padding(.horizontal, 10)
                     .padding(.bottom, 4)
                 ForEach(DataSection.allCases) { row($0) }
@@ -266,7 +266,7 @@ private struct DataSidebar: View {
                 if let bytes = model.sizes[section] {
                     Text(DataBrowserModel.format(bytes))
                         .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                 }
             }
             .padding(.horizontal, 8)
@@ -286,12 +286,12 @@ private struct DataSidebar: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(Color.green.gradient))
+                .background(Circle().fill(Ink.tile(.green)))
             VStack(alignment: .leading, spacing: 0) {
                 Text("Encrypted").font(.system(size: 12, weight: .semibold))
                 Text("\(DataBrowserModel.format(model.sizes.values.reduce(0, +))) on this Mac")
                     .font(.system(size: 10.5).monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .lineLimit(1)
             }
             Spacer(minLength: 4)
@@ -299,7 +299,7 @@ private struct DataSidebar: View {
                 Image(systemName: "folder").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.soft)
             .named("Show in Finder")
         }
         .padding(.horizontal, 14)
@@ -347,7 +347,7 @@ private struct DataHeader: View {
             .frame(height: Self.height, alignment: .top)
             Text(section.blurb)
                 .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.soft)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .frame(maxWidth: 460)
@@ -362,7 +362,7 @@ private struct DataHeader: View {
             if let symbol { Image(systemName: symbol).font(.system(size: 8.5, weight: .bold)) }
             Text(text).font(.system(size: 11.5, weight: .medium, design: .rounded).monospacedDigit())
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Ink.soft)
         .padding(.horizontal, 8)
         .frame(height: 20)
         .background(Capsule().fill(Color.primary.opacity(0.06)))
@@ -394,7 +394,7 @@ private func markdown(_ text: String) -> AttributedString {
 private struct BlockLabel: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+        Text(text).font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.soft)
     }
 }
 
@@ -407,7 +407,7 @@ private struct BundleIcon: View {
         if let bundleID, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: size, height: size)
         } else {
-            Image(systemName: "app.dashed").frame(width: size, height: size).foregroundStyle(.secondary)
+            Image(systemName: "app.dashed").frame(width: size, height: size).foregroundStyle(Ink.soft)
         }
     }
 }
@@ -520,7 +520,7 @@ private struct ListAndDetail<Item: Identifiable, Top: View, Row: View, Detail: V
                                     .id(item.id)
                             }
                             if items.isEmpty {
-                                Text("Nothing matches").font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 24)
+                                Text("Nothing matches").font(.system(size: 12)).foregroundStyle(Ink.soft).padding(.top, 24)
                             }
                         }
                         .padding(.horizontal, 10)
@@ -533,7 +533,7 @@ private struct ListAndDetail<Item: Identifiable, Top: View, Row: View, Detail: V
                 HStack { footer(); Spacer(minLength: 0) }
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(NotchControl.page)
+                    .background(NotchControl.greyPage)
             }
             .frame(width: 300)
             Rectangle().fill(Color(nsColor: .separatorColor).opacity(0.5)).frame(width: 1).padding(.bottom, 14)
@@ -642,10 +642,10 @@ private struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 7) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(Ink.soft)
             TextField(prompt, text: $text).textFieldStyle(.plain).font(.system(size: 13)).focused($focused)
             if !text.isEmpty {
-                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.soft) }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
             }
@@ -873,14 +873,14 @@ private struct DayStrip: View {
                             Text(weekday(d.day))
                                 .font(.system(size: 10, weight: .bold))
                                 .tracking(0.4)
-                                .foregroundStyle(picked ? Color.white.opacity(0.85) : .secondary)
+                                .foregroundStyle(picked ? Ink.onAccent : Ink.soft)
                             Text(d.day.formatted(.dateTime.day()))
                                 .font(.system(size: 16, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(picked ? Color.white : .primary)
+                                .foregroundStyle(picked ? Ink.onAccent : Color.primary)
                         }
                         .frame(width: 46, height: 44)
                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(picked ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(cardFill)))
+                            .fill(picked ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(cardFill)))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -958,7 +958,7 @@ private struct DayRibbon: View {
         let span = span
         let total = span.end.timeIntervalSince(span.start)
         let runs = runs(span)
-        let tints = Dictionary(runs.map { ($0.key, $0.bundleID) }, uniquingKeysWith: { a, _ in a }).mapValues { AppTint.of($0) }
+        let tints = Dictionary(runs.map { ($0.key, $0.bundleID) }, uniquingKeysWith: { a, _ in a }).mapValues { Ink.visible(AppTint.of($0)) }
         let marks = (0...Int((total / span.step).rounded())).map { span.start.addingTimeInterval(Double($0) * span.step) }
         GeometryReader { geo in
             let usable = geo.size.width - Self.inset * 2
@@ -1000,7 +1000,7 @@ private struct DayRibbon: View {
                             shape.fill(LinearGradient(colors: [tint.opacity(dim ? 0.2 : 1), tint.opacity(dim ? 0.12 : 0.72)],
                                                       startPoint: .top, endPoint: .bottom))
                             if !dim {
-                                shape.stroke(.white.opacity(on ? 0.85 : 0.2), lineWidth: on ? 1.5 : 0.5)
+                                shape.stroke(on ? Color.primary.opacity(0.85) : .white.opacity(0.2), lineWidth: on ? 1.5 : 0.5)
                             }
                         }
                         .frame(width: r.width, height: r.height)
@@ -1043,7 +1043,7 @@ private struct DayRibbon: View {
             BundleIcon(bundleID: run.bundleID, size: 16)
             Text(run.appName ?? "Unknown").font(.system(size: 11.5, weight: .semibold))
             Text(when).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
-            Text(DataSection.recall.counted(run.items.count)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            Text(DataSection.recall.counted(run.items.count)).font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
@@ -1061,7 +1061,7 @@ private struct DayRibbon: View {
                 let at = x(mark)
                 Text(mark.formatted(date: .omitted, time: .shortened))
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.soft)
                     .fixedSize()
                     .frame(width: 40, alignment: at < 20 ? .leading : at > width - 20 ? .trailing : .center)
                     .offset(x: min(max(at - 20, 0), width - 40))
@@ -1083,14 +1083,14 @@ private struct AppChips: View {
             HStack(spacing: 6) {
                 chip(picked: app == nil, tint: .accentColor) { app = nil } label: {
                     Text("All").font(.system(size: 11.5, weight: .semibold))
-                    Text("\(entries.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(entries.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft)
                 }
                 ForEach(groups, id: \.key) { group in
                     let first = group.value[0]
                     chip(picked: app == group.key, tint: AppTint.of(first.bundleID)) { app = app == group.key ? nil : group.key } label: {
                         BundleIcon(bundleID: first.bundleID, size: 15)
                         Text(first.appName ?? "Unknown").font(.system(size: 11.5, weight: .medium)).lineLimit(1)
-                        Text("\(group.value.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                        Text("\(group.value.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft)
                     }
                 }
             }
@@ -1123,7 +1123,7 @@ private struct RecallTile: View {
                 if let image {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                 } else if entry.thumb == nil {
-                    Image(systemName: "text.alignleft").font(.title2).foregroundStyle(.tertiary)
+                    Image(systemName: "text.alignleft").font(.title2).foregroundStyle(Ink.soft)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -1137,13 +1137,14 @@ private struct RecallTile: View {
                         Spacer(minLength: 4)
                         Text(entry.time.formatted(date: .omitted, time: .shortened))
                             .font(.system(size: 10.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(.white.opacity(0.9))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 9)
                     .padding(.top, 18)
                     .padding(.bottom, 7)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    .background(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.65), location: 0.35),
+                                                       .init(color: .black.opacity(0.85), location: 1)], startPoint: .top, endPoint: .bottom))
                     Rectangle().fill(AppTint.of(entry.bundleID)).frame(height: 2.5)
                 }
             }
@@ -1230,11 +1231,11 @@ private struct RecallViewer: View {
         .overlay(alignment: .bottom) {
             HStack(spacing: 6) {
                 Text(entry.time.formatted(date: .omitted, time: .shortened)).font(.system(size: 11, weight: .semibold).monospacedDigit())
-                Text("\(entries.count - index) of \(entries.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.55))
+                Text("\(entries.count - index) of \(entries.count)").font(.system(size: 11).monospacedDigit()).foregroundStyle(.white.opacity(0.75))
             }
             .padding(.horizontal, 11)
             .frame(height: 26)
-            .onGlass(radius: 13, minShade: 0.5)
+            .onGlass(radius: 13, minShade: 0.75)
             .padding(.bottom, 12)
         }
     }
@@ -1365,10 +1366,10 @@ private struct CallsBrowser: View {
                     HStack(spacing: 6) {
                         Text(m.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                         if player.meeting == m.id && player.playing {
-                            Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)).foregroundStyle(Color.accentColor)
+                            Image(systemName: "speaker.wave.2.fill").font(.system(size: 9)).foregroundStyle(Ink.readable(.accentColor))
                         }
                     }
-                    Text("\(m.when) · \(m.minutes) min").font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text("\(m.when) · \(m.minutes) min").font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft).lineLimit(1)
                 }
             } detail: { m in
                 callDetail(m)
@@ -1394,7 +1395,7 @@ private struct CallsBrowser: View {
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
-                                .background(Circle().fill(DataSection.calls.tint.gradient)
+                                .background(Circle().fill(Ink.tile(DataSection.calls.tint))
                                     .shadow(color: DataSection.calls.tint.opacity(0.4), radius: 6, y: 2))
                                 .contentShape(Circle())
                         }
@@ -1403,7 +1404,7 @@ private struct CallsBrowser: View {
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(m.title).font(.system(size: 16, weight: .semibold)).textSelection(.enabled)
-                        Text("\(m.when) · \(m.minutes) min · \(m.app)").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(.secondary)
+                        Text("\(m.when) · \(m.minutes) min · \(m.app)").font(.system(size: 11.5).monospacedDigit()).foregroundStyle(Ink.soft)
                     }
                     Spacer(minLength: 8)
                     Button { calls.showNotes(m.id) } label: { Label("Notes", systemImage: "note.text") }
@@ -1416,11 +1417,11 @@ private struct CallsBrowser: View {
                 }
                 if here, player.duration > 0 {
                     HStack(spacing: 8) {
-                        Text(clock(player.position)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(clock(player.position)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Ink.soft)
                         GeometryReader { geo in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(NotchControl.track)
-                                Capsule().fill(DataSection.calls.tint)
+                                Capsule().fill(Ink.visible(DataSection.calls.tint))
                                     .frame(width: max(4, geo.size.width * min(1, player.position / player.duration)))
                             }
                             .contentShape(Rectangle())
@@ -1429,7 +1430,7 @@ private struct CallsBrowser: View {
                             }
                         }
                         .frame(height: 4)
-                        Text(clock(player.duration)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.secondary)
+                        Text(clock(player.duration)).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Ink.soft)
                     }
                 }
             }
@@ -1461,14 +1462,14 @@ private struct CallsBrowser: View {
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(m.inPerson == true ? "" : m.label(line))
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(color)
+                .foregroundStyle(Ink.readable(color))
                 .frame(width: 74, alignment: .trailing)
                 .lineLimit(1)
             Text(line.text)
                 .font(.system(size: 12.5))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if let offset = line.offset {
-                Text(clock(offset)).font(.system(size: 10).monospacedDigit()).foregroundStyle(.tertiary)
+                Text(clock(offset)).font(.system(size: 10).monospacedDigit()).foregroundStyle(Ink.soft)
             }
         }
         .padding(.horizontal, 6)
@@ -1506,10 +1507,10 @@ private struct ClipboardBrowser: View {
                             .font(.system(size: 12.5, weight: .medium))
                             .lineLimit(1)
                         Text(clip.date.formatted(.relative(presentation: .named)))
-                            .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: 11)).foregroundStyle(Ink.soft).lineLimit(1)
                     }
                     Spacer(minLength: 0)
-                    if clip.pinned { Image(systemName: "pin.fill").font(.system(size: 9.5)).foregroundStyle(.orange) }
+                    if clip.pinned { Image(systemName: "pin.fill").font(.system(size: 9.5)).foregroundStyle(Ink.warn) }
                 }
             } detail: { clip in
                 clipDetail(clip)
@@ -1533,7 +1534,7 @@ private struct ClipboardBrowser: View {
         }
         return Image(systemName: symbol)
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.soft)
             .frame(width: 28, height: 28)
             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(cardFill))
             .overlay(alignment: .bottomTrailing) {
@@ -1554,7 +1555,7 @@ private struct ClipboardBrowser: View {
                     Text(appName(clip.sourceBundleID).map { "From \($0)" } ?? "Copied")
                         .font(.system(size: 14, weight: .semibold))
                     Text(clip.date.formatted(date: .abbreviated, time: .standard))
-                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft)
                 }
                 Spacer(minLength: 8)
                 Button {
@@ -1579,7 +1580,7 @@ private struct ClipboardBrowser: View {
                         .frame(maxWidth: .infinity)
                         .card(padding: 10)
                     Text("\(Int(image.size.width)) × \(Int(image.size.height))")
-                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft)
                 }
             case .files:
                 VStack(alignment: .leading, spacing: 4) {
@@ -1589,7 +1590,7 @@ private struct ClipboardBrowser: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text((path as NSString).lastPathComponent).font(.system(size: 12.5, weight: .medium)).lineLimit(1)
                                 Text((path as NSString).deletingLastPathComponent)
-                                    .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    .font(.system(size: 10.5)).foregroundStyle(Ink.soft).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer(minLength: 4)
                             if FileManager.default.fileExists(atPath: path) {
@@ -1599,7 +1600,7 @@ private struct ClipboardBrowser: View {
                                 .buttonStyle(.borderless)
                                 .named("Show in Finder")
                             } else {
-                                Text("Gone").font(.system(size: 11)).foregroundStyle(.tertiary)
+                                Text("Gone").font(.system(size: 11)).foregroundStyle(Ink.soft)
                             }
                         }
                         .padding(.vertical, 3)
@@ -1618,7 +1619,7 @@ private struct ClipboardBrowser: View {
                         .lineSpacing(2)
                         .card()
                     Text("\(text.count.formatted()) characters · \(text.split(whereSeparator: \.isWhitespace).count.formatted()) words")
-                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.system(size: 11).monospacedDigit()).foregroundStyle(Ink.soft)
                 }
             }
         }
@@ -1698,10 +1699,10 @@ private struct ChatsBrowser: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(chat.name).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(chat.updated.inList).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(.tertiary)
+                    Text(chat.updated.inList).font(.system(size: 10.5).monospacedDigit()).foregroundStyle(Ink.soft)
                 }
                 Text(snippet(chat))
-                    .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.system(size: 11)).foregroundStyle(Ink.soft).lineLimit(2)
             }
         }
     }
@@ -1987,11 +1988,11 @@ private struct OtherFilesBrowser: View {
                             HStack(spacing: 5) {
                                 Text(item.name).font(.system(size: 12.5, weight: .medium))
                                 if item.sealed {
-                                    Image(systemName: "lock.fill").font(.system(size: 8.5, weight: .bold)).foregroundStyle(.green).help("Encrypted")
+                                    Image(systemName: "lock.fill").font(.system(size: 8.5, weight: .bold)).foregroundStyle(Ink.good).help("Encrypted")
                                 }
                             }
                             if let purpose = Self.purposes[item.name] {
-                                Text(purpose).font(.system(size: 11)).foregroundStyle(.secondary)
+                                Text(purpose).font(.system(size: 11)).foregroundStyle(Ink.soft)
                             }
                             // How much of the room it takes, against the largest here.
                             Capsule().fill(Color.accentColor.opacity(0.6))
@@ -2000,7 +2001,7 @@ private struct OtherFilesBrowser: View {
                         Spacer(minLength: 8)
                         Text(DataBrowserModel.format(item.bytes))
                             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.soft)
                         Button {
                             NSWorkspace.shared.activateFileViewerSelecting([DataBrowserModel.root.appendingPathComponent(item.name)])
                         } label: { Image(systemName: "magnifyingglass") }

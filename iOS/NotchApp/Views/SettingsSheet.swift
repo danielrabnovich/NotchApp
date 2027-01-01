@@ -21,7 +21,7 @@ struct SettingsSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("NotchApp Pocket").font(.headline)
                             Text(macs.mac.map { "With \($0.name)" } ?? "Not connected to a Mac yet")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(NP.soft)
                         }
                     }
                 }
@@ -33,7 +33,7 @@ struct SettingsSheet: View {
                             .shadow(color: statusColor.opacity(0.7), radius: 3)
                         Text("iCloud")
                         Spacer()
-                        Text(statusText).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                        Text(statusText).foregroundStyle(NP.soft).multilineTextAlignment(.trailing)
                             .contentTransition(.opacity)
                     }
                     Button {

@@ -22,6 +22,11 @@ enum NP {
     static let raised = Color(dark: UIColor(white: 0.17, alpha: 1), light: UIColor(red: 0.93, green: 0.93, blue: 0.95, alpha: 1))
     static let hairline = Color(dark: UIColor(white: 1, alpha: 0.1), light: UIColor(white: 0, alpha: 0.08))
 
+    /// What explains: a line under a title, a time, a hint. The system's secondary grey in dark; in light a
+    /// little deeper than it, which is only 3.4:1 on a white card.
+    static let soft = Color(dark: .secondaryLabel.resolvedColor(with: .init(userInterfaceStyle: .dark)),
+                            light: UIColor(red: 0.235, green: 0.235, blue: 0.263, alpha: 0.78))
+
     // The notch's meanings.
     static let today = Color(red: 1, green: 0.27, blue: 0.23)
     static let now = Color(red: 1, green: 0.62, blue: 0.2)
@@ -54,6 +59,66 @@ extension Color {
     }
 }
 
+extension Color {
+    /// The colour as words or a thin symbol. These hues are made for black, where they're used as they are; on
+    /// a light page orange, green and cyan words are under 2.5:1, so there it's the same hue, darker, only as
+    /// far as it takes to read (4.5:1) on the page, a card and a 15% tint of itself. A dark colour somebody
+    /// picked (a navy calendar) is lifted on black the same way. Fills, dots and bars keep the plain colour.
+    var ink: Color {
+        Color(uiColor: UIColor { traits in
+            let base = UIColor(self).resolvedColor(with: traits)
+            return traits.userInterfaceStyle == .dark
+                ? base.mixed(with: .white) { $0 >= 0.23 }
+                : base.mixed(with: .black) { $0 <= 0.125 }
+        })
+    }
+
+    /// Under a white symbol or word: itself, or deep enough for white to show on it (3:1) when it's a light one.
+    var underWhite: Color {
+        Color(uiColor: UIColor { UIColor(self).resolvedColor(with: $0).mixed(with: .black) { $0 <= 0.29 } })
+    }
+    /// The same with small words on it (4.5:1).
+    var underWords: Color {
+        Color(uiColor: UIColor { UIColor(self).resolvedColor(with: $0).mixed(with: .black) { $0 <= 0.18 } })
+    }
+
+    /// Black or white, whichever reads better on this colour over a card.
+    func reading(_ scheme: ColorScheme) -> Color {
+        let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
+        let top = UIColor(self).resolvedColor(with: traits), card = UIColor(NP.panel).resolvedColor(with: traits)
+        var alpha: CGFloat = 1
+        top.getRed(nil, green: nil, blue: nil, alpha: &alpha)
+        let over = top.withAlphaComponent(1).blended(card, by: 1 - alpha)
+        return over.luminance > 0.18 ? .black : .white
+    }
+}
+
+private extension UIColor {
+    /// How bright it looks, 0 to 1 (WCAG's relative luminance).
+    var luminance: CGFloat {
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0
+        getRed(&r, green: &g, blue: &b, alpha: nil)
+        func linear(_ v: CGFloat) -> CGFloat { v <= 0.03928 ? max(0, v) / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    func blended(_ other: UIColor, by amount: CGFloat) -> UIColor {
+        var a: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0), b: (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        getRed(&a.0, green: &a.1, blue: &a.2, alpha: &a.3)
+        other.getRed(&b.0, green: &b.1, blue: &b.2, alpha: &b.3)
+        return UIColor(red: a.0 + (b.0 - a.0) * amount, green: a.1 + (b.1 - a.1) * amount, blue: a.2 + (b.2 - a.2) * amount, alpha: a.3)
+    }
+
+    /// Itself if it will do, else with as little of `other` in it as will.
+    func mixed(with other: UIColor, until fine: (CGFloat) -> Bool) -> UIColor {
+        for step in 0...25 {
+            let c = blended(other, by: CGFloat(step) / 25)
+            if fine(c.luminance) { return c }
+        }
+        return other
+    }
+}
+
 // MARK: - Page structure
 
 /// The top of every tab: a heavy title (the month on Today, the Mac's name on Mac), a line under
@@ -68,7 +133,7 @@ struct PageTitle<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(NP.titleFont).lineLimit(1).minimumScaleFactor(0.6)
                 if let subtitle {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(NP.soft).lineLimit(1)
                         .contentTransition(.numericText())
                 }
             }
@@ -115,13 +180,13 @@ struct Header: View {
                         if chevron { Image(systemName: "chevron.right").font(.caption.weight(.bold)) }
                     }
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(NP.soft)
                     .padding(.vertical, 4).padding(.leading, 12)
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
             } else if let detail {
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).contentTransition(.numericText())
+                Text(detail).font(.subheadline).foregroundStyle(NP.soft).contentTransition(.numericText())
             }
         }
         .padding(.horizontal, 4)
@@ -198,7 +263,7 @@ struct TileRow<Trailing: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(.medium)).lineLimit(1)
                 if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(NP.soft).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -221,7 +286,7 @@ struct GlyphTile: View {
             .font(.system(size: size * 0.48, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(color.gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
+            .background(color.underWhite.gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
     }
 }
 
@@ -237,7 +302,7 @@ struct Pill: View {
             Text(text)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(color)
+        .foregroundStyle(color.ink)
         .padding(.horizontal, 8).padding(.vertical, 4)
         .background(color.opacity(0.15), in: .capsule)
     }
@@ -283,7 +348,7 @@ struct Toast: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let symbol { Image(systemName: symbol).foregroundStyle(.secondary) }
+            if let symbol { Image(systemName: symbol).foregroundStyle(NP.soft) }
             Text(text).lineLimit(1)
             if let action {
                 Button(action.title) {
@@ -432,7 +497,7 @@ struct AgentTile: View {
             }
         }
         .frame(width: size, height: size)
-        .background(AgentLook.color(tool).gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
+        .background(AgentLook.color(tool).underWhite.gradient, in: .rect(cornerRadius: size * 0.28, style: .continuous))
     }
 
     private var markScale: CGFloat {

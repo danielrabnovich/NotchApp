@@ -28,7 +28,7 @@ struct SettingsPage<Content: View, Accessory: View>: View {
                             .font(.system(size: 15, weight: .semibold))
                         Text(pane.offDetail)
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.soft)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 360)
                         Button("Turn On") { withAnimation(.snappy) { on.wrappedValue = true } }
@@ -106,7 +106,7 @@ struct PaneHeader: View {
             .frame(height: Self.height, alignment: .top)
             Text(pane.summary)
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.soft)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 460)
@@ -222,8 +222,8 @@ struct SettingsSidebar: View {
                             }
                         } else if results.isEmpty {
                             VStack(spacing: 6) {
-                                Image(systemName: "magnifyingglass").font(.system(size: 18)).foregroundStyle(.tertiary)
-                                Text("No settings match “\(query)”").font(.system(size: 12)).foregroundStyle(.secondary)
+                                Image(systemName: "magnifyingglass").font(.system(size: 18)).foregroundStyle(Ink.soft)
+                                Text("No settings match “\(query)”").font(.system(size: 12)).foregroundStyle(Ink.soft)
                             }
                             .frame(maxWidth: .infinity)
                             .padding(.top, 30)
@@ -264,7 +264,7 @@ struct SettingsSidebar: View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.soft)
             TextField("Search settings", text: $query)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -277,14 +277,14 @@ struct SettingsSidebar: View {
                 .onChange(of: query) { _, _ in highlighted = results.first }
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.soft)
                 }
                 .accessibilityLabel("Clear search")
                 .buttonStyle(.plain)
             } else {
                 Text("⌘F")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.soft)
                     .padding(.horizontal, 4)
                     .padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.secondary.opacity(0.3)))
@@ -299,7 +299,7 @@ struct SettingsSidebar: View {
 
     @ViewBuilder private func group(_ title: String, pages: [SettingsPane]) -> some View {
         if !pages.isEmpty {
-            Text(title).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.callout.weight(.semibold)).foregroundStyle(Ink.soft)
                 .padding(.leading, 9).padding(.top, 12).padding(.bottom, 4)
                 .accessibilityAddTraits(.isHeader)
             ForEach(pages) { row($0) }
@@ -322,13 +322,13 @@ struct SettingsSidebar: View {
                         .foregroundStyle(.primary)
                         .lineLimit(1)
                     if let hint {
-                        Text(hint).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(hint).font(.system(size: 10.5)).foregroundStyle(Ink.soft).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 4)
                 // Said in words, not by a coloured dot: only the ones that are off.
                 if pane.enabled(settings)?.wrappedValue == false {
-                    Text("Off").font(.system(size: 11)).foregroundStyle(.tertiary)
+                    Text("Off").font(.system(size: 11)).foregroundStyle(Ink.soft)
                 }
             }
             .padding(.horizontal, 8)
@@ -479,8 +479,7 @@ struct SettingsIcon: View {
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .fill(LinearGradient(colors: [pane.tint.opacity(0.95), pane.tint.opacity(0.75)],
-                                         startPoint: .top, endPoint: .bottom))
+                    .fill(Ink.tile(pane.tint))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
@@ -526,7 +525,7 @@ struct RowLabel: View {
                 if let subtitle {
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -548,10 +547,9 @@ struct InfoButton: View {
     var body: some View {
         // A button: Form rows don't pass tap gestures their clicks.
         Button { showing.toggle() } label: {
-            Image(systemName: "info.circle.fill")
+            Image(systemName: "info.circle")
                 .font(.system(size: 12))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(hovering || showing ? .primary : .secondary)
+                .foregroundStyle(hovering || showing ? Color.primary : Ink.soft)
                 .contentShape(Circle())
         }
         .accessibilityLabel("More information")
@@ -590,9 +588,9 @@ struct PermissionRow: View {
             case .granted:
                 Label("Allowed", systemImage: "checkmark.circle.fill")
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Ink.good)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(.green.opacity(0.14)))
+                    .background(Capsule().fill(Ink.good.opacity(0.14)))
             case .denied:
                 Button("Open System Settings…") { (openSettings ?? request)() }
             case .unknown:
@@ -601,7 +599,7 @@ struct PermissionRow: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: state == .granted ? "lock.open.fill" : "lock.fill")
-                    .foregroundStyle(state == .granted ? Color.secondary : Color.orange)
+                    .foregroundStyle(state == .granted ? Ink.soft : Ink.warn)
                     .frame(width: 16)
                 RowLabel(title: title, subtitle: subtitle, shown: true)
             }
@@ -617,7 +615,7 @@ struct FooterText: View {
     var body: some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.soft)
             // Form footers otherwise wrap their second line to the right.
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -657,7 +655,7 @@ private struct PaneShortcuts: View {
                         Button { SettingsRouter.shared.pane = .shortcuts } label: {
                             KeyText(text: combo.display, size: 11.5)
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.soft)
                                 .padding(.horizontal, 7)
                                 .frame(height: 20)
                                 .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(0.06)))
@@ -722,7 +720,7 @@ struct NotchPreviewCard<Content: View>: View {
                         Text(title).font(.system(size: 12, weight: .semibold))
                     }
                     if let subtitle {
-                        Text(subtitle).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(subtitle).font(.system(size: 10.5)).foregroundStyle(Ink.soft).lineLimit(1)
                     }
                 }
             }
@@ -784,9 +782,9 @@ private struct FooterButton: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("NotchApp").font(.system(size: 12, weight: .semibold))
                         if case .available(let release) = updater.state {
-                            Text("Update to \(release.version)").font(.system(size: 10, weight: .medium)).foregroundStyle(Color.accentColor)
+                            Text("Update to \(release.version)").font(.system(size: 10, weight: .medium)).foregroundStyle(Ink.info)
                         } else {
-                            Text("Version \(version)").font(.system(size: 10)).foregroundStyle(.secondary)
+                            Text("Version \(version)").font(.system(size: 10)).foregroundStyle(Ink.soft)
                         }
                     }
                     Spacer(minLength: 4)
@@ -807,7 +805,7 @@ private struct FooterButton: View {
                 Image(systemName: "power").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.soft)
             .named("Quit NotchApp")
         }
         .padding(.horizontal, 6)

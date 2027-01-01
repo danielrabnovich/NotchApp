@@ -235,7 +235,7 @@ private struct IssueCard: View {
                         LinearStatusIcon(state: issue.state, size: 11)
                         Text(issue.state.name).font(.system(size: 10.5, weight: .semibold))
                     }
-                    .foregroundStyle(Color(hex: issue.state.color))
+                    .foregroundStyle(Ink.onBlack(Color(hex: issue.state.color)))
                     .padding(.horizontal, 6).frame(height: 18)
                     .background(Capsule().fill(Color(hex: issue.state.color).opacity(0.16)))
                     Text(issue.assignee ?? "Unassigned")

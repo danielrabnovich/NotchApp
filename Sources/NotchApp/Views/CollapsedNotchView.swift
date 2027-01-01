@@ -349,7 +349,7 @@ struct CollapsedNotchView: View {
                     .foregroundStyle(.white)
                 Text(text.detail)
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.62))
+                    .foregroundStyle(.white.opacity(0.7))
                     .truncationMode(.middle)
             }
             .lineLimit(1)

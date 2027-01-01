@@ -312,7 +312,7 @@ private struct NotchStage: View {
             .accessibilityAddTraits(.isButton)
             .gesture(dragGesture(for: placed))
             .popover(isPresented: Binding(get: { selected == item }, set: { if !$0 { selected = nil } }), arrowEdge: .bottom) {
-                ActivityOptions(item: item) { selected = nil }
+                ActivityOptions(item: item) { selected = nil }.followsTheMac()
             }
             .help(item.title)
             .position(x: placed.x, y: notchHeight / 2)
@@ -494,7 +494,7 @@ private struct NotchStage: View {
 }
 
 /// A pinned activity's options, in a popover from the stage.
-private struct ActivityOptions: View {
+struct ActivityOptions: View {
     let item: LiveItem
     let close: () -> Void
     @ObservedObject private var live = LiveActivities.shared
@@ -506,13 +506,13 @@ private struct ActivityOptions: View {
                     ItemTile(item: item, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.title).font(.system(size: 13, weight: .semibold))
-                        Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                        Text(item.detail).font(.caption).foregroundStyle(Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                     GridRow {
-                        Text("Side").foregroundStyle(.secondary)
+                        Text("Side").foregroundStyle(Ink.soft)
                         Picker("", selection: Binding(get: { slot.side }, set: { side in
                             live.place(item, side: side, at: side == .left ? live.items(on: .left).count : 0)
                         })) {
@@ -523,7 +523,7 @@ private struct ActivityOptions: View {
                         .labelsHidden()
                     }
                     GridRow {
-                        Text("Size").foregroundStyle(.secondary)
+                        Text("Size").foregroundStyle(Ink.soft)
                         Picker("", selection: Binding(get: { slot.compact }, set: { on in live.update(item) { $0.compact = on } })) {
                             Text("Regular").tag(false)
                             Text("Compact").tag(true)
@@ -533,7 +533,7 @@ private struct ActivityOptions: View {
                     }
                     if item.canWaitForActivity {
                         GridRow {
-                            Text("Show").foregroundStyle(.secondary)
+                            Text("Show").foregroundStyle(Ink.soft)
                             Picker("", selection: Binding(get: { slot.whileActive },
                                                           set: { on in live.update(item) { $0.whileActive = on } })) {
                                 Text("Always").tag(false)
@@ -611,7 +611,7 @@ private struct GalleryTile: View {
             .overlay(Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
             Text(item.title)
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(pinned ? .primary : .secondary)
+                .foregroundStyle(pinned ? Color.primary : Ink.soft)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity)
@@ -629,7 +629,7 @@ private struct GalleryTile: View {
             Image(systemName: pinned ? "checkmark.circle.fill" : "plus.circle.fill")
                 .font(.system(size: 14))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, pinned ? Color.accentColor : Color.secondary.opacity(0.6))
+                .foregroundStyle(.white, pinned ? Color.accentColor : Color(white: 0.45))
                 .opacity(pinned || hovering ? 1 : 0)
                 .padding(6)
         }
@@ -688,7 +688,7 @@ private struct ItemTile: View {
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .fill(LinearGradient(colors: [item.tint.opacity(0.95), item.tint.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    .fill(Ink.tile(item == .vercel ? Color(white: 0.3) : item.tint))
             )
     }
 }

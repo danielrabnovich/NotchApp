@@ -235,6 +235,7 @@ private struct MarkupView: View {
                             .textFieldStyle(.plain)
                             .font(.system(size: max(1, min(fitted.width, fitted.height) / 300) * 11, weight: .bold))
                             .foregroundStyle(Color(nsColor: model.color))
+                            .shadow(color: .black.opacity(0.55), radius: 1.5)
                             .frame(width: max(120, fitted.width - at.x * fitted.width - 8), alignment: .leading)
                             .focused($typingFocus)
                             .onSubmit { model.commitWords() }
@@ -322,10 +323,17 @@ private struct MarkupView: View {
             switch mark {
             case let .arrow(a, b):
                 let path = Path(MarkupModel.arrowPath(from: MarkupModel.pixels(a, size), to: MarkupModel.pixels(b, size), width: unit * 2.2))
-                ctx.fill(path, with: .color(color))
+                ctx.drawLayer { layer in
+                    // As the saved copy has it: a yellow arrow shows on a white page.
+                    layer.addFilter(.shadow(color: .black.opacity(0.55), radius: unit * 1.2))
+                    layer.fill(path, with: .color(color))
+                }
             case let .text(at, words):
                 let p = MarkupModel.pixels(at, size)
-                ctx.draw(Text(words).font(.system(size: unit * 11, weight: .bold)).foregroundColor(color), at: p, anchor: .leading)
+                ctx.drawLayer { layer in
+                    layer.addFilter(.shadow(color: .black.opacity(0.55), radius: unit * 1.2))
+                    layer.draw(Text(words).font(.system(size: unit * 11, weight: .bold)).foregroundColor(color), at: p, anchor: .leading)
+                }
             case let .blur(r):
                 let rect = MarkupModel.pixels(r, size)
                 ctx.fill(Path(rect), with: .color(.gray.opacity(0.85)))

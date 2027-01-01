@@ -150,7 +150,7 @@ private struct MacChatRow: View {
                 title: chat.title.isEmpty ? "Chat" : chat.title,
                 subtitle: plain(chat.lines.last(where: { !$0.user })?.text ?? "")) {
             Text(chat.updated, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.caption).foregroundStyle(NP.soft)
         }
     }
 }
@@ -171,10 +171,10 @@ private struct ConversationRow: View {
             } else if conversation.isWorking {
                 ProgressView().controlSize(.small)
             } else if conversation.exchanges.last?.reply?.state == .failed {
-                Image(systemName: "exclamationmark.circle").foregroundStyle(NP.now)
+                Image(systemName: "exclamationmark.circle").foregroundStyle(NP.now.ink)
             } else {
                 Text(conversation.updated, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                    .font(.caption).foregroundStyle(.tertiary)
+                    .font(.caption).foregroundStyle(NP.soft)
             }
         }
     }
@@ -261,7 +261,7 @@ struct Composer: View {
                          send: send)
                 .transaction(value: mode) { $0.animation = nil }
             if conversation == nil, let note {
-                Text(note).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+                Text(note).font(.footnote).foregroundStyle(NP.soft).padding(.horizontal, 4)
                     .fixedSize(horizontal: false, vertical: true)
                     .id(mode)
                     .transition(.opacity)
@@ -344,7 +344,7 @@ struct GlassSlider<Value: Hashable, SegmentLabel: View>: View {
                             .font(.subheadline.weight(.semibold))
                             .labelStyle(.titleAndIcon)
                             .lineLimit(1)
-                            .foregroundStyle(option == selection ? Color.primary : Color.secondary)
+                            .foregroundStyle(option == selection ? Color.primary : NP.soft)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }

@@ -14,7 +14,7 @@ struct iPhoneLinkPane: View {
             if !sync.isAvailable {
                 Section {
                     LabeledContent("iPhone Link") {
-                        Text("Not in this copy of NotchApp").foregroundStyle(.secondary)
+                        Text("Not in this copy of NotchApp").foregroundStyle(Ink.soft)
                     }
                 } footer: {
                     FooterText("It needs a copy signed for iCloud: the one from NotchApp's releases page.")
@@ -37,13 +37,13 @@ struct iPhoneLinkPane: View {
                 HStack(spacing: 14) {
                     Image(systemName: "iphone.gen3")
                         .font(.system(size: 34, weight: .light))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Your Mac, from your iPhone")
                             .font(.system(size: 15, weight: .semibold))
                         Text("Tasks and the note on both, Wake Mac from anywhere, your Mac's battery and agents at a glance, and questions asked of this Mac from the phone.")
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.soft)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -76,7 +76,7 @@ struct iPhoneLinkPane: View {
                 .background(Circle().fill(.quaternary))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                if let detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                if let detail { Text(detail).font(.callout).foregroundStyle(Ink.soft) }
             }
         }
     }
@@ -86,11 +86,11 @@ struct iPhoneLinkPane: View {
     @ViewBuilder private var connection: some View {
         Section {
             LabeledContent("iPhone") {
-                Text(phoneText).foregroundStyle(.secondary)
+                Text(phoneText).foregroundStyle(Ink.soft)
             }
             LabeledContent("Status") {
                 HStack(spacing: 8) {
-                    Text(statusText).foregroundStyle(.secondary)
+                    Text(statusText).foregroundStyle(Ink.soft)
                     Button("Sync Now") { Task { await sync.syncNow() } }
                         .disabled(sync.status == .syncing)
                 }
@@ -105,7 +105,7 @@ struct iPhoneLinkPane: View {
     @ViewBuilder private var sharing: some View {
         Section {
             LabeledContent("Tasks and the note") {
-                Text("Always, on both").foregroundStyle(.secondary)
+                Text("Always, on both").foregroundStyle(Ink.soft)
             }
             ToggleRow("Show this Mac on iPhone",
                       subtitle: s.agentsEnabled ? "Your coding agents (and when one is waiting for you), the battery and what's playing."

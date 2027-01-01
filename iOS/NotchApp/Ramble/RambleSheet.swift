@@ -71,14 +71,14 @@ struct RambleSheet: View {
                 .padding(NP.padding)
                 .background(NP.panel, in: .rect(cornerRadius: NP.radius, style: .continuous))
             if let problem = dictation.problem {
-                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(NP.now)
+                Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(NP.now.ink)
             }
             VStack(spacing: 14) {
                 MicButton(listening: dictation.listening, thinking: thinking) {
                     if dictation.listening { dictation.stop() } else { Task { await dictation.start() } }
                 }
                 Text(thinking ? "Sorting it into tasks…" : dictation.listening ? "Listening. Tap to pause." : "Tap to talk")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(NP.soft)
                     .contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity)
@@ -86,7 +86,7 @@ struct RambleSheet: View {
             Text(RambleDrafter.modelAvailable
                  ? "Heard and sorted on this iPhone, with Apple Intelligence. Nothing you say leaves it."
                  : "Heard on this iPhone. Each sentence becomes a task; nothing you say leaves the phone.")
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.caption).foregroundStyle(NP.soft)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
         }
@@ -99,7 +99,7 @@ struct RambleSheet: View {
             if drafts.isEmpty {
                 Panel {
                     Text(seed == nil ? "No tasks in that one. It can still go to your note." : "No tasks in the note.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(NP.soft)
                 }
             } else {
                 TitledSection(header: Header("Tasks", detail: "\(drafts.filter(\.keep).count) of \(drafts.count)")) {
@@ -167,7 +167,7 @@ private struct DraftRow: View {
             } label: {
                 Image(systemName: draft.keep ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(draft.keep ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(draft.keep ? AnyShapeStyle(.tint) : AnyShapeStyle(NP.soft))
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
@@ -175,7 +175,7 @@ private struct DraftRow: View {
                 TextField("Task", text: $draft.title, axis: .vertical).font(.body.weight(.medium))
                 if let due = draft.due {
                     Label(DuePreset.describe(due), systemImage: "clock")
-                        .font(.caption.weight(.semibold)).foregroundStyle(NP.now)
+                        .font(.caption.weight(.semibold)).foregroundStyle(NP.now.ink)
                 }
             }
             .opacity(draft.keep ? 1 : 0.4)

@@ -24,7 +24,7 @@ struct NotesView: View {
                     if store.text.isEmpty {
                         Text("Jot something down. It's in your Mac's notch too.")
                             .font(.body.monospaced())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(NP.soft)
                             .padding(.horizontal, 17).padding(.vertical, 16)
                             .allowsHitTesting(false)
                     }

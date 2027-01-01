@@ -9,7 +9,7 @@ private struct VisualSearchRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Understand descriptions")
                 Text(subtitle)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Ink.soft)
                     .fixedSize(horizontal: false, vertical: true)
                 if case .downloading(let fraction) = visual.state {
                     ProgressView(value: fraction).controlSize(.small)
@@ -95,7 +95,7 @@ struct AssistantPane: View {
                     VStack(alignment: .leading, spacing: 4) {
                         ProgressView(value: images.fraction)
                         Text("\(images.passDone.formatted()) of \(images.passTotal.formatted()) pictures\(images.timeLeft.map { " · \($0)" } ?? "")")
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.caption).foregroundStyle(Ink.soft).monospacedDigit()
                     }
                 }
                 if s.imageIndexing { VisualSearchRow() }
@@ -199,7 +199,7 @@ struct ModelsPane: View {
                 LabeledContent("Status") {
                     if let pulling = assistant.pullingModel {
                         Label("Downloading \(OllamaModelCatalog.displayName(pulling))…", systemImage: "arrow.down.circle")
-                            .foregroundStyle(.blue)
+                            .foregroundStyle(Ink.info)
                     } else {
                         statusLabel
                     }
@@ -229,10 +229,10 @@ struct ModelsPane: View {
                     }
                     if !cleanedCustom.isEmpty && !customIsValid {
                         Text("Model names look like qwen3.5:9b (letters, numbers, . - _ and one :tag).")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Ink.warn)
                     } else if assistant.isInstalled(cleanedCustom) && !cleanedCustom.isEmpty {
                         Text("\(cleanedCustom) is already downloaded.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Ink.soft)
                     }
                 }
             } header: {
@@ -243,7 +243,7 @@ struct ModelsPane: View {
                     Spacer()
                     Link("Browse the Ollama library", destination: URL(string: "https://ollama.com/library")!)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Ink.soft)
             }
             }
             if !usesOllama {
@@ -288,17 +288,17 @@ struct ModelsPane: View {
 
     @ViewBuilder private var statusLabel: some View {
         switch assistant.status {
-        case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case .ready: Label("Ready", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.good)
         case .notRunning: Button("Start Ollama") { assistant.startServer() }
         case .modelMissing:
             Text(assistant.installed.isEmpty ? "No model downloaded" : "Selected model isn't downloaded")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Ink.warn)
         case .unknown: ProgressView().controlSize(.small)
-        case .needsKey: Text("Add an API key above").foregroundStyle(.orange)
-        case .appleUnavailable(let why): Text(why).foregroundStyle(.orange)
+        case .needsKey: Text("Add an API key above").foregroundStyle(Ink.warn)
+        case .appleUnavailable(let why): Text(why).foregroundStyle(Ink.warn)
         case .cliUnavailable(let tool, let availability):
             Text(availability == .signedOut ? "Sign in to \(tool.name)"
-                 : availability == .outdated ? "Update \(tool.name)" : "\(tool.name) isn't installed").foregroundStyle(.orange)
+                 : availability == .outdated ? "Update \(tool.name)" : "\(tool.name) isn't installed").foregroundStyle(Ink.warn)
         }
     }
 
@@ -343,28 +343,28 @@ private struct WhoThinksRow: View {
             HStack(spacing: 10) {
                 SettingsIcon(pane: tool.pane, size: 24)
                 Text(tool.title).frame(width: 104, alignment: .leading)
-                Circle().fill(reach.tint).frame(width: 7, height: 7)
+                Circle().fill(reach.ink).frame(width: 7, height: 7)
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 6) {
                         Text(s.modelName(for: tool)).lineLimit(1)
                         if s.hasOwnModel(tool) {
                             Text("Custom")
                                 .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(reach.tint)
+                                .foregroundStyle(reach.ink)
                                 .padding(.horizontal, 6).padding(.vertical, 1)
-                                .background(Capsule().fill(reach.tint.opacity(0.15)))
+                                .background(Capsule().fill(reach.ink.opacity(0.14)))
                         }
                     }
                     Text(s.destination(of: route.provider))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption).foregroundStyle(Ink.soft).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if tool.pane.enabled(s)?.wrappedValue == false {
-                    Text("Off").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    Text("Off").font(.caption.weight(.medium)).foregroundStyle(Ink.soft)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .background(Capsule().fill(Color.primary.opacity(0.07)))
                 }
-                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Ink.soft)
             }
             .padding(.vertical, 3)
             .contentShape(Rectangle())
@@ -384,7 +384,7 @@ private struct DownloadActivity: View {
         if let name = assistant.pullingModel, let p = assistant.pull {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.blue)
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Ink.info)
                     Text("\(p.phase == .lookingUp ? "Finding" : "Downloading") \(OllamaModelCatalog.displayName(name))").fontWeight(.medium)
                     Spacer()
                     Button("Cancel") { assistant.cancelPull() }
@@ -397,15 +397,15 @@ private struct DownloadActivity: View {
                 }
                 Text(detail(name, p))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
             }
             .padding(.vertical, 2)
         } else if let error = assistant.pullError {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.warn)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(assistant.failedPull.map { "Couldn't download \($0)" } ?? "Download failed").fontWeight(.medium)
-                    Text(error).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(error).font(.caption).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
                 if let failed = assistant.failedPull {
@@ -415,7 +415,7 @@ private struct DownloadActivity: View {
             }
         } else if let done = assistant.justPulled {
             Label("\(OllamaModelCatalog.displayName(done)) downloaded and ready to use", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(.green)
+                .foregroundStyle(Ink.good)
         }
     }
 
@@ -462,25 +462,25 @@ private struct ModelRow: View {
                         Text("Recommended")
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(Capsule().fill(.blue.opacity(0.18)))
-                            .foregroundStyle(.blue)
+                            .background(Capsule().fill(Ink.info.opacity(0.12)))
+                            .foregroundStyle(Ink.info)
                     }
                 }
                 Text("\(detail) · \(size)")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Ink.soft)
             }
             Spacer()
             if assistant.pullingModel == name {
                 ProgressView(value: assistant.pullProgress ?? 0).frame(width: 90)
                 Text("\(Int((assistant.pullProgress ?? 0) * 100))%")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit()).foregroundStyle(Ink.soft)
                     .frame(width: 34, alignment: .trailing)
                 Button { assistant.cancelPull() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless)
                     .named("Cancel download")
             } else if installed {
                 if selected {
-                    Label("In use", systemImage: "checkmark").foregroundStyle(.green).font(.callout)
+                    Label("In use", systemImage: "checkmark").foregroundStyle(Ink.good).font(.callout)
                 } else {
                     Button("Use") { assistant.use(name) }
                 }

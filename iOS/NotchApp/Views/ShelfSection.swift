@@ -27,7 +27,7 @@ struct ShelfSection: View {
                             } label: {
                                 TileRow(symbol: Self.symbol(file.url), color: NP.files, title: file.name, subtitle: "From your Mac") {
                                     Text(file.date, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                                        .font(.caption).foregroundStyle(.tertiary)
+                                        .font(.caption).foregroundStyle(NP.soft)
                                 }
                             }
                             .buttonStyle(.plain)
@@ -48,7 +48,7 @@ struct ShelfSection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Send to Mac").font(.headline)
                             Text(note ?? "Onto \(macs.mac?.name ?? "your Mac")'s Shelf, up to 40 MB, through your iCloud.")
-                                .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                                .font(.footnote).foregroundStyle(NP.soft).lineLimit(2)
                         }
                         Spacer(minLength: 8)
                         PhotosPicker(selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos])) {
@@ -62,7 +62,7 @@ struct ShelfSection: View {
                         .buttonStyle(.bordered).buttonBorderShape(.circle)
                         .accessibilityLabel("Send Files")
                     }
-                    .tint(NP.files)
+                    .tint(NP.files.ink)
                 }
                 .disabled(macs.mac == nil)
             }

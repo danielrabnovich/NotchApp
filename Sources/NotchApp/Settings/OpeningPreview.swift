@@ -201,7 +201,7 @@ struct OpenModeTiles: View {
             VStack(alignment: .leading, spacing: 6) {
                 icon().frame(width: 56, height: 30, alignment: .topLeading)
                 Text(title).font(.system(size: 13, weight: .semibold))
-                Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.system(size: 11)).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)

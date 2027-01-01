@@ -199,7 +199,7 @@ struct ShelfView: View {
                         let tint = kind.tint
                         Image(systemName: icon)
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(tint.map { $0.opacity(clipKind == kind ? 1 : 0.6) } ?? .white.opacity(clipKind == kind ? 0.95 : 0.4))
+                            .foregroundStyle(tint.map { $0.opacity(clipKind == kind ? 1 : 0.75) } ?? .white.opacity(clipKind == kind ? 0.95 : 0.4))
                             .frame(width: 22, height: 18)
                             .background(Capsule().fill((tint ?? .white).opacity(clipKind == kind ? 0.2 : 0)))
                             .contentShape(Capsule())
@@ -728,7 +728,7 @@ private struct SendZone<Icon: View>: View {
                         Text(targeted ? "Release to send" : hint)
                             .font(.system(size: 10, weight: targeted ? .semibold : .regular))
                             .multilineTextAlignment(.center)
-                            .foregroundStyle(targeted ? accent : .white.opacity(0.45))
+                            .foregroundStyle(targeted ? accent : .white.opacity(0.55))
                             .contentTransition(.opacity)
                     }
                 }

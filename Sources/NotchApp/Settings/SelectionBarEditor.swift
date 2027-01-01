@@ -115,9 +115,9 @@ struct SelectionBarEditor: View {
         Group {
             if let hovered {
                 Text(hovered.title(in: store.commands)).fontWeight(.semibold)
-                    + Text("  ·  ") + Text(hovered.detail(in: store.commands)).foregroundStyle(.secondary)
+                    + Text("  ·  ") + Text(hovered.detail(in: store.commands)).foregroundStyle(Ink.soft)
             } else {
-                Text("\(items.count) of \(SelectionBarItem.limit) buttons").foregroundStyle(.tertiary)
+                Text("\(items.count) of \(SelectionBarItem.limit) buttons").foregroundStyle(Ink.soft)
             }
         }
         .font(.caption)
@@ -153,7 +153,7 @@ struct SelectionBarEditor: View {
                         .fill(item.isCommand ? Color.indigo.gradient : Color.gray.gradient))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title(in: store.commands)).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Text(item.detail(in: store.commands)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.detail(in: store.commands)).font(.system(size: 10)).foregroundStyle(Ink.soft).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "plus.circle.fill")

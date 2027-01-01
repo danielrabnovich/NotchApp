@@ -215,7 +215,7 @@ private struct TaskRow: View {
                     .font(.system(size: 12.5, weight: .medium))
                     .lineLimit(1)
                     .strikethrough(checked, color: .white.opacity(0.5))
-                    .foregroundStyle(.white.opacity(checked ? 0.4 : 0.92))
+                    .foregroundStyle(.white.opacity(checked ? 0.55 : 0.92))
                     .animation(.easeOut(duration: 0.25), value: checked)
                     .onTapGesture(count: 2) { beginEdit() }
                     .help(task.note ?? task.title)

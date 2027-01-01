@@ -14,12 +14,12 @@ struct PermissionCard: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(nsColor: info.tint).gradient))
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Ink.tile(Color(nsColor: info.tint))))
             VStack(alignment: .leading, spacing: 2) {
                 Text(info.title).font(.system(size: 13, weight: .semibold))
                 Text(info.unlocks)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
@@ -27,9 +27,9 @@ struct PermissionCard: View {
             case .granted:
                 Label("Allowed", systemImage: "checkmark.circle.fill")
                     .font(.callout.weight(.medium))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(Ink.good)
                     .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(.green.opacity(0.14)))
+                    .background(Capsule().fill(Ink.good.opacity(0.14)))
             case .denied:
                 Button("Open Settings…") { permissions.openSettings(kind) }
                     .help("Turned off in System Settings: switch NotchApp on there")
@@ -113,7 +113,12 @@ struct OnboardingView: View {
     @ObservedObject private var permissions = Permissions.shared
     @EnvironmentObject private var settings: AppSettings
     /// First what the notch is for, then the permissions that needs.
-    @State private var step = 0
+    @State private var step: Int
+
+    init(step: Int = 0, done: @escaping () -> Void) {
+        _step = State(initialValue: step)
+        self.done = done
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -128,7 +133,7 @@ struct OnboardingView: View {
                 Text(step == 0 ? "Your notch becomes a search bar and more. Pick what you'd like in it: you can change any of it later in Settings."
                                : "macOS asks before NotchApp can do some things. Grant them now, or when a feature first needs one.")
                     .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 420)
             }
@@ -159,7 +164,7 @@ struct OnboardingView: View {
                     Text("to search.")
                 }
                 .font(.callout)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.soft)
                 HStack(spacing: 10) {
                     if step == 1 {
                         Button("Back") { withAnimation(.snappy) { step = 0 } }
@@ -190,7 +195,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(level.rawValue).font(.system(size: 13, weight: .bold))
-                Text(note).font(.caption).foregroundStyle(.secondary)
+                Text(note).font(.caption).foregroundStyle(Ink.soft)
             }
             VStack(spacing: 0) {
                 let kinds = Permissions.Kind.allCases.filter { Permissions.info($0).level == level }
@@ -251,16 +256,16 @@ private struct FeaturePicker: View {
                     HStack(alignment: .top, spacing: 10) {
                         Image(systemName: feature.icon)
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(on ? Color.accentColor : .secondary)
+                            .foregroundStyle(on ? Color.accentColor : Ink.soft)
                             .frame(width: 22)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(feature.title).font(.system(size: 13, weight: .semibold))
-                            Text(feature.detail).font(.caption).foregroundStyle(.secondary)
+                            Text(feature.detail).font(.caption).foregroundStyle(Ink.soft)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(on ? Color.accentColor : Color.secondary.opacity(0.5))
+                            .foregroundStyle(on ? Color.accentColor : Ink.soft)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, minHeight: 64, alignment: .topLeading)

@@ -25,6 +25,10 @@ final class BatteryMonitor: ObservableObject {
                 AppSettings.shared.setLowPower(on)
             }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+                                                          object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppSettings.shared.readAccessibility() }
+        }
         let context = Unmanaged.passUnretained(self).toOpaque()
         source = IOPSNotificationCreateRunLoopSource({ ctx in
             guard let ctx else { return }

@@ -627,7 +627,7 @@ struct NextEventReading: View {
                     if leave != nil {
                         Image(systemName: "car.fill")
                             .font(.system(size: 9.5, weight: .semibold))
-                            .foregroundStyle(Color(cgColor: event.calendar.cgColor))
+                            .foregroundStyle(Ink.onBlack(Color(cgColor: event.calendar.cgColor)))
                     } else {
                         Circle()
                             .fill(Color(cgColor: event.calendar.cgColor))
@@ -638,7 +638,7 @@ struct NextEventReading: View {
                              : compact ? "\(minutes / 60)h" : event.startDate.formatted(date: .omitted, time: .shortened)))
                         .font(LiveItemView.valueFont)
                         .rollingDigits(minutes)
-                        .foregroundStyle(minutes < 10 ? Color(cgColor: event.calendar.cgColor) : .white.opacity(0.92))
+                        .foregroundStyle(minutes < 10 ? Ink.onBlack(Color(cgColor: event.calendar.cgColor)) : .white.opacity(0.92))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }

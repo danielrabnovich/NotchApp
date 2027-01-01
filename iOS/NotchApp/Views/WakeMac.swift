@@ -111,6 +111,7 @@ struct AsleepCard: View {
                 } label: {
                     Label(isFailed ? "Try Again" : "Wake Mac", systemImage: "sun.max.fill")
                         .font(.body.weight(.semibold))
+                        .foregroundStyle(.black.opacity(0.85)) // white on teal is under 2:1
                         .frame(maxWidth: .infinity, minHeight: 30)
                 }
                 .buttonStyle(.glassProminent)
@@ -279,11 +280,11 @@ struct WakeHelp: View {
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .foregroundStyle(ok ? NP.calm : NP.now)
+                    .foregroundStyle(ok ? NP.calm.ink : NP.now.ink)
                     .font(.body)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.body.weight(.medium))
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(detail).font(.footnote).foregroundStyle(NP.soft)
                 }
             }
             .padding(.vertical, 2)
@@ -301,7 +302,7 @@ struct WakeHelp: View {
                     .font(.footnote.weight(.bold).monospacedDigit())
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
-                    .background(NP.awake, in: .circle)
+                    .background(NP.awake.underWords, in: .circle)
                 Text(text).font(.subheadline)
             }
             .padding(.vertical, 2)

@@ -30,7 +30,9 @@ struct MacProvider: TimelineProvider {
 struct MacWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Mac", provider: MacProvider()) { entry in
-            MacWidgetView(entry: entry).containerBackground(.black, for: .widget)
+            MacWidgetView(entry: entry)
+                .environment(\.colorScheme, .dark) // black in light mode too, so its words are always the light ones
+                .containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Your Mac")
         .description("Battery, what's playing, and your coding agents: who's working and who's waiting for you.")

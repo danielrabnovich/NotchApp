@@ -6,7 +6,7 @@ import Testing
 
 /// Screens drawn offscreen to look over: RENDER_DIR=<folder> swift test --filter ScreenRenders.
 /// Run it with CFFIXED_USER_HOME set to a throwaway folder: it adds tasks and notes to show, and stops
-/// before touching anything unless that folder is the one in use. Nothing is run. RENDER_ONLY=settings|search|tabs|chat|chatfiles|chatrows draws one group.
+/// before touching anything unless that folder is the one in use. Nothing is run. RENDER_ONLY=settings|schemes|search|tabs|chat|chatfiles|chatrows draws one group.
 @MainActor
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["RENDER_DIR"] != nil)) struct ScreenRenders {
     nonisolated private static let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["RENDER_DIR"] ?? "/tmp", isDirectory: true)
@@ -56,6 +56,71 @@ import Testing
                        SettingsView().environmentObject(AppSettings.shared).environmentObject(CalendarManager.shared)
                            .background(Color(nsColor: .windowBackgroundColor)))
         }
+    }
+
+    /// Every window that follows the Mac's light or dark, in both, with something in it. RENDER_SCHEME=light|dark draws one.
+    @Test(.enabled(if: only == nil || only == "schemes")) func schemes() async {
+        seed()
+        let wanted = ProcessInfo.processInfo.environment["RENDER_SCHEME"]
+        let app = NSApplication.shared // none yet in a test run
+        defer { app.appearance = nil }
+        for dark in [false, true] where wanted == nil || wanted == (dark ? "dark" : "light") {
+            app.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+            let mode = dark ? "dark" : "light"
+            func both(_ name: String, _ w: CGFloat, _ h: CGFloat, _ view: some View) async {
+                await draw("\(mode)-\(name)", size: CGSize(width: w, height: h), dark: dark,
+                           view.environmentObject(AppSettings.shared).environmentObject(CalendarManager.shared)
+                               .background(Color(nsColor: .windowBackgroundColor)))
+            }
+            // Glances' open from a stage that's drawn dark whatever the Mac is; Controls' don't.
+            for item in [LiveItem.music, .timer, .cpu] { await both("popover-glance-\(item.rawValue)", 290, 230, ActivityOptions(item: item) {}.followsTheMac().environment(\.colorScheme, .dark)) }
+            for action in [ControlAction.wifi, .keepAwake, .cleaner] { await both("popover-action-\(action.rawValue)", 290, 230, QuickActionDetails(action: action) {}) }
+            for pane in SettingsPane.allCases {
+                SettingsRouter.shared.pane = pane
+                await both("settings-\(pane.rawValue)", 900, 1900, SettingsView())
+            }
+            for step in 0...1 { await both("welcome-\(step)", 560, 680, OnboardingView(step: step) {}) }
+            let data = DataBrowserModel()
+            for section in DataSection.allCases {
+                data.section = section
+                data.refresh()
+                await both("data-\(section.rawValue)", 1080, 700, DataBrowserView(model: data))
+            }
+            await both("note", 390, 330, FloatingEditor())
+            await both("sheet-workflow", 560, 560, WorkflowEditor(flow: NotchWorkflow(name: "Morning"), store: .shared))
+            await both("sheet-snippet", 460, 380, LibraryEditor(item: LauncherItem(kind: .snippet, keyword: "sig", content: "Best,\nAda"), library: .shared))
+            await both("sheet-snippet-error", 460, 380, LibraryEditor(item: LauncherItem(kind: .quicklink, keyword: "", content: "nope"), library: .shared))
+            await both("sheet-unsloth", 560, 760, UnslothSetup())
+            await both("sheet-licences", 560, 560, AcknowledgementsView())
+            let files = GuideFileJob(changes: [
+                .init(kind: .makeFolder, source: nil, target: URL(fileURLWithPath: "/tmp/Invoices")),
+                .init(kind: .rename, source: URL(fileURLWithPath: "/tmp/scan 1.pdf"), target: URL(fileURLWithPath: "/tmp/Water bill.pdf")),
+                .init(kind: .move, source: URL(fileURLWithPath: "/tmp/b.pdf"), target: URL(fileURLWithPath: "/tmp/Invoices/b.pdf"), problem: "A file has that name")])
+            await both("guide-files", 480, 190, GuideFileList(job: files))
+        }
+    }
+
+    /// Made-up captures, calls, clips, chats and tasks, for the throwaway folder `init` insists on.
+    private func seed() {
+        for item in [LiveItem.music, .timer, .cpu] { LiveActivities.shared.pin(item) }
+        let now = Date()
+        for (i, (app, name, title)) in [("com.apple.Safari", "Safari", "Lisbon in March"), ("com.apple.dt.Xcode", "Xcode", "NotchPanel.swift"), ("com.apple.mail", "Mail", "Re: The contract"), ("com.apple.Notes", "Notes", "Groceries")].enumerated() {
+            for n in 0..<4 {
+                RecallStore.shared.insert(.init(time: now.addingTimeInterval(Double(-i * 1800 - n * 240)), bundleID: app, appName: name, title: title,
+                                                location: i == 0 ? "https://example.com/lisbon" : nil, text: "Warm by day, cool at night. Pack a jumper."))
+            }
+        }
+        MeetingAssistant.shared.save(.init(title: "Design review", app: "Zoom", started: now.addingTimeInterval(-5400), ended: now.addingTimeInterval(-3600),
+                                           lines: [.init(speaker: .you, text: "Shall we ship the lighter one?", at: now.addingTimeInterval(-5300)),
+                                                   .init(speaker: .them, text: "Yes, once the contrast is right.", at: now.addingTimeInterval(-5200))],
+                                           notes: "## Decisions\n- Ship the lighter one\n- Check contrast first", actions: ["Ada: measure the greys (Friday)"]))
+        for (i, text) in ["https://developer.apple.com/design", "Let's move the review to Thursday at 3.", "#FF6B4A", "#F4F4F0", "brew install xcodegen"].enumerated() {
+            ClipboardHistory.shared.add(.init(id: UUID(), kind: i == 0 ? .link : .text, text: text, date: now.addingTimeInterval(Double(-i * 600)), pinned: i == 1, sourceBundleID: "com.apple.Safari"))
+        }
+        ChatStore.shared.open(.init(id: UUID(), title: "Trip ideas", updated: now, lines: [
+            .init(user: true, text: "Where's warm in March?"),
+            .init(user: false, text: "**Lisbon** and `Seville` are around 20°C.\n\n```swift\nlet warm = true // yes\n```\n\n- [Weather](https://example.com)")]))
+        ScratchpadStore.shared.text = "# Groceries\n- oat milk\n- lemons"
     }
 
     @Test(.enabled(if: only == nil || only == "tabs")) func tabs() async throws {

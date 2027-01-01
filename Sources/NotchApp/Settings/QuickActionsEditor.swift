@@ -57,7 +57,7 @@ struct QuickActionsSection: View {
             HStack {
                 Text("Quick actions")
                 Spacer()
-                Text("\(tiles.tiles.count) of \(ControlTiles.limit)").foregroundStyle(.secondary)
+                Text("\(tiles.tiles.count) of \(ControlTiles.limit)").foregroundStyle(Ink.soft)
                 Button("Restore Defaults") { tiles.reset() }.buttonStyle(.borderless).font(.caption)
             }
         } footer: {
@@ -214,7 +214,7 @@ private struct QuickActionStage: View {
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(selected == action ? 0.12 : 0)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
             .strokeBorder(selected == action ? Color.accentColor : .clear, lineWidth: 1.5))
-        .opacity(action.isAvailable ? 1 : 0.4)
+        .opacity(action.isAvailable ? 1 : 0.6)
         .contentShape(Rectangle())
         .onHover { inside in
             hovered = inside ? action : (hovered == action ? nil : hovered)
@@ -263,22 +263,23 @@ private struct QuickActionStage: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(Capsule().fill(Color.red.opacity(0.85)))
+                    .background(Capsule().fill(Color(red: 0.8, green: 0.1, blue: 0.13)))
                     .transition(.opacity.combined(with: .offset(y: 6)))
             } else if drag != nil {
                 Text("Drag off the panel to remove")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.soft)
             } else if editor.incoming != nil {
                 Text(editor.incomingTarget == nil
                      ? (store.isFull && !store.tiles.contains(editor.incoming!) ? "The grid is full" : "Drop on the grid to add")
                      : "Release to add")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.soft)
             } else if let removal = editor.lastRemoval {
                 HStack(spacing: 10) {
                     Text(removal.message).foregroundStyle(.primary.opacity(0.85))
                     Button("Undo") { editor.undo() }
                         .buttonStyle(.plain)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.primary)
+                        .underline()
                         .keyboardShortcut("z", modifiers: .command)
                 }
                 .font(.system(size: 12, weight: .semibold))
@@ -288,7 +289,7 @@ private struct QuickActionStage: View {
                 .transition(.opacity.combined(with: .offset(y: 6)))
             } else if !store.tiles.isEmpty {
                 Text("Drag to rearrange  ·  Click for details  ·  Drag off to remove")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.tertiary)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(Ink.soft)
             }
         }
     }
@@ -322,7 +323,7 @@ struct QuickActionDragTile: View {
 }
 
 /// A tile's details, in a popover from the grid.
-private struct QuickActionDetails: View {
+struct QuickActionDetails: View {
     let action: ControlAction
     let remove: () -> Void
 
@@ -332,12 +333,12 @@ private struct QuickActionDetails: View {
                 QuickActionIcon(action: action, size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(action.title).font(.system(size: 13, weight: .semibold))
-                    Text(action.detail).font(.caption).foregroundStyle(.secondary)
+                    Text(action.detail).font(.caption).foregroundStyle(Ink.soft)
                         .fixedSize(horizontal: false, vertical: true)
                     if !action.isAvailable {
                         Label(action.unavailableNote, systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Ink.warn)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 2)
                     }
@@ -385,7 +386,7 @@ private struct QuickActionGalleryTile: View {
             QuickActionIcon(action: action, size: 32)
             Text(action.title)
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(added ? .primary : .secondary)
+                .foregroundStyle(added ? Color.primary : Ink.soft)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
@@ -404,7 +405,7 @@ private struct QuickActionGalleryTile: View {
             Image(systemName: added ? "checkmark.circle.fill" : "plus.circle.fill")
                 .font(.system(size: 14))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, added ? Color.accentColor : Color.secondary.opacity(0.6))
+                .foregroundStyle(.white, added ? Color.accentColor : Color(white: 0.45))
                 .opacity(added || (hovering && !blocked) ? 1 : 0)
                 .padding(6)
         }
@@ -412,7 +413,7 @@ private struct QuickActionGalleryTile: View {
             if !action.isAvailable {
                 Image(systemName: "exclamationmark.circle.fill")
                     .font(.system(size: 12))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Ink.warn)
                     .padding(6)
             }
         }
@@ -464,7 +465,7 @@ private struct QuickActionIcon: View {
             .frame(width: size, height: size)
             .background(
                 RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .fill(LinearGradient(colors: [action.tint.opacity(0.95), action.tint.opacity(0.75)], startPoint: .top, endPoint: .bottom))
+                    .fill(Ink.tile(action.tint))
             )
     }
 }

@@ -145,8 +145,9 @@ struct WindowDragArea: NSViewRepresentable {
 
 /// iMessage's blue, for what you sent and the send button.
 let messageBlue = Color(red: 0.04, green: 0.52, blue: 1.0)
-/// The same blue, a touch lighter at the top, as Messages' bubbles catch the light.
-let messageGradient = LinearGradient(colors: [Color(red: 0.2, green: 0.62, blue: 1.0), messageBlue],
+/// The same blue under white words, which need it a shade deeper; a touch lighter at the top, as Messages'
+/// bubbles catch the light.
+let messageGradient = LinearGradient(colors: [Color(red: 0.08, green: 0.44, blue: 0.89), Color(red: 0.03, green: 0.4, blue: 0.86)],
                                              startPoint: .top, endPoint: .bottom)
 
 /// What it's doing, with a soft highlight sweeping across the words, as Apple Intelligence's do.

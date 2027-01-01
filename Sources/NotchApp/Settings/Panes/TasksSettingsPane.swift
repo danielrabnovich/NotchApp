@@ -26,7 +26,7 @@ struct TasksSettingsPane: View {
                 } else {
                     LabeledContent("Dictation") {
                         Text("Any dictation app works: it types into the Ramble box")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.soft)
                     }
                 }
             } header: {

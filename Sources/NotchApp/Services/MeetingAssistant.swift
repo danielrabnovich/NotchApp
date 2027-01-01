@@ -687,7 +687,7 @@ final class MeetingAssistant: ObservableObject {
         save(meetings[i])
     }
 
-    private func save(_ meeting: Meeting) {
+    func save(_ meeting: Meeting) {
         if let i = meetings.firstIndex(where: { $0.id == meeting.id }) { meetings[i] = meeting } else { meetings.insert(meeting, at: 0) }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601

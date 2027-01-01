@@ -126,11 +126,11 @@ final class GlowWindow {
         root.frame = view.bounds
         root.opacity = 0
 
-        if style == .shimmer {
-            // White alone is lost over a white window: a soft shade under it.
+        do {
+            // Light alone is lost over a white window: a soft shade under it, stronger under the white one.
             let shade = CALayer()
             shade.frame = root.bounds
-            shade.backgroundColor = CGColor(gray: 0, alpha: 0.45)
+            shade.backgroundColor = CGColor(gray: 0, alpha: style == .shimmer ? 0.45 : 0.3)
             shade.mask = Self.mask(size) { exp(-$0 * $0 / 128) }
             root.addSublayer(shade)
         }

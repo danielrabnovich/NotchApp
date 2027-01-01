@@ -53,7 +53,7 @@ struct EmojiPickerView: View {
                 .overlay {
                     if picker.catalog != nil, picker.flat.isEmpty {
                         Text("No emoji match “\(picker.query)”")
-                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                            .font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
                     }
                 }
                 .onAppear { picker.columns = columns }
@@ -82,7 +82,7 @@ struct EmojiPickerView: View {
     private func header(_ title: String) -> some View {
         Text(title)
             .font(.system(size: 10.5, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.5))
+            .foregroundStyle(.white.opacity(0.6))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 6)
             .padding(.top, 6)
@@ -96,7 +96,7 @@ struct EmojiPickerView: View {
             .frame(width: Self.cell, height: Self.cell)
             .background {
                 if highlighted {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor.gradient)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.accentColor)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -180,7 +180,7 @@ struct EmojiPickerView: View {
                 if !emoji.keywords.isEmpty {
                     Text(emoji.keywords.prefix(5).joined(separator: " · "))
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(.white.opacity(0.6))
                         .multilineTextAlignment(.center)
                         .lineLimit(1)
                 }
@@ -228,7 +228,7 @@ struct EmojiPickerView: View {
             }
         }
         .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(.white.opacity(0.5))
+        .foregroundStyle(.white.opacity(0.6))
     }
 
     private func hintRow(_ type: String, copies: Bool = true) -> some View {

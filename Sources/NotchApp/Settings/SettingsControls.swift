@@ -1,14 +1,43 @@
 import SwiftUI
 
+extension View {
+    /// For what opens in a window of its own (a popover) from somewhere drawn dark whatever the Mac is,
+    /// like the notch previews in Settings. The window follows the Mac, but its content would keep the
+    /// dark it was opened from: white text on a white popover, in light mode.
+    func followsTheMac() -> some View { modifier(FollowsTheMac()) }
+}
+
+private struct FollowsTheMac: ViewModifier {
+    @State private var dark = Self.isDark(NSApp.effectiveAppearance)
+
+    private static func isDark(_ appearance: NSAppearance) -> Bool {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .onReceive(NSApp.publisher(for: \.effectiveAppearance)) { dark = Self.isDark($0) }
+    }
+}
+
 /// Settings' controls, drawn as iOS and macOS 26 draw theirs, so every page reads like the
 /// system's own: a grey track, white knobs and pills, and the Mac's accent colour for whatever is
 /// on or filled. One set, used everywhere, instead of a mix of AppKit's older controls.
 enum NotchControl {
-    /// The page behind the cards: a shade darker than them in both modes, so they need no outline.
+    /// The page behind a form's cards. The system tints the cards: lighter than a dark page, and darker than
+    /// a light one, so the light page is nearly white, as macOS's own are. (On a grey page the cards came
+    /// out darker still, and every word on them was faint.)
     static let page = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             ? NSColor.underPageBackgroundColor
-            : NSColor(white: 0.885, alpha: 1)
+            : NSColor(white: 0.975, alpha: 1)
+    })
+    /// Behind Your Data's own white cards.
+    static let greyPage = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor.underPageBackgroundColor
+            : NSColor(white: 0.935, alpha: 1)
     })
     /// The empty track: the system's fill, which adapts to light and dark.
     static let track = Color.primary.opacity(0.12)
@@ -41,6 +70,8 @@ struct NotchSwitchStyle: ToggleStyle {
                 }
                 ZStack(alignment: on ? .trailing : .leading) {
                     Capsule().fill(on ? Color.accentColor : NotchControl.track)
+                        // White on white otherwise, in light mode: the knob on an empty track.
+                        .overlay(Capsule().strokeBorder(Color.primary.opacity(on ? 0 : 0.45), lineWidth: 1))
                     Capsule()
                         .fill(Color.white)
                         .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
@@ -85,7 +116,7 @@ struct CapsuleChoice<Value: Hashable>: View {
                 } label: {
                     Text(title(option))
                         .font(.system(size: 12, weight: chosen ? .semibold : .regular))
-                        .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                        .foregroundStyle(chosen ? Color.primary : Ink.soft)
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.horizontal, 12)
@@ -93,7 +124,7 @@ struct CapsuleChoice<Value: Hashable>: View {
                         .frame(height: NotchControl.height - 4)
                         .background {
                             if chosen {
-                                Capsule().fill(scheme == .dark ? Color.white.opacity(0.24) : .white)
+                                Capsule().fill(scheme == .dark ? Color.white.opacity(0.16) : .white)
                                     .shadow(color: .black.opacity(scheme == .dark ? 0 : 0.12), radius: 1.5, y: 1)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
@@ -250,7 +281,7 @@ struct CapsuleButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
-                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .foregroundStyle(prominent ? Ink.onAccent : Color.primary)
                 .padding(.horizontal, 12)
                 .frame(minHeight: NotchControl.height + 2)
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous)

@@ -57,7 +57,7 @@ struct TaskEditor: View {
                         } else {
                             Label(task.linkKind == "email" ? "An email in Mail on your Mac" : link.lastPathComponent,
                                   systemImage: task.linkKind == "email" ? "envelope" : "doc")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NP.soft)
                         }
                     }
                 }

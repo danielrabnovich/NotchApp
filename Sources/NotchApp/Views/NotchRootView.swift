@@ -150,18 +150,20 @@ enum DynamicGlass {
                       highlight: mix(a.highlight, b.highlight), rim: mix(a.rim, b.rim))
         }
 
+        /// `shade` is what keeps the last rows of a page readable over a white window: with much less than these,
+        /// white words near the rim of Airy and Clear were under 2:1.
         init(_ level: AppSettings.GlassLevel) {
             switch level {
             case .tinted:
                 self.init(solid: 0.7, shade: 0.68, fade: 0.6, refraction: -45, refractionHeight: 16, highlight: 0.3, rim: 0.26)
             case .balanced:
-                self.init(solid: 0.62, shade: 0.46, fade: 0.58, refraction: -60, refractionHeight: 20, highlight: 0.4, rim: 0.32)
+                self.init(solid: 0.62, shade: 0.6, fade: 0.58, refraction: -60, refractionHeight: 20, highlight: 0.4, rim: 0.32)
             case .airy:
-                self.init(solid: 0.54, shade: 0.26, fade: 0.53, refraction: -80, refractionHeight: 28, highlight: 0.5, rim: 0.42)
+                self.init(solid: 0.54, shade: 0.5, fade: 0.53, refraction: -80, refractionHeight: 28, highlight: 0.5, rim: 0.42)
             case .clear:
                 // A shallower bend than Airy's: deeper, over this much glass, it squeezes the page
                 // into streaks along the rim instead of magnifying it.
-                self.init(solid: 0.42, shade: 0.08, fade: 0.46, refraction: -70, refractionHeight: 24, highlight: 0.7, rim: 0.55)
+                self.init(solid: 0.42, shade: 0.43, fade: 0.46, refraction: -70, refractionHeight: 24, highlight: 0.7, rim: 0.55)
             }
         }
 
@@ -192,7 +194,8 @@ enum DynamicGlass {
         // A small card keeps more of the shade, the smaller the more, so its text still reads over a
         // bright page; the rim still clears the most.
         let small = min(1, max(0, (roomy - band) / 60))
-        let floor = look.shade + (1 - look.shade) * 0.3 * small
+        let dense = max(look.shade, 0.64), card = dense + (1 - dense) * 0.3
+        let floor = look.shade + (card - look.shade) * small
         let start = fadeStart(solid: solid, height: height)
         return [(1, 0)] + (0...steps).map { s in
             let u = CGFloat(s) / CGFloat(steps)

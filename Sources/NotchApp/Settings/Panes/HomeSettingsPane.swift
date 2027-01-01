@@ -107,7 +107,7 @@ private struct CardRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Ink.soft)
                 .help("Drag to rearrange")
             Image(systemName: entry.card.icon)
                 .font(.system(size: 13, weight: .medium))
@@ -119,10 +119,10 @@ private struct CardRow: View {
             if waiting {
                 Text("No room")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Ink.warn)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
-                    .background(Capsule().fill(.orange.opacity(0.16)))
+                    .background(Capsule().fill(Ink.warn.opacity(0.14)))
                     .help("Not on Home right now: the cards before it take the room. It comes back once there's space. Give it a size to keep it on Home, or take another card off.")
                     .transition(.opacity.combined(with: .scale(scale: 0.9)))
             }
@@ -160,7 +160,7 @@ private struct CardRow: View {
                 withAnimation(.snappy) { s.homeCards.removeAll { $0.card == entry.card } }
             } label: {
                 Image(systemName: "minus.circle.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
             }
             .buttonStyle(.plain)
             .help("Take it off Home")

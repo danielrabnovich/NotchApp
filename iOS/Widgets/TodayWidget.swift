@@ -43,6 +43,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Today", provider: TodayProvider()) { entry in
             TodayWidgetView(entry: entry)
+                .environment(\.colorScheme, .dark) // black in light mode too, so its words are always the light ones
                 .containerBackground(.black, for: .widget)
         }
         .configurationDisplayName("Today")
@@ -97,7 +98,7 @@ struct TodayWidgetView: View {
                 }
                 Spacer(minLength: 0)
                 if entry.open.count > rows {
-                    Text("\(entry.open.count - rows) more").font(.caption2).foregroundStyle(.tertiary)
+                    Text("\(entry.open.count - rows) more").font(.caption2).foregroundStyle(.secondary)
                 }
             }
         }

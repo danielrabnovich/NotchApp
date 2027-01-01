@@ -36,7 +36,7 @@ struct GuideStripView: View {
                     // The reply stays up while the list under it waits for an OK.
                     Text(guide.reply.isEmpty ? "Check the list below." : guide.reply).foregroundStyle(.white.opacity(0.95))
                         .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
-                    Text("Nothing changes until you OK it below.").foregroundStyle(.white.opacity(0.5))
+                    Text("Nothing changes until you OK it below.").foregroundStyle(.white.opacity(0.7))
                         .lineLimit(1)
                 case .offering:
                     // What would start, in full, whatever the reply said about it.

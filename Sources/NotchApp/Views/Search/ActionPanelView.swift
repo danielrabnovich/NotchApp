@@ -106,25 +106,26 @@ struct ActionPanelView: View {
 
     private func row(_ action: ItemAction, highlighted: Bool) -> some View {
         let red = Color(nsColor: .systemRed)
+        let lit: Color = action.destructive ? .white : Ink.onAccent
         return HStack(spacing: 8) {
             Image(systemName: action.icon)
                 .font(.system(size: 12, weight: .medium))
                 .frame(width: 18)
-                .foregroundStyle(highlighted ? .white : action.destructive ? red : .white.opacity(0.7))
+                .foregroundStyle(highlighted ? lit : action.destructive ? red : .white.opacity(0.7))
             Text(action.title)
                 .font(.system(size: 12.5))
-                .foregroundStyle(highlighted ? .white : action.destructive ? red : .white.opacity(0.92))
+                .foregroundStyle(highlighted ? lit : action.destructive ? red : .white.opacity(0.92))
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 6)
-            if let key = action.key { KeyCap(text: key.display, onAccent: highlighted) }
+            if let key = action.key { KeyCap(text: key.display, onAccent: highlighted, ink: highlighted ? lit : .white) }
         }
         .padding(.horizontal, 7)
         .frame(height: Self.rowHeight)
         .background {
             if highlighted {
                 RoundedRectangle(cornerRadius: Self.radius - Self.inset, style: .continuous)
-                    .fill(action.destructive ? AnyShapeStyle(red.gradient) : AnyShapeStyle(Color.accentColor.gradient))
+                    .fill(action.destructive ? Color(red: 0.82, green: 0.15, blue: 0.16) : Color.accentColor)
             }
         }
     }

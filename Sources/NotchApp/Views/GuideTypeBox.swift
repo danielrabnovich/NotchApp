@@ -52,6 +52,7 @@ private final class TypePanel: NSPanel {
     init(frame: NSRect, prompt: String) {
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
+        appearance = NSAppearance(named: .darkAqua) // white on black: in light mode, selected text was white on pale blue
         backgroundColor = .clear
         hasShadow = true
         isReleasedWhenClosed = false

@@ -204,6 +204,10 @@ private final class OverlayWindow {
         }
         outline.fillColor = line.withAlphaComponent(s.guidePointer == .notch ? 0.08 : 0.10).cgColor
         ring.fillColor = line.withAlphaComponent(s.guidePointer == .notch ? 0.12 : 0.18).cgColor
+        // A pale pointer on a white page: the halo turns dark, so the edge still shows.
+        if Ink.luminance(ink) > 0.45 {
+            for shape in [pointer, outline, ring] { shape.shadowColor = NSColor.black.cgColor }
+        }
         labelBox.borderColor = line.withAlphaComponent(0.7).cgColor
         picked.strokeColor = line.withAlphaComponent(0.8).cgColor
         picked.shadowColor = (s.guidePointer == .notch ? NSColor.black : NSColor.clear).cgColor

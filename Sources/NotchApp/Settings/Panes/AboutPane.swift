@@ -25,17 +25,17 @@ struct AboutPane: View {
                     .padding(.top, 14)
                 Text("Your notch, but useful.")
                     .font(.title3)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .padding(.top, 2)
                 Text(version)
                     .font(.callout.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.soft)
                     .padding(.top, 8)
                 updateStatus.padding(.top, 18)
                 Toggle("Get beta updates", isOn: $betaUpdates)
                     .toggleStyle(.checkbox)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .help("Also offers test versions of the next release, before everyone gets them.")
                     .onChange(of: betaUpdates) { _, _ in updater.check() }
                     .padding(.top, 10)
@@ -76,29 +76,29 @@ struct AboutPane: View {
                     .controlSize(.large)
                 Group {
                     if case .upToDate = updater.state {
-                        Label("You're up to date", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Label("You're up to date", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.good)
                     } else if case .failed(let message) = updater.state {
-                        Text(message).foregroundStyle(.orange).multilineTextAlignment(.center).frame(maxWidth: 420)
+                        Text(message).foregroundStyle(Ink.warn).multilineTextAlignment(.center).frame(maxWidth: 420)
                     } else if let last = updater.lastChecked {
-                        Text("Checked \(last.formatted(.relative(presentation: .named)))").foregroundStyle(.tertiary)
+                        Text("Checked \(last.formatted(.relative(presentation: .named)))").foregroundStyle(Ink.soft)
                     }
                 }
                 .font(.caption)
             }
         case .checking:
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(.secondary) }
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Checking…").foregroundStyle(Ink.soft) }
         case .available(let release):
             VStack(spacing: 8) {
                 Text("NotchApp \(release.version) is available").font(.headline)
                 if !release.notes.isEmpty {
-                    Text(release.notes).font(.caption).foregroundStyle(.secondary).lineLimit(6).frame(maxWidth: 420)
+                    Text(release.notes).font(.caption).foregroundStyle(Ink.soft).lineLimit(6).frame(maxWidth: 420)
                 }
                 Button("Install & Restart") { updater.install() }
                     .buttonStyle(.capsuleProminent)
                     .controlSize(.large)
             }
         case .installing(let stage):
-            HStack(spacing: 6) { ProgressView().controlSize(.small); Text(stage).foregroundStyle(.secondary) }
+            HStack(spacing: 6) { ProgressView().controlSize(.small); Text(stage).foregroundStyle(Ink.soft) }
         }
     }
 
@@ -106,11 +106,11 @@ struct AboutPane: View {
     private var crashList: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Crash reports").font(.headline)
-            Text("Kept on this Mac. Report one to help fix it: you see everything before it's sent.").font(.caption).foregroundStyle(.secondary)
+            Text("Kept on this Mac. Report one to help fix it: you see everything before it's sent.").font(.caption).foregroundStyle(Ink.soft)
             VStack(spacing: 0) {
                 ForEach(Array(crashes.enumerated()), id: \.element.id) { i, report in
                     HStack {
-                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(Ink.warn)
                         Text(report.date.formatted(date: .abbreviated, time: .shortened))
                         Spacer()
                         Button("Report…") { ProblemReport.open(crash: report) }.buttonStyle(.borderless)
@@ -128,7 +128,7 @@ struct AboutPane: View {
 }
 
 /// The licences of the software, models and data NotchApp is built with (Resources/Acknowledgements.md).
-private struct AcknowledgementsView: View {
+struct AcknowledgementsView: View {
     @Environment(\.dismiss) private var dismiss
 
     private var text: AttributedString {

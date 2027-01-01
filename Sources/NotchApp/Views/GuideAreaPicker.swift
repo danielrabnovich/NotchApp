@@ -92,7 +92,7 @@ private final class PickerView: NSView {
         box.fillColor = nil
         box.strokeColor = ink.cgColor
         box.lineWidth = 2
-        box.shadowColor = (AppSettings.shared.guidePointer == .notch ? NSColor.black : ink).cgColor
+        box.shadowColor = (AppSettings.shared.guidePointer == .notch || Ink.luminance(ink) > 0.45 ? NSColor.black : ink).cgColor
         box.shadowRadius = 8
         box.shadowOpacity = 0.9
         box.shadowOffset = .zero

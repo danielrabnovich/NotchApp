@@ -280,7 +280,9 @@ struct GitHubCard: View {
             case .pending: CIRingView.color(CIStepState.running)
             case .none: .white.opacity(0.3)
             }
-            Circle().fill(color).frame(width: 6, height: 6)
+            // A shape as well as a colour: red and green look alike to many people.
+            Image(systemName: pr.checks == .passed ? "checkmark.circle.fill" : pr.checks == .failed ? "xmark.circle.fill" : pr.checks == .pending ? "circle.dotted" : "circle")
+                .font(.system(size: 9, weight: .semibold)).foregroundStyle(color)
         }
     }
 }

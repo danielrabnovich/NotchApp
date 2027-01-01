@@ -44,7 +44,7 @@ struct StatsPane: View {
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .frame(width: 22, height: 22)
-                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(item.tint.gradient))
+                                .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Ink.tile(item.tint)))
                             RowLabel(title: item.title, subtitle: item.detail, shown: true)
                         }
                     }
@@ -90,10 +90,10 @@ struct StatsPane: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(kind.tint.gradient))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Ink.tile(kind.tint)))
                 VStack(alignment: .leading, spacing: 1) {
                     Text(kind.title).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Text(Self.detail(kind)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(Self.detail(kind)).font(.system(size: 10)).foregroundStyle(Ink.soft).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "plus.circle.fill").foregroundStyle(Color.accentColor)

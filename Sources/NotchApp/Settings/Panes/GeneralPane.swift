@@ -16,7 +16,7 @@ struct GeneralPane: View {
                             CapsuleSlider(value: $s.hoverDelay, range: 0...1, step: 0.05)
                             Text(String(format: "%.2f s", s.hoverDelay))
                                 .monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.soft)
                                 .frame(width: 48, alignment: .trailing)
                         }
                     } label: {

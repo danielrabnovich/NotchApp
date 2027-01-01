@@ -7,6 +7,7 @@ struct AgentLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AgentActivityAttributes.self) { context in
             LockScreenAgents(state: context.state, macName: context.attributes.macName)
+                .environment(\.colorScheme, .dark) // black in light mode too, so its words are always the light ones
                 .activityBackgroundTint(.black)
                 .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in

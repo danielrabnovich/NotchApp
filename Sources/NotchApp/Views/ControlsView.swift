@@ -477,9 +477,9 @@ private struct ControlTileLabel: View {
             VStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(on ? .white : .white.opacity(0.85))
+                    .foregroundStyle(.white.opacity(on ? 1 : 0.85))
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(on ? AnyShapeStyle(onTint.gradient) : AnyShapeStyle(.white.opacity(hovering ? 0.17 : 0.11))))
+                    .background(Circle().fill(on ? AnyShapeStyle(Ink.tile(onTint)) : AnyShapeStyle(.white.opacity(hovering ? 0.17 : 0.11))))
                     .contentTransition(.symbolEffect(.replace))
                 Text(title)
                     .font(.system(size: 10.5, weight: .medium))

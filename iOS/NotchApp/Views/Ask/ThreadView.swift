@@ -131,22 +131,22 @@ private struct Answer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label(request.mode == .agent ? "Agent on your Mac" : "Your Mac", systemImage: request.mode == .agent ? "person.fill.checkmark" : "laptopcomputer")
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .font(.caption.weight(.semibold)).foregroundStyle(NP.soft)
             if let reply {
                 if !reply.text.isEmpty {
                     MarkdownText(reply.text)
                         .textSelection(.enabled)
-                        .foregroundStyle(reply.state == .failed ? .secondary : .primary)
+                        .foregroundStyle(reply.state == .failed ? NP.soft : .primary)
                 }
                 if reply.state == .working {
                     Label(reply.stage ?? "Working…", systemImage: "ellipsis")
                         .symbolEffect(.variableColor.iterative)
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(NP.soft)
                 }
                 SourceChips(sources: reply.sources)
                 if !reply.files.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(request.mode == .agent ? "Made on your Mac" : "On your Mac").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(request.mode == .agent ? "Made on your Mac" : "On your Mac").font(.caption.weight(.semibold)).foregroundStyle(NP.soft)
                         RowGroup(data: reply.files.map(FileName.init), inset: 52) { file in
                             HStack(spacing: 12) {
                                 GlyphTile(symbol: FileName.symbol(file.name), color: NP.files, size: 28)
@@ -164,11 +164,11 @@ private struct Answer: View {
                     }
                 }
                 if reply.state == .failed {
-                    Label("Didn't finish", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(NP.now)
+                    Label("Didn't finish", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(NP.now.ink)
                 }
             } else {
                 Label("Sent. Waiting for your Mac…", systemImage: "paperplane")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(NP.soft)
                     .symbolEffect(.pulse)
             }
         }
@@ -229,7 +229,7 @@ struct MarkdownText: View {
                         ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
                                 Text(item.marker)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(NP.soft)
                                     .monospacedDigit()
                                     .frame(minWidth: item.marker.count > 1 ? 20 : 8, alignment: .trailing)
                                 Text(Self.inline(item.text))
@@ -242,7 +242,7 @@ struct MarkdownText: View {
                 case let .quote(text):
                     HStack(spacing: 10) {
                         Capsule().fill(Color.secondary.opacity(0.4)).frame(width: 3)
-                        Text(Self.inline(text)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(Self.inline(text)).foregroundStyle(NP.soft).fixedSize(horizontal: false, vertical: true)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 case let .code(code, language):

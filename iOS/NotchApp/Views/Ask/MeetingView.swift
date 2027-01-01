@@ -13,7 +13,7 @@ struct MeetingView: View {
                     Text(meeting.title.isEmpty ? "Meeting" : meeting.title)
                         .font(.title2.weight(.bold))
                         .textSelection(.enabled)
-                    Text(MeetingRow.detail(meeting)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(MeetingRow.detail(meeting)).font(.subheadline).foregroundStyle(NP.soft)
                 }
                 .padding(.horizontal, 4)
 
@@ -25,7 +25,7 @@ struct MeetingView: View {
                                     Label {
                                         Text(item).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                                     } icon: {
-                                        Image(systemName: "circle").foregroundStyle(.secondary)
+                                        Image(systemName: "circle").foregroundStyle(NP.soft)
                                     }
                                 }
                             }
@@ -39,7 +39,7 @@ struct MeetingView: View {
                             MarkdownText(notes).textSelection(.enabled)
                         } else {
                             Text("No notes yet. Ask for them in the meeting's card on your Mac.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(NP.soft)
                         }
                     }
                 }
@@ -62,7 +62,7 @@ struct MeetingView: View {
                                         .textSelection(.enabled)
                                         .fixedSize(horizontal: false, vertical: true)
                                     if meeting.truncated {
-                                        Text("The rest is on your Mac.").font(.caption).foregroundStyle(.secondary)
+                                        Text("The rest is on your Mac.").font(.caption).foregroundStyle(NP.soft)
                                     }
                                 }
                             }
@@ -102,7 +102,7 @@ struct MeetingRow: View {
                 title: meeting.title.isEmpty ? "Meeting" : meeting.title,
                 subtitle: meeting.notes.map(plain) ?? Self.detail(meeting)) {
             Text(meeting.started, format: .relative(presentation: .numeric, unitsStyle: .narrow))
-                .font(.caption).foregroundStyle(.tertiary)
+                .font(.caption).foregroundStyle(NP.soft)
         }
     }
 

@@ -92,7 +92,7 @@ private struct TaskCheckRow: View {
             } label: {
                 Image(systemName: done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 14))
-                    .foregroundStyle(done ? .green : .white.opacity(0.45))
+                    .foregroundStyle(done ? .green : .white.opacity(0.55))
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.plain)
@@ -107,7 +107,7 @@ private struct TaskCheckRow: View {
                     Text(task.overdue ? "Overdue · \(due.formatted(date: .abbreviated, time: .shortened))"
                          : "Due \(due.formatted(date: .omitted, time: .shortened))")
                         .font(.system(size: 10.5))
-                        .foregroundStyle(task.overdue && !done ? Color.orange.opacity(0.85) : .white.opacity(0.45))
+                        .foregroundStyle(task.overdue && !done ? Color.orange.opacity(0.85) : .white.opacity(0.55))
                 }
             }
             Spacer(minLength: 0)
@@ -418,7 +418,7 @@ struct MeetingResults: View {
     @ViewBuilder private func speaker(_ line: LiveCaptions.Line, in meeting: MeetingAssistant.Meeting) -> some View {
         let label = Text(meeting.label(line))
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(line.speaker == .you ? accent.opacity(0.9) : .white.opacity(0.4))
+            .foregroundStyle(line.speaker == .you ? accent.opacity(0.9) : .white.opacity(0.55))
             .lineLimit(1)
         if let n = line.voice, let voice = meeting.voices?.first(where: { $0.number == n }) {
             Menu {

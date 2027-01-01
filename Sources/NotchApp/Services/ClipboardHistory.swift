@@ -233,7 +233,7 @@ final class ClipboardHistory: ObservableObject {
         return NSImage(pasteboard: pb)?.tiffRepresentation
     }
 
-    private func add(_ clip: Clip) {
+    func add(_ clip: Clip) {
         Tips.shared.note(.copied)
         var list = clips
         // Copying the same thing again moves it to the front (keeping its pin).

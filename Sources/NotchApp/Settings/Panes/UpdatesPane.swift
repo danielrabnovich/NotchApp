@@ -27,7 +27,7 @@ struct UpdatesPane: View {
                     }
                     if UpdateChecker.brew == nil {
                         Text("Homebrew isn't installed, so only self-updating apps are checked.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Ink.soft)
                     }
                 }
             }

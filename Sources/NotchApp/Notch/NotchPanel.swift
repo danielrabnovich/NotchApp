@@ -10,6 +10,7 @@ final class NotchPanel: NSPanel {
                    defer: false)
         isFloatingPanel = true
         isOpaque = false
+        appearance = NSAppearance(named: .darkAqua) // black whatever the Mac is, and so are its menus and selections
         backgroundColor = .clear
         hasShadow = false
         level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)

@@ -95,6 +95,7 @@ final class SelectionPill {
         stopHost = { [weak host] in host?.stop() }
         let p = PillPanel(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.isOpaque = false
+        p.appearance = NSAppearance(named: .darkAqua)
         p.backgroundColor = .clear
         p.hasShadow = true
         p.level = .popUpMenu

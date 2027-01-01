@@ -49,18 +49,18 @@ struct ShortcutsPane: View {
             }
             Section {
                 HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.tertiary)
+                    Image(systemName: "magnifyingglass").foregroundStyle(Ink.soft)
                     TextField("Filter by name or key", text: $filter)
                         .textFieldStyle(.plain)
                     if !filter.isEmpty {
-                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                        Button { filter = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Ink.soft) }
                             .named("Clear the filter")
                             .buttonStyle(.borderless)
                     }
                 }
                 if (s.hotKeysEnabled ? ShortcutGroup.allCases.allSatisfy({ shown($0).isEmpty }) : true) && shownShelfKeys.isEmpty {
                     Text("No shortcuts match “\(filter)”")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                         .frame(maxWidth: .infinity)
                 }
             } header: {
@@ -74,6 +74,7 @@ struct ShortcutsPane: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.caption)
+                        .foregroundStyle(Ink.soft)
                     }
                     if !s.hotKeyOverrides.isEmpty || !s.shelfKeyOverrides.isEmpty {
                         Button("Restore Defaults") {
@@ -82,6 +83,7 @@ struct ShortcutsPane: View {
                         }
                         .buttonStyle(.borderless)
                         .font(.caption)
+                        .foregroundStyle(Ink.soft)
                     }
                 }
             } footer: {
@@ -115,7 +117,7 @@ struct ShortcutsPane: View {
             HStack(spacing: 6) {
                 if let problem = problem(for: action) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(Ink.warn)
                         .help(problem)
                 }
                 ShortcutRecorder(action: action, recording: $recording) { notice = $0 }
@@ -123,7 +125,7 @@ struct ShortcutsPane: View {
                     s.hotKeyOverrides[action.rawValue] = nil
                 } label: {
                     Image(systemName: "arrow.uturn.backward.circle.fill")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                 }
                 .buttonStyle(.borderless)
                 .named(action.onByDefault ? "Reset to \(action.defaultCombo(s.hotKeyModifiers).display)" : "Reset (turns it off)")
@@ -153,7 +155,7 @@ struct ShortcutsPane: View {
                     HStack(spacing: 6) {
                         if let combo = key.combo, let global = HotKeys.Action.allCases.first(where: { HotKeys.combo(for: $0) == combo }) {
                             Image(systemName: "exclamationmark.triangle.fill")
-                                .foregroundStyle(.yellow)
+                                .foregroundStyle(Ink.warn)
                                 .help("\(combo.display) is also the shortcut for “\(global.title)”, which takes it first.")
                         }
                         ShelfKeyRecorder(key: key, recording: $recording) { notice = $0 }
@@ -161,7 +163,7 @@ struct ShortcutsPane: View {
                             s.shelfKeyOverrides[key.rawValue] = nil
                         } label: {
                             Image(systemName: "arrow.uturn.backward.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.soft)
                         }
                         .buttonStyle(.borderless)
                         .named("Reset to \(key.defaultCombo.display)")
@@ -337,11 +339,11 @@ private struct KeyRecorder: View {
                 Group {
                     if isRecording {
                         Text(held.isEmpty ? "Type Shortcut" : held)
-                            .foregroundStyle(held.isEmpty ? .secondary : .primary)
+                            .foregroundStyle(held.isEmpty ? Ink.soft : Color.primary)
                     } else if let combo {
-                        KeyText(text: combo.display, size: 12)
+                        KeyText(text: combo.display, size: 12).foregroundStyle(Color.primary)
                     } else {
-                        Text("None").foregroundStyle(.secondary)
+                        Text("None").foregroundStyle(Ink.soft)
                     }
                 }
                 .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -370,7 +372,7 @@ private struct KeyRecorder: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.soft)
                             .frame(width: 20, height: 22)
                             .contentShape(Rectangle())
                     }

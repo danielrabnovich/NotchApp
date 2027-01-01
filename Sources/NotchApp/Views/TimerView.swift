@@ -467,11 +467,11 @@ private struct MinuteRuler: View {
         let selected = scrolled ?? value
         let major = m % 5 == 0
         let distance = abs(m - selected)
-        let opacity = m <= selected ? max(0.45, 1 - Double(distance) * 0.025) : max(0.12, 0.3 - Double(distance) * 0.01)
+        let opacity = m <= selected ? max(0.45, 1 - Double(distance) * 0.025) : max(0.3, 0.5 - Double(distance) * 0.01)
         return VStack(spacing: 4) {
             Text(major ? "\(m)" : "")
                 .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                .foregroundStyle(TimerPalette.accent.opacity(opacity))
+                .foregroundStyle(TimerPalette.accent.opacity(max(0.72, opacity)))
                 .fixedSize()
                 .frame(height: 13)
             Capsule()

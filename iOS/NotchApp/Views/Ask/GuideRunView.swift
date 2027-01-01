@@ -23,11 +23,12 @@ struct GuideRunView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Label("Guide on your Mac", systemImage: "cursorarrow.click.2")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .font(.caption.weight(.semibold)).foregroundStyle(NP.soft)
                 Spacer()
                 if let step = reply?.guide, step.number > 0, !step.isFinal {
-                    Text("Step \(step.number)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.tertiary)
+                    Text("Step \(step.number)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(NP.soft)
                     Button("Stop", role: .destructive) { answer(step, .stop) }
+                        .foregroundStyle(Color.red.ink)
                         .font(.caption.weight(.semibold))
                         .buttonStyle(.borderless)
                         .padding(.leading, 4)
@@ -36,11 +37,11 @@ struct GuideRunView: View {
             if let step = reply?.guide {
                 content(step)
             } else if let reply, reply.state == .failed {
-                Text(reply.text).foregroundStyle(.secondary)
+                Text(reply.text).foregroundStyle(NP.soft)
             } else {
                 Label("Waiting for your Mac…", systemImage: "ellipsis")
                     .symbolEffect(.variableColor.iterative)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(NP.soft)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,7 +108,7 @@ struct GuideRunView: View {
             Text(step.say)
                 .textSelection(.enabled)
                 .font(step.isFinal ? .callout : .callout.weight(.semibold))
-                .foregroundStyle(step.kind == .failed ? .secondary : .primary)
+                .foregroundStyle(step.kind == .failed ? NP.soft : .primary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if let files = step.files, !files.isEmpty, !step.isFinal {
@@ -115,11 +116,11 @@ struct GuideRunView: View {
         }
         if let typing = step.typing, !step.isFinal {
             Label("Types “\(typing)”", systemImage: "keyboard")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(NP.soft)
         }
         if step.risky, step.awaiting {
             Label("This may not be undoable. Check the picture before you OK it.", systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.medium)).foregroundStyle(.red)
+                .font(.subheadline.weight(.medium)).foregroundStyle(Color.red.ink)
         }
 
         controls(step)
@@ -129,14 +130,14 @@ struct GuideRunView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(step.log.enumerated()), id: \.offset) { i, line in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(.tertiary).frame(width: 18, alignment: .trailing)
-                            Text(line).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                            Text("\(i + 1)").font(.caption.monospacedDigit()).foregroundStyle(NP.soft).frame(width: 18, alignment: .trailing)
+                            Text(line).font(.subheadline).foregroundStyle(NP.soft).textSelection(.enabled)
                         }
                     }
                 }
                 .padding(.top, 6)
             } label: {
-                Text("Steps so far · \(step.log.count)").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Text("Steps so far · \(step.log.count)").font(.subheadline.weight(.medium)).foregroundStyle(NP.soft)
             }
             .tint(.secondary)
         }
@@ -162,7 +163,7 @@ struct GuideRunView: View {
                         Text("Do It").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    .tint(step.risky ? .red : .accentColor)
+                    .tint(step.risky ? Color.red.underWords : Color.accentColor)
                     Button { answer(step, .skip) } label: {
                         Text("Skip").font(.body.weight(.medium)).frame(minHeight: 34).padding(.horizontal, 6)
                     }
@@ -192,7 +193,7 @@ struct GuideRunView: View {
                 ProgressView().controlSize(.small)
                 Text(answered >= step.number && step.awaiting ? "Sending to your Mac…"
                      : step.automatic ? "Doing the safe steps without asking" : "Working on your Mac…")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(NP.soft)
                 Spacer()
             }
         }
@@ -240,11 +241,11 @@ struct GuideRunView: View {
 
     private func tint(_ step: GuideStep) -> Color {
         switch step.kind {
-        case .done: NP.calm
-        case .failed: NP.now
+        case .done: NP.calm.ink
+        case .failed: NP.now.ink
         case .stopped: .secondary
-        case .handoff, .ask: .orange
-        default: step.risky ? .red : Color.accentColor
+        case .handoff, .ask: Color.orange.ink
+        default: step.risky ? Color.red.ink : Color.accentColor
         }
     }
 
@@ -278,11 +279,11 @@ private struct FileList: View {
                     .font(.subheadline).lineLimit(1).truncationMode(.middle)
             }
             if files.count > 8 {
-                Text("and \(files.count - 8) more").font(.subheadline).foregroundStyle(.secondary)
+                Text("and \(files.count - 8) more").font(.subheadline).foregroundStyle(NP.soft)
             }
             if let destination {
                 Label(destination, systemImage: "arrow.turn.down.right")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(NP.soft).lineLimit(1).truncationMode(.middle)
             }
         }
         .padding(12)

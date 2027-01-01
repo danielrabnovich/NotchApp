@@ -32,10 +32,20 @@ enum Reach {
 
     var tint: Color {
         switch self {
-        case .device: Color(red: 0.2, green: 0.74, blue: 0.42)
-        case .plan: Color(red: 0.96, green: 0.56, blue: 0.24)
-        case .key: Color(red: 0.25, green: 0.55, blue: 1)
-        case .server: Color(red: 0.55, green: 0.55, blue: 0.62)
+        case .device: Color(red: 0.13, green: 0.58, blue: 0.32)
+        case .plan: Color(red: 0.8, green: 0.42, blue: 0.1)
+        case .key: Color(red: 0.18, green: 0.46, blue: 0.92)
+        case .server: Color(red: 0.43, green: 0.43, blue: 0.5)
+        }
+    }
+
+    /// The same meaning as words or dots on a page or a card: `tint` is for filling a tile.
+    var ink: Color {
+        switch self {
+        case .device: Ink.good
+        case .plan: Ink.warn
+        case .key: Ink.info
+        case .server: Ink.soft
         }
     }
 
@@ -92,7 +102,7 @@ struct ProviderTile: View {
         }
             .frame(width: size, height: size)
             .background(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                .fill(LinearGradient(colors: [tint, tint.opacity(0.78)], startPoint: .top, endPoint: .bottom)))
+                .fill(Ink.tile(tint)))
             .overlay(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
             .shadow(color: tint.opacity(0.3), radius: size * 0.1, y: size * 0.05)
     }
@@ -147,7 +157,7 @@ struct ModelCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 SettingsIcon(pane: tool.pane, size: 34)
-                Route(tint: reach.tint)
+                Route(tint: reach.ink)
                 ProviderTile(provider: route.provider)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.modelName(for: tool))
@@ -155,7 +165,7 @@ struct ModelCard: View {
                         .lineLimit(1)
                     Label(s.destination(of: route.provider), systemImage: reach.symbol)
                         .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(reach.tint)
+                        .foregroundStyle(reach.ink)
                         .labelStyle(TightLabel())
                         .lineLimit(1)
                 }
@@ -165,10 +175,10 @@ struct ModelCard: View {
             }
             HStack(spacing: 6) {
                 if let problem {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    Text(problem).foregroundStyle(.secondary)
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Ink.warn)
+                    Text(problem).foregroundStyle(Ink.soft)
                 } else {
-                    Text(note).foregroundStyle(.secondary)
+                    Text(note).foregroundStyle(Ink.soft)
                 }
                 Spacer(minLength: 8)
                 if own {
@@ -325,6 +335,7 @@ struct Keycaps: View {
             Text(combo)
                 .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .tracking(1)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 9)
                 .frame(minWidth: 40, minHeight: 26)
                 .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.07)))
@@ -361,11 +372,11 @@ struct TextPane: View {
                 Section {
                     HStack(spacing: 12) {
                         Image(systemName: "rectangle.and.text.magnifyingglass")
-                            .font(.system(size: 18)).foregroundStyle(.secondary).frame(width: 28)
+                            .font(.system(size: 18)).foregroundStyle(Ink.soft).frame(width: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("The bar over selected text is off")
                             Text("Turn it on at the top to show buttons above text you select in any app. AI Commands still work from the Search bar.")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(Ink.soft)
                         }
                     }
                     .padding(.vertical, 4)
@@ -531,7 +542,7 @@ private struct PointerPicker: View {
                 .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 Text(look.label)
                     .font(.system(size: 12, weight: chosen ? .semibold : .regular))
-                    .foregroundStyle(chosen ? .primary : .secondary)
+                    .foregroundStyle(chosen ? Color.primary : Ink.soft)
             }
             .padding(6)
             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(chosen ? Color.accentColor.opacity(0.14) : .clear))
@@ -608,7 +619,7 @@ struct RecallPane: View {
             Text(value)
                 .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
                 .contentTransition(.numericText())
-            Text(caption).font(.system(size: 11)).foregroundStyle(.secondary)
+            Text(caption).font(.system(size: 11)).foregroundStyle(Ink.soft)
         }
     }
 }

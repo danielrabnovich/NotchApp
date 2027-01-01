@@ -32,7 +32,7 @@ struct AICommandsEditor: View {
                 Spacer()
                 Button("Restore Defaults") { store.resetToDefaults() }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
             }
         } header: {
             Text("AI Commands")
@@ -63,18 +63,18 @@ private struct AICommandRow: View {
                     Text(command.name)
                     Text(command.prompt)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.soft)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Text(command.output == .replace ? "Replaces" : "Shows")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Capsule().fill(Color.primary.opacity(0.07)))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.soft)
                     .rotationEffect(.degrees(expanded ? 90 : 0))
             }
             .padding(.vertical, 2)
@@ -118,7 +118,7 @@ private struct AICommandEditor: View {
             CapsuleChoice(selection: $command.output, options: [.replace, .show],
                           title: { $0 == .replace ? "Replace the selection" : "Show in the notch" })
             VStack(alignment: .leading, spacing: 4) {
-                Text("Instruction").font(.caption).foregroundStyle(.secondary)
+                Text("Instruction").font(.caption).foregroundStyle(Ink.soft)
                 TextField("", text: $command.prompt, prompt: Text("What to do with the selected text"), axis: .vertical)
                     .labelsHidden()
                     .multilineTextAlignment(.leading)
@@ -129,7 +129,7 @@ private struct AICommandEditor: View {
                 Spacer()
                 Button(role: .destructive, action: delete) { Label("Delete", systemImage: "trash") }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Ink.bad)
             }
         }
     }

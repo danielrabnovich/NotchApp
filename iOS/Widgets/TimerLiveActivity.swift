@@ -24,6 +24,7 @@ struct TimerLiveActivity: Widget {
                     .frame(width: 36, height: 36)
             }
             .padding(16)
+            .environment(\.colorScheme, .dark) // black in light mode too, so its words are always the light ones
             .activityBackgroundTint(.black)
             .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in

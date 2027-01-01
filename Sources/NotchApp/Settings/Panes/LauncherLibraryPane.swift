@@ -9,7 +9,7 @@ struct LauncherLibraryPane: View {
         SettingsPage(pane: .library) {
             Section("Expand selected text") {
                 Button("Configure Keyboard Shortcut…") { SettingsRouter.shared.pane = .shortcuts }
-                Text("Assign Expand selected snippet under Actions. Select ;intro Alex in an editable field and press your shortcut. Requires Accessibility and a saved intro snippet with {query}.").foregroundStyle(.secondary)
+                Text("Assign Expand selected snippet under Actions. Select ;intro Alex in an editable field and press your shortcut. Requires Accessibility and a saved intro snippet with {query}.").foregroundStyle(Ink.soft)
             }
             ForEach(LauncherItem.Kind.allCases, id: \.self) { kind in
                 let entries = library.items.filter { $0.kind == kind }
@@ -23,7 +23,7 @@ struct LauncherLibraryPane: View {
                                 Text(kind == .snippet ? "Personal greeting" : "Apple Developer search")
                                     .font(.body.weight(.medium))
                                 Text(starter.invocation + (kind == .snippet ? " Alex" : " Swift"))
-                                    .monospaced().foregroundStyle(.secondary)
+                                    .monospaced().foregroundStyle(Ink.soft)
                             }
                             Spacer()
                             Button("Use Example") { editing = starter }
@@ -33,7 +33,7 @@ struct LauncherLibraryPane: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(item.invocation).monospaced().lineLimit(1)
-                                Text(verbatim: item.content).foregroundStyle(.secondary).lineLimit(1)
+                                Text(verbatim: item.content).foregroundStyle(Ink.soft).lineLimit(1)
                             }
                             Spacer()
                             Button("Edit") { editing = item }
@@ -47,7 +47,7 @@ struct LauncherLibraryPane: View {
                 } header: {
                     Label(kind.rawValue + "s", systemImage: kind.icon)
                 } footer: {
-                    Text(kind == .snippet ? "Return copies the text to your clipboard. Clipboard history may keep a copy."
+                    FooterText(kind == .snippet ? "Return copies the text to your clipboard. Clipboard history may keep a copy."
                          : "Return opens the link in your browser. The website receives any search terms.")
                 }
             }
@@ -64,7 +64,7 @@ struct LauncherLibraryPane: View {
     }
 }
 
-private struct LibraryEditor: View {
+struct LibraryEditor: View {
     @State var item: LauncherItem
     @ObservedObject var library: LauncherLibrary
     @Environment(\.dismiss) private var dismiss
@@ -90,12 +90,12 @@ private struct LibraryEditor: View {
                 Text("Use {query} for a search term, or enter a fixed HTTPS address.")
             }
             if let error {
-                Text(error).foregroundStyle(.secondary)
+                Label(error, systemImage: "exclamationmark.circle").foregroundStyle(Ink.bad)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.invocation + (item.needsInput ? " Swift" : "")).monospaced().bold()
                     Text(verbatim: snippet ? item.expanded(input: "Swift") : item.destination(input: "Swift")?.absoluteString ?? "")
-                        .foregroundStyle(.secondary).lineLimit(3)
+                        .foregroundStyle(Ink.soft).lineLimit(3)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(12).background(.quaternary, in: RoundedRectangle(cornerRadius: 8))

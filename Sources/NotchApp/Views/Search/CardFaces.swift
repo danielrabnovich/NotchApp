@@ -20,9 +20,8 @@ struct FaceCard: View {
         case let .contrast(ink, ground):
             beside { ContrastSample(ink: ink, ground: ground, small: narrow).frame(width: narrow ? width * 0.4 : 260) }
         case let .gradient(stops, angle):
-            words(ink: Self.middle(stops), size: 26, mono: true)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background { Rectangle().fill(Self.gradient(stops, angle)) }
+            // The words beside it, not over it: a gradient can be white under one word and black under the next.
+            beside(size: 24, mono: true) { Rectangle().fill(Self.gradient(stops, angle)).frame(width: narrow ? width * 0.4 : width * 0.47) }
         case let .schedule(days, dates, minutes, now):
             beside { ScheduleFace(days: days, dates: dates, minutes: minutes, now: now).frame(width: narrow ? width * 0.42 : 300).padding(.trailing, 16) }
         case .flaps(let clock):
@@ -85,7 +84,7 @@ struct FaceCard: View {
                 .minimumScaleFactor(0.5)
             Text(card.detail)
                 .font(.system(size: 12))
-                .foregroundStyle(ink.opacity(0.7))
+                .foregroundStyle(ink.opacity(ground == nil ? 0.8 : 0.95))
                 .lineLimit(card.face.map { if case .glyph = $0 { 1 } else { 2 } } ?? 1)
                 .fixedSize(horizontal: false, vertical: true)
             under
@@ -94,11 +93,6 @@ struct FaceCard: View {
         .padding(.leading, 14)
         .padding(.top, 9)
         .padding(.bottom, 11)
-    }
-
-    private static func middle(_ stops: [UInt32]) -> UInt32 {
-        func part(_ shift: UInt32) -> UInt32 { stops.reduce(0) { $0 + ($1 >> shift & 0xFF) } / UInt32(max(1, stops.count)) << shift }
-        return part(16) | part(8) | part(0)
     }
 
     /// CSS's angles: 0 is up, 90 to the right.
@@ -110,8 +104,8 @@ struct FaceCard: View {
 
 extension Color {
     init(hex: UInt32) { self.init(.sRGB, red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255) }
-    /// Black or white, whichever reads better over it.
-    static func reading(on ground: UInt32) -> Color { Shades.contrast(ground, 0xFFFFFF) >= 3.4 ? .white : .black.opacity(0.88) }
+    /// White where white reads over it (4.5:1), and black everywhere else, where black always does.
+    static func reading(on ground: UInt32) -> Color { Shades.contrast(ground, 0xFFFFFF) >= 4.5 ? .white : .black.opacity(0.88) }
 }
 
 /// Copies something of a card's, and says so for a moment.
@@ -143,7 +137,7 @@ private struct ValueList: View {
         Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 3) {
             ForEach(values, id: \.name) { v in
                 GridRow {
-                    Text(v.name).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.5)).gridColumnAlignment(.trailing)
+                    Text(v.name).font(.system(size: 10.5)).foregroundStyle(.white.opacity(0.75)).gridColumnAlignment(.trailing)
                     CopyButton(text: v.text) { hovering, copied in
                         Text(copied ? "Copied" : v.text)
                             .font(.system(size: 11.5, weight: .medium, design: .monospaced))
@@ -201,7 +195,7 @@ private struct ColourFace<Words: View>: View {
                             .overlay(alignment: .bottom) {
                                 VStack(spacing: 2) {
                                     if open { Text(copied ? "Copied" : hex).font(.system(size: 10.5, weight: .semibold, design: .monospaced)) }
-                                    if open || width > 240 { Text(Shades.names[i]).font(.system(size: 9, weight: .medium)).opacity(0.65) }
+                                    if open || width > 240 { Text(Shades.names[i]).font(.system(size: 9, weight: .medium)) }
                                 }
                                 .foregroundStyle(ink).fixedSize().padding(.bottom, 9)
                             }
@@ -261,7 +255,7 @@ private struct ScheduleFace: View {
                     let d = (i + first) % 7, on = days.indices.contains(d) && days[d]
                     Text(names[d])
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(on ? Color(hex: 0x06251A) : .white.opacity(0.4))
+                        .foregroundStyle(on ? Color(hex: 0x06251A) : .white.opacity(0.65))
                         .frame(maxWidth: .infinity).frame(height: 22)
                         .background(Capsule().fill(on ? Color(hex: 0x6EE7A8) : .white.opacity(0.07)))
                 }
@@ -283,7 +277,7 @@ private struct ScheduleFace: View {
                 .frame(height: 20)
                 HStack {
                     ForEach(["0", "6", "12", "18", "24"], id: \.self) { h in
-                        Text(h).font(.system(size: 9).monospacedDigit()).foregroundStyle(.white.opacity(0.4))
+                        Text(h).font(.system(size: 9).monospacedDigit()).foregroundStyle(.white.opacity(0.65))
                         if h != "24" { Spacer(minLength: 0) }
                     }
                 }
@@ -425,14 +419,17 @@ struct CodePane: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: 9) {
-                        Text(line.number.map(String.init) ?? "").foregroundStyle(.white.opacity(0.28)).frame(width: 20, alignment: .trailing)
+                        Text(line.number.map(String.init) ?? "").foregroundStyle(.white.opacity(line.change == nil ? 0.5 : 0.65)).frame(width: 20, alignment: .trailing)
+                        if lines.contains(where: { $0.change != nil }) {
+                            Text(line.change == .added ? "+" : line.change == .removed ? "−" : " ").foregroundStyle(.white.opacity(0.8))
+                        }
                         text(line).lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 0)
                     }
                     .frame(height: 15.5)
                     .background(line.change == .added ? Color(hex: 0x2FBF71).opacity(0.22) : line.change == .removed ? Color(hex: 0xFF5D5D).opacity(0.24) : .clear)
                 }
-                if more > 0 { Text("\(more) more lines, all of them copied").foregroundStyle(.white.opacity(0.4)).padding(.leading, 29).frame(height: 18) }
+                if more > 0 { Text("\(more) more lines, all of them copied").foregroundStyle(.white.opacity(0.65)).padding(.leading, 29).frame(height: 18) }
             }
             .font(.system(size: 11, design: .monospaced))
             .padding(.vertical, 8)
@@ -488,14 +485,14 @@ private struct StatusFace: View {
     let small: Bool
 
     var body: some View {
-        Text(String(code))
-            .font(.system(size: small ? 62 : 118, weight: .heavy, design: .rounded))
-            .tracking(small ? -3 : -6)
-            .foregroundStyle(.white.opacity(0.2))
+        let digits = String(code)
+        // Tightened between the digits only: after the last one, it trims that digit's edge off.
+        (Text(digits.dropLast()).tracking(small ? -3 : -6) + Text(digits.suffix(1)))
+            .font(.system(size: small ? 58 : 106, weight: .heavy, design: .rounded))
+            .foregroundStyle(.white.opacity(0.6))
             .fixedSize()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
-            .offset(x: 2, y: 2)
-            .clipped()
+            .padding(.trailing, small ? 10 : 16)
     }
 }
 
@@ -551,7 +548,7 @@ private struct PermissionKeys: View {
                             let on = bits >> (8 - who * 3 - what) & 1 == 1
                             Text(["R", "W", "X"][what])
                                 .font(.system(size: size * 0.43, weight: .bold, design: .rounded))
-                                .foregroundStyle(on ? Color(hex: 0x1A2236) : .white.opacity(0.28))
+                                .foregroundStyle(on ? Color(hex: 0x1A2236) : .white.opacity(0.6))
                                 .frame(width: size, height: size)
                                 .background {
                                     let shape = RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
@@ -586,7 +583,7 @@ private struct Pairs: View {
                 .lineLimit(1)
                 .padding(.horizontal, 9)
                 .frame(minWidth: 40).frame(height: 66)
-                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.1)))
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.black.opacity(0.35)))
                 .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(tint.opacity(0.22), lineWidth: 1))
             }
         }
@@ -799,7 +796,7 @@ private struct MonthPage: View {
     let blanks: Int, days: Int, today: Int?, first: Int
 
     var body: some View {
-        let names = Calendar.current.veryShortStandaloneWeekdaySymbols, rows = (blanks + days + 6) / 7, red = Color(hex: 0xE5484D)
+        let names = Calendar.current.veryShortStandaloneWeekdaySymbols, rows = (blanks + days + 6) / 7, red = Color(hex: 0xD13438)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in Text(names[(i + first) % 7]).font(.system(size: 9.5, weight: .bold)).foregroundStyle(.white).frame(maxWidth: .infinity) }
@@ -812,7 +809,7 @@ private struct MonthPage: View {
                             let day = row * 7 + column - blanks + 1, weekend = [0, 6].contains((column + first) % 7)
                             Text((1...days).contains(day) ? String(day) : " ")
                                 .font(.system(size: 11, weight: day == today ? .bold : .medium, design: .rounded).monospacedDigit())
-                                .foregroundStyle(day == today ? .white : Color(hex: 0x26262B).opacity(weekend ? 0.45 : 0.9))
+                                .foregroundStyle(day == today ? .white : Color(hex: 0x26262B).opacity(weekend ? 0.68 : 0.9))
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background { if day == today { Circle().fill(red).frame(width: 17, height: 17) } }
                         }

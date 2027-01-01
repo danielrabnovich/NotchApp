@@ -206,14 +206,14 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 6) {
             if let day, futureDay == nil {
                 Text("Nothing on \(day.formatted(.dateTime.weekday(.wide)))").font(.headline)
-                Text("No events, and nothing was due.").font(.subheadline).foregroundStyle(.secondary)
+                Text("No events, and nothing was due.").font(.subheadline).foregroundStyle(NP.soft)
             } else if let day {
                 Text("Nothing on \(day.formatted(.dateTime.weekday(.wide)))").font(.headline)
-                Text("Anything you add now is due then, at five.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Anything you add now is due then, at five.").font(.subheadline).foregroundStyle(NP.soft)
             } else {
                 Text("Nothing for today").font(.headline)
                 Text("Type below. “Call mom 5pm” sets a time. Or tap the waveform and say everything on your mind.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(NP.soft)
             }
         }
         .padding(.vertical, 8)
@@ -235,7 +235,7 @@ struct TodayView: View {
                 Button(task.isDone ? "Not Done" : "Done", systemImage: task.isDone ? "arrow.uturn.backward" : "checkmark") {
                     toggle(task)
                 }
-                .tint(NP.calm)
+                .tint(NP.calm.underWords)
             }
             .contextMenu {
                 TaskMenu(task: task, toggle: { toggle(task) }, edit: { editing = task },
@@ -318,7 +318,7 @@ struct TodayView: View {
 
     private func dueLabel(_ due: Date, symbol: String) -> some View {
         Label(DuePreset.describe(due), systemImage: symbol)
-            .font(.footnote.weight(.semibold)).foregroundStyle(NP.now)
+            .font(.footnote.weight(.semibold)).foregroundStyle(NP.now.ink)
             .padding(.horizontal, 12).padding(.vertical, 7)
             .glassEffect(.regular, in: .capsule)
             .transition(.blurReplace)
@@ -337,7 +337,7 @@ struct TodayView: View {
                         } label: {
                             Label(option.title, systemImage: option.symbol)
                                 .font(.footnote.weight(.semibold))
-                                .foregroundStyle(on ? NP.now : .primary)
+                                .foregroundStyle(on ? NP.now.ink : .primary)
                                 .padding(.horizontal, 12).padding(.vertical, 7)
                         }
                         .buttonStyle(.plain)
@@ -384,7 +384,7 @@ private struct NoteCard: View {
                 GlyphTile(symbol: "note.text", color: NP.note, size: 30)
                 Text(trimmed.isEmpty ? "Jot something down. It's in your Mac's notch too." : trimmed)
                     .font(.callout.monospaced())
-                    .foregroundStyle(trimmed.isEmpty ? .secondary : .primary)
+                    .foregroundStyle(trimmed.isEmpty ? NP.soft : .primary)
                     .lineLimit(6)
                     .lineSpacing(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -515,7 +515,7 @@ private struct WeekHeader: View {
                     ZStack {
                         Ring(value: Double(done) / Double(open + done), color: NP.calm, width: 5)
                         if open == 0 {
-                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(NP.calm)
+                            Image(systemName: "checkmark").font(.system(size: 14, weight: .bold)).foregroundStyle(NP.calm.ink)
                         }
                     }
                     .frame(width: 34, height: 34)
@@ -557,13 +557,13 @@ private struct WeekHeader: View {
                      : newMonth ? day.formatted(.dateTime.month(.abbreviated)).uppercased()
                      : day.formatted(.dateTime.weekday(.narrow)))
                     .font(.system(size: 11, weight: newMonth || isToday ? .heavy : .semibold))
-                    .foregroundStyle(newMonth ? AnyShapeStyle(NP.today.opacity(0.85))
-                                     : isToday || isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(newMonth ? AnyShapeStyle(NP.today.ink)
+                                     : isToday || isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(NP.soft))
                 Text(day.formatted(.dateTime.day()))
                     .font(.system(size: isToday ? 24 : 21, weight: isToday ? .bold : weekend ? .semibold : .medium).monospacedDigit())
-                    .foregroundStyle(isToday ? AnyShapeStyle(NP.today)
-                                     : isPast ? AnyShapeStyle(.tertiary)
-                                     : weekend || isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.62)))
+                    .foregroundStyle(isToday ? AnyShapeStyle(NP.today.ink)
+                                     : isPast ? AnyShapeStyle(NP.soft)
+                                     : weekend || isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.primary.opacity(0.8)))
                     .frame(height: 26)
                 HStack(spacing: 3) {
                     let dots = dots(on: day)
@@ -609,7 +609,7 @@ private struct TaskRow: View {
             Button(action: toggle) {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(task.isDone ? AnyShapeStyle(NP.calm) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(task.isDone ? AnyShapeStyle(NP.calm.ink) : AnyShapeStyle(NP.soft))
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: task.isDone)
                     .frame(width: 22, height: 22)
@@ -629,9 +629,9 @@ private struct TaskRow: View {
                         Text(task.title)
                             .font(.body.weight(.medium))
                             .strikethrough(task.isDone, color: .secondary)
-                            .foregroundStyle(task.isDone ? .secondary : .primary)
+                            .foregroundStyle(task.isDone ? NP.soft : .primary)
                         if let subtitle = TaskText.subtitle(task) {
-                            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                            Text(subtitle).font(.subheadline).foregroundStyle(NP.soft).lineLimit(1)
                         }
                     }
                     Spacer(minLength: 8)
@@ -651,11 +651,11 @@ private struct TimeLabel: View {
     var body: some View {
         let minutes = due.timeIntervalSinceNow / 60
         if minutes < 0 {
-            Text(due, format: .dateTime.hour().minute()).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(NP.today)
+            Text(due, format: .dateTime.hour().minute()).font(.subheadline.monospacedDigit().weight(.semibold)).foregroundStyle(NP.today.ink)
         } else if minutes < 60 {
-            Text("Now").font(.subheadline.weight(.bold)).foregroundStyle(NP.now)
+            Text("Now").font(.subheadline.weight(.bold)).foregroundStyle(NP.now.ink)
         } else if Calendar.current.isDateInToday(due) {
-            Text(due, format: .dateTime.hour().minute()).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            Text(due, format: .dateTime.hour().minute()).font(.subheadline.monospacedDigit()).foregroundStyle(NP.soft)
         }
     }
 }
@@ -732,7 +732,7 @@ private struct TaskPreview: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: task.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(task.isDone ? AnyShapeStyle(NP.calm) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(task.isDone ? AnyShapeStyle(NP.calm.ink) : AnyShapeStyle(NP.soft))
                 Text(task.title).font(.title3.weight(.semibold))
                     .strikethrough(task.isDone, color: .secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -743,16 +743,16 @@ private struct TaskPreview: View {
                     .foregroundStyle(due < .now && !task.isDone ? NP.today : NP.now)
             }
             if let note = task.note, !note.isEmpty {
-                Text(note).font(.body).foregroundStyle(.secondary).lineLimit(6)
+                Text(note).font(.body).foregroundStyle(NP.soft).lineLimit(6)
             }
             if let link = TaskText.linkText(task) {
                 Label(link, systemImage: task.linkKind == "web" ? "link" : task.linkKind == "email" ? "envelope" : "doc")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(NP.soft)
             }
             if let done = task.completedAt {
-                Text("Done \(done.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.tertiary)
+                Text("Done \(done.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(NP.soft)
             } else {
-                Text("Added \(task.createdAt.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.tertiary)
+                Text("Added \(task.createdAt.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(NP.soft)
             }
         }
         .padding(20)

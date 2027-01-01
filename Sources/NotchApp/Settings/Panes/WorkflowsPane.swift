@@ -26,19 +26,19 @@ struct WorkflowsPane: View {
                             Toggle(flow.trigger == .wake ? "Run when Mac wakes" : "Run when \(flow.bundle) launches", isOn: $flow.enabled)
                         }
                         Text(flow.steps.map { $0.action.rawValue }.joined(separator: " → "))
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(Ink.soft)
                     }
                 }
                 Button { editing = NotchWorkflow() } label: { Label("New Workflow", systemImage: "plus") }
             } header: { Text("Workflows") } footer: {
-                Text("Type workflow in Search to run one. Automatic triggers start off. Run manually to test the steps before enabling them.")
+                FooterText("Type workflow in Search to run one. Automatic triggers start off. Run manually to test the steps before enabling them.")
             }
             Section {
                 ForEach(store.layouts) { layout in
                     HStack {
                         VStack(alignment: .leading) {
                             Text(layout.name).lineLimit(1)
-                            Text("\(layout.windows.count) windows").font(.callout).foregroundStyle(.secondary)
+                            Text("\(layout.windows.count) windows").font(.callout).foregroundStyle(Ink.soft)
                         }
                         Spacer()
                         Button("Restore") { store.restore(layout) }.disabled(store.running)
@@ -56,7 +56,7 @@ struct WorkflowsPane: View {
                     }.disabled(trimmed.isEmpty || store.layouts.contains { $0.name.lowercased() == trimmed.lowercased() })
                 }
             } header: { Text("Window layouts") } footer: {
-                Text("Restore visible windows on this desktop with layout in Search. Requires Accessibility. Open the apps first. Closed windows can be matched to another window of the same app.")
+                FooterText("Restore visible windows on this desktop with layout in Search. Requires Accessibility. Open the apps first. Closed windows can be matched to another window of the same app.")
             }
         }
         .sheet(item: $editing) { flow in WorkflowEditor(flow: flow, store: store) }
@@ -78,7 +78,7 @@ struct WorkflowsPane: View {
     }
 }
 
-private struct WorkflowEditor: View {
+struct WorkflowEditor: View {
     @State var flow: NotchWorkflow
     @ObservedObject var store: WorkflowStore
     @Environment(\.dismiss) private var dismiss
@@ -115,7 +115,7 @@ private struct WorkflowEditor: View {
                 }
             }.formStyle(.grouped)
             HStack {
-                Text(duplicate ? "Name already used" : "Saving turns off automatic runs.").foregroundStyle(.secondary)
+                Text(duplicate ? "Name already used" : "Saving turns off automatic runs.").foregroundStyle(duplicate ? Ink.bad : Ink.soft)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") {
@@ -135,7 +135,7 @@ private struct WorkflowEditor: View {
         let i = flow.steps.firstIndex { $0.id == step.id } ?? 0
         return VStack(alignment: .leading) {
             HStack {
-                Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit()
+                Text("\(i + 1)").foregroundStyle(Ink.soft).monospacedDigit()
                 Picker("Action", selection: Binding(get: { binding.wrappedValue.action }, set: {
                     binding.wrappedValue.action = $0
                     binding.wrappedValue.value = ""

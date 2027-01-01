@@ -204,6 +204,7 @@ final class ShelfTrayPanel: NSPanel {
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isFloatingPanel = true
         isOpaque = false
+        appearance = NSAppearance(named: .darkAqua)
         backgroundColor = .clear
         hasShadow = false
         level = .statusBar
@@ -230,7 +231,7 @@ struct ShelfTrayView: View {
         let items = tray.items
         let shape = RoundedRectangle(cornerRadius: ShelfTray.radius, style: .circular)
         ZStack {
-            TrayGlass(look: DynamicGlass.Look(amount: settings.glassAmount), glass: settings.usesGlass)
+            TrayGlass(look: DynamicGlass.Look(amount: settings.glassAmount), glass: settings.usesGlass, minShade: 0.75)
             shape.fill(tray.targeted ? Color.orange.opacity(0.26) : .clear)
             shape.strokeBorder(tray.targeted ? Color.orange.opacity(0.9) : .clear, lineWidth: 1.5)
             if items.isEmpty { waiting } else { pile(items) }
@@ -270,7 +271,7 @@ struct ShelfTrayView: View {
         VStack(spacing: 8) {
             Image(systemName: "tray.and.arrow.down.fill")
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(tray.targeted ? .white : .orange)
+                .foregroundStyle(tray.targeted ? .black.opacity(0.85) : .orange)
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(tray.targeted ? AnyShapeStyle(Color.orange.gradient) : AnyShapeStyle(Color.orange.opacity(0.2))))
                 .scaleEffect(tray.targeted ? 1.08 : 1)
@@ -291,7 +292,7 @@ struct ShelfTrayView: View {
                 .help(items.count == 1 ? "Drag into any app · ⌥ keeps it on the Shelf" : "Drag all \(items.count) files · ⌥ keeps them on the Shelf")
             Text(items.count == 1 ? items[0].name : "\(items.count) files")
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.white.opacity(0.9))
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, 12)

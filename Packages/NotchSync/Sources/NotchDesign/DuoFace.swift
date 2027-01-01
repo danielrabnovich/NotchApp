@@ -14,6 +14,7 @@ public struct DuoFace: View {
     public var level: Double?
     /// Shown in the middle instead of the connection (headphones that just took over the sound).
     public var arrived: String?
+    @Environment(\.colorScheme) private var scheme
 
     public init(_ state: DuoState, palette: Palette, level: Double? = nil, arrived: String? = nil) {
         self.state = state
@@ -38,12 +39,14 @@ public struct DuoFace: View {
     private var glyph: Color { palette == .notch ? .white.opacity(0.92) : .primary }
 
     private var ringColor: Color {
-        switch state.ring {
-        case .charging: DuoColors.green
-        case .lowPower: Color(red: 1, green: 0.84, blue: 0.04)
+        // On a light page the same hues, deeper: yellow on white is 1.3:1.
+        let light = palette == .adaptive && scheme == .light
+        return switch state.ring {
+        case .charging: light ? Color(red: 0, green: 0.62, blue: 0.23) : DuoColors.green
+        case .lowPower: light ? Color(red: 0.64, green: 0.53, blue: 0) : Color(red: 1, green: 0.84, blue: 0.04)
         case .low: Color(red: 1, green: 0.27, blue: 0.23)
-        case .cpuHot: Color(red: 1, green: 0.38, blue: 0.35)
-        case .cpuBusy: Color(red: 1, green: 0.7, blue: 0.3)
+        case .cpuHot: light ? Color(red: 0.94, green: 0.33, blue: 0.3) : Color(red: 1, green: 0.38, blue: 0.35)
+        case .cpuBusy: light ? Color(red: 0.75, green: 0.48, blue: 0) : Color(red: 1, green: 0.7, blue: 0.3)
         case .normal: glyph
         }
     }

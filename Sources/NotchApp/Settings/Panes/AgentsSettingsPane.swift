@@ -67,7 +67,7 @@ struct AgentsSettingsPane: View {
                     Text("Plans")
                     // Here rather than in a footer: a long footer pulls the last picker row out of the card.
                     Text("Read from each agent's own settings where they record one (Claude Code, Codex). ZCode only says a coding plan is connected, so pick your tier. Usage compares the API value of what you used with what the plan costs.")
-                        .font(.caption).fontWeight(.regular).foregroundStyle(.secondary)
+                        .font(.caption).fontWeight(.regular).foregroundStyle(Ink.soft)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -88,7 +88,7 @@ struct AgentsSettingsPane: View {
                         RowLabel(title: tool.name, subtitle: source(tool), shown: true)
                         Spacer()
                         Text(agents.installed.contains(tool) ? "Found" : "Not found")
-                            .font(.caption).foregroundStyle(agents.installed.contains(tool) ? Color.green : Color.secondary)
+                            .font(.caption).foregroundStyle(agents.installed.contains(tool) ? Ink.good : Ink.soft)
                     }
                 }
             } header: {

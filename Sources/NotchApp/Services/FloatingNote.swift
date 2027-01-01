@@ -66,7 +66,7 @@ final class FloatingNote: NSObject, NSWindowDelegate {
     }
 }
 
-private struct FloatingEditor: View {
+struct FloatingEditor: View {
     @ObservedObject var store = ScratchpadStore.shared
     @State private var preview = false
     @State private var error = ""
@@ -101,7 +101,7 @@ private struct FloatingEditor: View {
                 TextEditor(text: $store.text).font(.body).scrollContentBackground(.hidden)
                     .padding(8).accessibilityLabel("Scratchpad Markdown")
             }
-            if !error.isEmpty { Text(error).foregroundStyle(.red).padding(6) }
+            if !error.isEmpty { Text(error).foregroundStyle(Ink.bad).padding(6) }
         }
     }
 

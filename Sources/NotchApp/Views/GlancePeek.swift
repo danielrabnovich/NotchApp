@@ -271,7 +271,7 @@ struct GlancePeekCard: View {
                     if !c.line.isEmpty {
                         Text(c.line)
                             .font(.system(size: 11.5))
-                            .foregroundStyle(.white.opacity(0.62))
+                            .foregroundStyle(.white.opacity(0.7))
                             .truncationMode(.tail)
                     }
                 }

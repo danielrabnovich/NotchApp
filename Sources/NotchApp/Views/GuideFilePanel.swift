@@ -27,6 +27,7 @@ final class GuideFilePanel {
         let frame = NSRect(x: screen.notchCenterX - width / 2, y: top - height, width: width, height: height)
         let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
+        panel.appearance = NSAppearance(named: .darkAqua) // white on black, whatever the Mac is: its scroll bar too
         panel.backgroundColor = .clear
         panel.hasShadow = true
         panel.isReleasedWhenClosed = false
@@ -57,7 +58,7 @@ final class GuideFilePanel {
     }
 }
 
-private struct GuideFileList: View {
+struct GuideFileList: View {
     @ObservedObject var job: GuideFileJob
 
     var body: some View {

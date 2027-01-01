@@ -15,15 +15,15 @@ struct CaptionStripView: View {
                 if let problem = captions.problem {
                     Text(problem).foregroundStyle(.orange.opacity(0.9))
                 } else if captions.preparing, captions.lines.isEmpty, captions.partial.isEmpty {
-                    Text("Getting captions ready…").foregroundStyle(.white.opacity(0.5))
+                    Text("Getting captions ready…").foregroundStyle(.white.opacity(0.7))
                 } else {
                     if let last = previous {
-                        line(last.speaker, last.text).foregroundStyle(.white.opacity(0.5))
+                        line(last.speaker, last.text).foregroundStyle(.white.opacity(0.7))
                     }
                     if let now = current {
                         line(now.speaker, now.text).foregroundStyle(.white.opacity(0.95))
                     } else if previous == nil {
-                        Text("Listening…").foregroundStyle(.white.opacity(0.5))
+                        Text("Listening…").foregroundStyle(.white.opacity(0.7))
                     }
                 }
             }
@@ -70,7 +70,7 @@ struct CaptionStripView: View {
 
     @ViewBuilder private func line(_ speaker: LiveCaptions.Speaker, _ text: String) -> some View {
         if captions.recording {
-            (Text(speaker == .you ? "You  " : "Them  ").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.4)) + Text(text))
+            (Text(speaker == .you ? "You  " : "Them  ").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.65)) + Text(text))
         } else {
             Text(text)
         }

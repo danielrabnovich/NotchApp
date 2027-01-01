@@ -53,12 +53,12 @@ struct CloudProviderSettings: View {
                 Text("Saved")
                     .fontWeight(.medium)
                 if let tail = APIKeys.get(provider).map({ String($0.suffix(4)) }), !tail.isEmpty {
-                    Text("••••\(tail)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary)
+                    Text("••••\(tail)").font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Ink.soft)
                 }
             }
-            .foregroundStyle(.green)
+            .foregroundStyle(Ink.good)
             .padding(.horizontal, 9).padding(.vertical, 4)
-            .background(Capsule().fill(.green.opacity(0.13)))
+            .background(Capsule().fill(Ink.good.opacity(0.13)))
             .help("Kept in your Mac's Keychain")
             Button("Replace…") {
                 replacing = true
@@ -94,17 +94,17 @@ struct CloudProviderSettings: View {
         if checking {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Connecting to \(provider.shortName)…").foregroundStyle(.secondary)
+                Text("Connecting to \(provider.shortName)…").foregroundStyle(Ink.soft)
             }
             .font(.caption)
         } else if let result {
             HStack(spacing: 6) {
                 Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(result.ok ? .green : .orange)
+                    .foregroundStyle(result.ok ? Ink.good : Ink.warn)
                 Spacer()
                 Button("Check Again", action: check)
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.soft)
             }
             .font(.caption)
         }
@@ -138,7 +138,7 @@ struct CloudProviderSettings: View {
         let shown = matches.prefix(8)
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(Ink.soft)
                 TextField("", text: $filter, prompt: Text("Filter \(models.count) models"))
                     .textFieldStyle(.plain)
             }
@@ -154,9 +154,9 @@ struct CloudProviderSettings: View {
                 }
             }
             if matches.count > shown.count {
-                Text("\(matches.count - shown.count) more · type to narrow it down").font(.caption).foregroundStyle(.secondary)
+                Text("\(matches.count - shown.count) more · type to narrow it down").font(.caption).foregroundStyle(Ink.soft)
             } else if matches.isEmpty {
-                Text("No models match “\(filter)”").font(.caption).foregroundStyle(.secondary)
+                Text("No models match “\(filter)”").font(.caption).foregroundStyle(Ink.soft)
             }
         }
     }
@@ -282,11 +282,11 @@ struct CLIProviderSettings: View {
             ProgressView().controlSize(.small)
         } else {
             switch availability {
-            case .ready?: Label("Signed in", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-            case .signedOut?: Label("Not signed in", systemImage: "person.crop.circle.badge.exclamationmark").foregroundStyle(.orange)
-            case .outdated?: Label("Needs an update", systemImage: "arrow.down.circle.fill").foregroundStyle(.orange)
-            case .checkFailed?: Label("Couldn't check", systemImage: "questionmark.circle").foregroundStyle(.secondary)
-            default: Label("Not installed", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            case .ready?: Label("Signed in", systemImage: "checkmark.circle.fill").foregroundStyle(Ink.good)
+            case .signedOut?: Label("Not signed in", systemImage: "person.crop.circle.badge.exclamationmark").foregroundStyle(Ink.warn)
+            case .outdated?: Label("Needs an update", systemImage: "arrow.down.circle.fill").foregroundStyle(Ink.warn)
+            case .checkFailed?: Label("Couldn't check", systemImage: "questionmark.circle").foregroundStyle(Ink.soft)
+            default: Label("Not installed", systemImage: "exclamationmark.triangle.fill").foregroundStyle(Ink.warn)
             }
         }
     }
@@ -309,7 +309,7 @@ struct CLIProviderSettings: View {
             Button("Check Again") { check(rescan: true) }
                 .help("\(tool.command) didn't answer the status check. Questions still go to it, so any real problem shows up there.")
         case .ready?:
-            Button("Check Again") { check(rescan: true) }.buttonStyle(.borderless).foregroundStyle(.secondary)
+            Button("Check Again") { check(rescan: true) }.buttonStyle(.borderless).foregroundStyle(Ink.soft)
         case nil:
             EmptyView()
         }
@@ -346,7 +346,7 @@ private struct ModelChoiceRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.name ?? model.id).font(.system(size: 12.5, weight: chosen ? .semibold : .regular))
                     if model.name != nil {
-                        Text(model.id).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(.secondary)
+                        Text(model.id).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Ink.soft)
                     }
                 }
                 Spacer()

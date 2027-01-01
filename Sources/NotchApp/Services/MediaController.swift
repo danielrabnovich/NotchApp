@@ -218,6 +218,7 @@ extension NSImage {
         var h: CGFloat = 0, s: CGFloat = 0, v: CGFloat = 0, a: CGFloat = 0
         c.usingColorSpace(.sRGB)?.getHue(&h, saturation: &s, brightness: &v, alpha: &a)
         if s < 0.12 { return NSColor(white: 0.92, alpha: 1) }
-        return NSColor(hue: h, saturation: min(1, max(s, 0.45)), brightness: max(v, 0.85), alpha: 1)
+        // A deep blue is dark at any brightness: lifted until lyrics in it read.
+        return Ink.onBlack(NSColor(hue: h, saturation: min(1, max(s, 0.45)), brightness: max(v, 0.85), alpha: 1))
     }
 }

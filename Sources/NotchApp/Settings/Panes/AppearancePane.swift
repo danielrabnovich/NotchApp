@@ -97,7 +97,7 @@ private struct GlassSlider: View {
                     Button(level.label) { withAnimation(.easeOut(duration: 0.15)) { set(level.stop) } }
                         .buttonStyle(.plain)
                         .font(.caption)
-                        .foregroundStyle(abs(amount - level.stop) < 0.01 ? .primary : .secondary)
+                        .foregroundStyle(abs(amount - level.stop) < 0.01 ? Color.primary : Ink.soft)
                         .fixedSize()
                         .position(x: x(for: i, width: geo.size.width), y: 7)
                 }
@@ -152,7 +152,7 @@ private struct ThemeSection: View {
                     VStack(alignment: .leading) {
                         Text(theme.name).lineLimit(1)
                         Text([theme.album ? "Album art" : theme.accent, theme.glass ? "Glass" : "Black", theme.style.capitalized].joined(separator: " · "))
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(Ink.soft)
                     }
                     Spacer()
                     Button("Apply") { theme.apply(to: settings) }
@@ -172,7 +172,7 @@ private struct ThemeSection: View {
                 }.disabled(trimmed.isEmpty || store.themes.contains { $0.name.lowercased() == trimmed.lowercased() })
             }
         } header: { Text("Themes") } footer: {
-            Text("Save your current color, material, shadow and motion settings. Type theme in Search to switch.")
+            FooterText("Save your current color, material, shadow and motion settings. Type theme in Search to switch.")
         }
         .alert("Delete this theme?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { theme in
             Button("Delete", role: .destructive) { store.themes.removeAll { $0.id == theme.id } }

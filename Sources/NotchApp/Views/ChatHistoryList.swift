@@ -71,7 +71,7 @@ struct ChatHistoryList: View {
                     ForEach(days, id: \.title) { day in
                         Text(day.title)
                             .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.45))
+                            .foregroundStyle(.white.opacity(0.55))
                             .padding(.horizontal, 10)
                             .padding(.top, 10)
                             .padding(.bottom, 4)
@@ -109,7 +109,7 @@ struct ChatHistoryList: View {
             if query.isEmpty {
                 Text("Questions answered in Search and chats you have here are kept in this list.")
                     .font(.system(size: 11.5))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.55))
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 260)
             }
@@ -177,7 +177,7 @@ struct ChatHistoryRow: View {
                     Spacer(minLength: 8)
                     Text(when)
                         .font(.system(size: 11).monospacedDigit())
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(.white.opacity(0.55))
                         .fixedSize()
                         // The delete button takes its place under the pointer.
                         .opacity(hovering ? 0 : 1)

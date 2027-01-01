@@ -152,7 +152,14 @@ final class AppSettings: ObservableObject {
     /// Glass only where the system can draw it, and not in Low Power Mode: the glass is a live
     /// blur and bend of the screen behind it, redrawn by the window server with everything that
     /// moves under it, so the notch goes plain black until the Mac has power to spare again.
-    var usesGlass: Bool { notchMaterial == .glass && NotchMaterial.isAvailable && !lowPower && !RemoteSwitches.isOff(.glass) }
+    /// Nor with Reduce Transparency or Increase Contrast on: both ask for words on something solid.
+    var usesGlass: Bool { notchMaterial == .glass && NotchMaterial.isAvailable && !lowPower && !wantsSolid && !RemoteSwitches.isOff(.glass) }
+    @Published private(set) var wantsSolid = AppSettings.systemWantsSolid
+    private static var systemWantsSolid: Bool {
+        let w = NSWorkspace.shared
+        return w.accessibilityDisplayShouldReduceTransparency || w.accessibilityDisplayShouldIncreaseContrast
+    }
+    func readAccessibility() { if wantsSolid != Self.systemWantsSolid { wantsSolid = Self.systemWantsSolid } }
     @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     func setLowPower(_ on: Bool) { if lowPower != on { lowPower = on } }
     @Published var haptics: Bool { didSet { defaults.set(haptics, forKey: "haptics") } }
@@ -756,7 +763,7 @@ final class AppSettings: ObservableObject {
     func accent(for media: MediaController) -> Color {
         switch accentMode {
         case .albumArt: Color(nsColor: media.hasTrack ? media.accentColor : .white)
-        case .custom: customAccent
+        case .custom: Ink.onBlack(customAccent)
         }
     }
 

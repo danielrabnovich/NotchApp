@@ -711,11 +711,11 @@ struct NotchPillButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .font(.system(size: height < 24 ? 10.5 : 11.5, weight: primary ? .semibold : .medium))
-                .foregroundStyle(.white.opacity(primary ? 1 : 0.88))
+                .foregroundStyle(primary ? Ink.onAccent : .white.opacity(0.88))
                 .fixedSize()
                 .padding(.horizontal, height < 24 ? 9 : 12)
                 .frame(height: height)
-                .background(Capsule().fill(primary ? AnyShapeStyle(ActionColor.fill.opacity(hovering ? 1 : 0.9))
+                .background(Capsule().fill(primary ? AnyShapeStyle(ActionColor.fill.opacity(hovering ? 0.88 : 1))
                                                    : AnyShapeStyle(.white.opacity(hovering ? 0.18 : 0.12))))
                 .scaleEffect(configuration.isPressed ? 0.96 : 1)
                 .animation(Motion.small.animation, value: configuration.isPressed)
@@ -816,11 +816,11 @@ struct SendButton: View {
             ZStack {
                 Circle().fill(enabled || sending ? AnyShapeStyle(ActionColor.fill) : AnyShapeStyle(.white.opacity(0.12)))
                 if sending {
-                    ProgressView().controlSize(.mini).tint(.white)
+                    ProgressView().controlSize(.mini).tint(Ink.onAccent)
                 } else {
                     Image(systemName: "arrow.up")
                         .font(.system(size: size * 0.5, weight: .bold))
-                        .foregroundStyle(.white.opacity(enabled ? 1 : 0.35))
+                        .foregroundStyle(enabled ? Ink.onAccent : .white.opacity(0.35))
                 }
             }
             .frame(width: size, height: size)

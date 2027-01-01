@@ -24,7 +24,7 @@ struct ClipboardView: View {
                         HStack(spacing: 12) {
                             GlyphTile(symbol: "doc.on.clipboard", color: NP.clipboard)
                             Text("What you copy on your Mac shows up here: texts, links and colours, the latest 40. Images, files and passwords stay on the Mac.")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(NP.soft)
                         }
                     }
                 } else {
@@ -39,7 +39,7 @@ struct ClipboardView: View {
                         }
                     }
                     if filtered.isEmpty {
-                        Text("Nothing copied matches “\(search)”.").font(.subheadline).foregroundStyle(.secondary)
+                        Text("Nothing copied matches “\(search)”.").font(.subheadline).foregroundStyle(NP.soft)
                             .frame(maxWidth: .infinity).padding(.top, 20)
                     }
                 }
@@ -60,7 +60,7 @@ struct ClipboardView: View {
 
     private var searchField: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(NP.soft)
             TextField("Search what you copied", text: $search)
                 .focused($searching)
                 .submitLabel(.search)
@@ -221,6 +221,7 @@ struct ClipGrid: View {
 }
 
 private struct ClipCard: View {
+    @Environment(\.colorScheme) private var scheme
     @Environment(AskStore.self) private var asks
     let clip: SyncClip
     let copied: Bool
@@ -243,7 +244,7 @@ private struct ClipCard: View {
                         RoundedRectangle(cornerRadius: NP.radius - 4, style: .continuous).fill(.ultraThinMaterial)
                         Label("Copied", systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(NP.calm)
+                            .foregroundStyle(NP.calm.ink)
                     }
                     .transition(.opacity)
                 }
@@ -270,7 +271,7 @@ private struct ClipCard: View {
                 .overlay(alignment: .bottomLeading) {
                     Text(code.uppercased())
                         .font(.caption.weight(.semibold).monospaced())
-                        .foregroundStyle(Self.readsLight(color) ? Color.black.opacity(0.75) : .white.opacity(0.92))
+                        .foregroundStyle(color.reading(scheme))
                         .lineLimit(1).minimumScaleFactor(0.7)
                         .padding(8)
                 }
@@ -280,7 +281,7 @@ private struct ClipCard: View {
                 Text(url.host(percentEncoded: false)?.replacingOccurrences(of: "www.", with: "") ?? text)
                     .font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(url.path().count > 1 ? url.path() : text)
-                    .font(.caption).foregroundStyle(NP.link).lineLimit(2)
+                    .font(.caption).foregroundStyle(NP.link.ink).lineLimit(2)
             }
         case .code:
             Text(text)
@@ -311,12 +312,12 @@ private struct ClipCard: View {
                 Image(systemName: kind.symbol).foregroundStyle(kind.tint)
                 Text(kind.label).lineLimit(1)
                 Spacer(minLength: 2)
-                if clip.pinned { Image(systemName: "pin.fill").foregroundStyle(NP.now) }
+                if clip.pinned { Image(systemName: "pin.fill").foregroundStyle(NP.now.ink) }
             }
             .font(.caption.weight(.medium))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(NP.soft)
             Text([clip.app, Self.age(clip.date)].compactMap { $0 }.joined(separator: " · "))
-                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                .font(.caption2).foregroundStyle(NP.soft).lineLimit(1)
         }
     }
 
@@ -349,13 +350,6 @@ private struct ClipCard: View {
         }
     }
 
-    static func readsLight(_ color: Color) -> Bool {
-        let c = UIColor(color)
-        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        c.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return 0.299 * r + 0.587 * g + 0.114 * b > 0.6 && a > 0.5
-    }
-
     static func age(_ date: Date) -> String {
         Date().timeIntervalSince(date) < 60 ? "now" : date.formatted(.relative(presentation: .numeric, unitsStyle: .narrow))
     }
@@ -374,15 +368,15 @@ private struct ClipPreview: View {
             } else {
                 Text(clip.text.trimmingCharacters(in: .whitespacesAndNewlines))
                     .font(kind.isCode ? .callout.monospaced() : .body)
-                    .foregroundStyle(kind.isLink ? NP.link : .primary)
+                    .foregroundStyle(kind.isLink ? NP.link.ink : .primary)
                     .lineLimit(16)
             }
             if clip.truncated {
-                Text("Shortened: the full text is on your Mac.").font(.caption).foregroundStyle(.orange)
+                Text("Shortened: the full text is on your Mac.").font(.caption).foregroundStyle(Color.orange.ink)
             }
             Label([clip.app, clip.date.formatted(date: .abbreviated, time: .shortened)].compactMap { $0 }.joined(separator: " · "),
                   systemImage: kind.symbol)
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(NP.soft)
         }
         .padding(18)
         .frame(width: 320, alignment: .leading)
@@ -406,7 +400,7 @@ private struct SendToMac: View {
                 GlyphTile(symbol: "arrow.up.doc.on.clipboard", color: NP.clipboard)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Paste on your Mac").font(.headline)
-                    Text(status).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    Text(status).font(.footnote).foregroundStyle(NP.soft).lineLimit(2)
                         .contentTransition(.opacity)
                 }
                 Spacer(minLength: 8)
@@ -419,7 +413,7 @@ private struct SendToMac: View {
                 }
                 .labelStyle(.iconOnly)
                 .buttonBorderShape(.capsule)
-                .tint(NP.clipboard)
+                .tint(NP.clipboard.ink)
             }
         }
         .animation(.snappy, value: status)

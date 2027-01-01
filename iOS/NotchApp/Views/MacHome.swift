@@ -57,7 +57,7 @@ struct MacHome: View {
             if store.mac == nil { SettingsButton { showSettings = true }.padding(.trailing, NP.side) }
         }
         .refreshable { await sync.syncNow() }
-        .sheet(isPresented: $showSettings) { SettingsSheet().presentationDetents([.medium, .large]) }
+        .sheet(isPresented: $showSettings) { SettingsSheet().presentationDetents([.medium, .large]).presentationBackground(NP.background) }
         .animation(.snappy, value: store.snapshot)
         .animation(.snappy, value: waker.phase)
         // Once it's up and has reported in, the card goes; a failure stays until it's tried again.
@@ -81,7 +81,7 @@ struct SettingsButton: View {
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(NP.soft)
                 .frame(width: 40, height: 40)
         }
         .buttonStyle(.plain)
@@ -101,7 +101,7 @@ private struct NoMac: View {
             VStack(spacing: 6) {
                 Text("Your Mac shows up here").font(.title3.weight(.semibold))
                 Text("In NotchApp on your Mac: Settings › iPhone Link: turn it on, with Show This Mac on iPhone.")
-                    .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.subheadline).foregroundStyle(NP.soft).multilineTextAlignment(.center)
             }
         }
         .padding(.horizontal, 40)
@@ -196,7 +196,7 @@ private struct NowPlaying: View {
                             .symbolEffect(.variableColor.iterative, isActive: isPlaying)
                             .foregroundStyle(isPlaying ? glow : Color.secondary.opacity(0.4))
                     }
-                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(subtitle).font(.subheadline).foregroundStyle(NP.soft).lineLimit(1)
                     HStack(spacing: 0) {
                         transport("backward.fill", .previousTrack, "Previous", size: 20) { skipped -= 1 }
                         Spacer(minLength: 0)
@@ -236,7 +236,7 @@ private struct NowPlaying: View {
     }
 
     /// The cover's own colour for the level, as the notch tints its spectrum; else Music's pink.
-    private var glow: Color { coverColor ?? NP.music }
+    private var glow: Color { (coverColor ?? NP.music).ink }
 
     private func transport(_ symbol: String, _ command: SyncRequest.Command, _ label: String, size: CGFloat,
                            local: @escaping () -> Void) -> some View {
@@ -278,7 +278,7 @@ private struct AgentsSection: View {
                         GlyphTile(symbol: "sparkle", color: Color.secondary.opacity(0.5))
                         Text(mac.agentsOn ? "None running. Hand one a job from Ask, or start Claude Code on the Mac."
                                           : "Agents are off in NotchApp on \(mac.name). Turn them on there to follow Claude Code, Codex and the rest from here.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(NP.soft)
                     }
                 }
             }
@@ -290,10 +290,10 @@ private struct AgentsSection: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(agent.title).font(.body.weight(.medium)).lineLimit(1)
                             Text("\(agent.project) · \(agent.updated.formatted(.relative(presentation: .named)))")
-                                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                                .font(.subheadline).foregroundStyle(NP.soft).lineLimit(1)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(NP.calm)
+                        Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(NP.calm.ink)
                     }
                     .padding(.horizontal, NP.padding)
                     .padding(.vertical, 12)
@@ -317,7 +317,7 @@ private struct AgentPanel: View {
                     AgentTile(tool: agent.tool)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(agent.toolName).font(.headline)
-                        Text(agent.project).font(.subheadline).foregroundStyle(AgentLook.color(agent.tool)).lineLimit(1)
+                        Text(agent.project).font(.subheadline).foregroundStyle(AgentLook.color(agent.tool).ink).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                     trailing
@@ -327,13 +327,13 @@ private struct AgentPanel: View {
                     if agent.asksPermission {
                         Label("Answer this on your Mac", systemImage: "lock.fill")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(NP.soft)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
                             .background(NP.raised, in: .rect(cornerRadius: NP.innerRadius, style: .continuous))
                     }
                 } else {
-                    Text(agent.title).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    Text(agent.title).font(.subheadline).foregroundStyle(NP.soft).lineLimit(2)
                 }
             }
         }
@@ -354,10 +354,10 @@ private struct AgentPanel: View {
         case .working:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
-                Text(agent.updated, style: .timer).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text(agent.updated, style: .timer).font(.subheadline.monospacedDigit()).foregroundStyle(NP.soft)
             }
         case .idle:
-            Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(NP.calm)
+            Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(NP.calm.ink)
         }
     }
 }
@@ -609,7 +609,7 @@ private struct BigControl: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
                     Text(status)
-                        .font(.footnote.monospacedDigit()).foregroundStyle(on ? color : .secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(on ? color.ink : NP.soft)
                         .lineLimit(2, reservesSpace: true)
                         .contentTransition(.numericText())
                 }
@@ -687,7 +687,7 @@ private struct SmallControlLabel: View {
                 .contentTransition(.symbolEffect(.replace))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(status).font(.caption).foregroundStyle(on ? color : .secondary).lineLimit(1).minimumScaleFactor(0.85)
+                Text(status).font(.caption).foregroundStyle(on ? color.ink : NP.soft).lineLimit(1).minimumScaleFactor(0.85)
                     .contentTransition(.opacity)
             }
             Spacer(minLength: 0)
@@ -721,10 +721,10 @@ private struct UsagePanel: View {
                     Text(total, format: .currency(code: "USD"))
                         .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
                         .contentTransition(.numericText())
-                    Text("API value").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    Text("API value").font(.subheadline.weight(.semibold)).foregroundStyle(NP.soft)
                     Spacer()
                     Text(tokens.formatted(.number.notation(.compactName)) + " tokens")
-                        .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.footnote.monospacedDigit()).foregroundStyle(NP.soft)
                 }
                 if let hours, hours.count > 1 {
                     UsageBars(values: hours)
@@ -735,7 +735,7 @@ private struct UsagePanel: View {
                         UsageRow(tool: tool, share: total > 0 ? tool.cost / total : 0)
                     }
                 }
-                Text("At list prices, as your Mac counts them.").font(.caption).foregroundStyle(.tertiary)
+                Text("At list prices, as your Mac counts them.").font(.caption).foregroundStyle(NP.soft)
             }
         }
     }
@@ -752,7 +752,7 @@ private struct UsageBars: View {
                 HStack(alignment: .bottom, spacing: 3) {
                     ForEach(values.indices, id: \.self) { i in
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(Color.purple.opacity(i == values.count - 1 ? 1 : 0.5))
+                            .fill(Color.purple.opacity(i == values.count - 1 ? 1 : 0.75))
                             .frame(height: peak > 0 ? max(2, geo.size.height * values[i] / peak) : 2)
                     }
                 }
@@ -763,7 +763,7 @@ private struct UsageBars: View {
                 Spacer()
                 Text("Now")
             }
-            .font(.caption2.weight(.medium)).foregroundStyle(.tertiary)
+            .font(.caption2.weight(.medium)).foregroundStyle(NP.soft)
         }
         .accessibilityHidden(true)
     }
@@ -783,7 +783,7 @@ private struct UsageRow: View {
                         let api = tool.planIsAPI == true
                         Text(plan)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(api ? Color.orange : .secondary)
+                            .foregroundStyle(api ? Color.orange.ink : NP.soft)
                             .padding(.horizontal, 6).padding(.vertical, 2)
                             .background((api ? Color.orange.opacity(0.15) : NP.hairline), in: .capsule)
                             .lineLimit(1)
@@ -795,9 +795,9 @@ private struct UsageRow: View {
                 }
                 ThinBar(value: max(0.02, share), color: AgentLook.color(tool.tool))
                 HStack(spacing: 6) {
-                    Text(detail).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(.caption.monospacedDigit()).foregroundStyle(NP.soft).lineLimit(1)
                     Spacer(minLength: 4)
-                    if let roi { Text(roi).font(.caption.weight(.semibold)).foregroundStyle(NP.calm).layoutPriority(1) }
+                    if let roi { Text(roi).font(.caption.weight(.semibold)).foregroundStyle(NP.calm.ink).layoutPriority(1) }
                 }
             }
         }
