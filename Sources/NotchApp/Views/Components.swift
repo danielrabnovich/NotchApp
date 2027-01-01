@@ -635,13 +635,29 @@ extension View {
     }
 }
 
+/// A shortcut's keys as text. The font draws ↩ a tenth of its size higher than ⌘, ⌥, ⇧ and the letters,
+/// which shows in a small key: it's brought down level with them.
+struct KeyText: View {
+    let text: String
+    let size: CGFloat
+
+    var body: some View {
+        text.reduce(Text(verbatim: "")) { all, key in
+            all + (key == "↩" ? Text(verbatim: "↩").baselineOffset(-size * 0.11) : Text(verbatim: String(key)))
+        }
+        // Lowering it makes the line taller, and centring that takes half of it back.
+        .offset(y: text.contains("↩") ? size * 0.055 : 0)
+        .accessibilityLabel(text)
+    }
+}
+
 /// A small keyboard key, for shortcut hints ("↩", "⌃⌥G").
 struct KeyCap: View {
     let text: String
     var onAccent = false
 
     var body: some View {
-        Text(text)
+        KeyText(text: text, size: 10)
             .font(.system(size: 10, weight: .semibold, design: .rounded))
             .foregroundStyle(.white.opacity(onAccent ? 0.95 : 0.55))
             .padding(.horizontal, 5)

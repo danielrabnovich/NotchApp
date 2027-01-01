@@ -655,7 +655,7 @@ private struct PaneShortcuts: View {
                 ForEach(actions) { action in
                     if let combo = HotKeys.combo(for: action) {
                         Button { SettingsRouter.shared.pane = .shortcuts } label: {
-                            Text(combo.display)
+                            KeyText(text: combo.display, size: 11.5)
                                 .font(.system(size: 11.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .padding(.horizontal, 7)

@@ -47,7 +47,7 @@ struct PlanView: View {
                 Button { apply(plan) } label: {
                     HStack(spacing: 6) {
                         Text(applyTitle)
-                        Text("↩").opacity(0.45)
+                        KeyText(text: "↩", size: 11.5).opacity(0.45)
                     }
                 }
                 .buttonStyle(NotchPillButtonStyle(primary: true))

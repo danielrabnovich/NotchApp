@@ -339,7 +339,7 @@ private struct KeyRecorder: View {
                         Text(held.isEmpty ? "Type Shortcut" : held)
                             .foregroundStyle(held.isEmpty ? .secondary : .primary)
                     } else if let combo {
-                        Text(combo.display)
+                        KeyText(text: combo.display, size: 12)
                     } else {
                         Text("None").foregroundStyle(.secondary)
                     }

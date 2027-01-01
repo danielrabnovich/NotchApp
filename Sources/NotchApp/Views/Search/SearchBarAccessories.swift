@@ -145,7 +145,7 @@ struct RambleView: View {
                     .buttonStyle(NotchPillButtonStyle(height: 26))
                     .disabled(ramble.wordCount == 0)
                 Button { ramble.turnIntoTasks() } label: {
-                    HStack(spacing: 6) { Text("Turn into Tasks"); Text("⌘↩").opacity(0.5) }
+                    HStack(spacing: 6) { Text("Turn into Tasks"); KeyText(text: "⌘↩", size: 11.5).opacity(0.5) }
                 }
                 .buttonStyle(NotchPillButtonStyle(primary: true, height: 26))
                 .keyboardShortcut(.return, modifiers: .command)
