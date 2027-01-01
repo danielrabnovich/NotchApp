@@ -74,11 +74,13 @@ public enum DrawnCards {
         // Punctuation matters to these, and not to the rest.
         let raw = text.lowercased().trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "?"))
             .replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "what's ", with: "").replacingOccurrences(of: "what is ", with: "")
-        if let card = plot(raw) ?? colour(raw, q) ?? percent(raw, facts) ?? loan(raw, facts) ?? times(raw, facts) { return card }
+        let worded = raw.replacingOccurrences(of: #" ?\bpercent(age)?\b"#, with: "%", options: .regularExpression)
+        if let card = plot(raw) ?? colour(raw, q) ?? percent(worded, facts) ?? share(worded, facts) ?? loan(raw, facts) { return card }
         if let card = chance(q, raw, facts) ?? bits(raw) ?? morse(raw) ?? year(q, facts) ?? mac(q, facts) { return card }
         // "1:30" keeps its colon.
         let asked = text.lowercased().filter { !"'’?,.!".contains($0) }.split(separator: " ").joined(separator: " ")
-        return day(asked, facts) ?? sleep(raw, q, facts) ?? cities(raw, facts) ?? sun(q, facts) ?? moon(q, facts) ?? weather(q, facts)
+        return day(asked, facts) ?? sleep(raw, q, facts) ?? difference(q, facts) ?? cities(raw, facts) ?? sun(q, facts) ?? moon(q, facts) ?? weather(q, facts)
+            ?? equation(raw) ?? sum(worded, facts)
     }
 
     // MARK: - Helpers
@@ -155,17 +157,84 @@ public enum DrawnCards {
         return DrawnCard(shown(value), detail, share, .teal, copy: plain(value, facts, grouping: false))
     }
 
-    private static func times(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
-        guard let m = groups(#"^(\d{1,2})\s*(?:x|×|\*|times)\s*(\d{1,2})$"#, q), let a = Int(m[0]), let b = Int(m[1]),
-              (2...50).contains(a), (2...50).contains(b) else { return nil }
-        return DrawnCard(plain(Double(a * b), facts), "\(a) rows of \(b)", .array(rows: a, columns: b), .teal, copy: "\(a * b)")
+    /// Any other sum.
+    private static func sum(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
+        guard let sum = Sum(typing: q, locale: facts.locale) else { return nil }
+        return DrawnCard(sum.title, sum.detail, sum.picture, .teal, copy: sum.finished ? sum.copy : nil)
     }
 
-    private static func plot(_ q: String) -> DrawnCard? {
+    /// "80 is what percent of 240", "percent change from 50 to 75", "increase 50 by 10%".
+    private static func share(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
+        let n = #"[$€£]?(\d[\d,]*(?:\.\d+)?)"#
+        func value(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: "")) }
+        if let m = groups("^\(n) is what ?% of \(n)$", q) ?? groups("^what ?% is \(n) of \(n)$", q) ?? groups("^what ?% of \(n) is \(n)$", q).map({ [$0[1], $0[0]] }),
+           let part = value(m[0]), let all = value(m[1]), all > 0 {
+            let p = part / all * 100
+            return DrawnCard(plain(p, facts) + "%", "\(plain(part, facts)) of \(plain(all, facts))", .pie(min(1, p / 100), 0xFF6A3D, 0x3E8F87), .teal, copy: plain(p, facts, grouping: false) + "%")
+        }
+        if let m = groups("^(?:% |what(?:'s| is) the % )?(?:change|increase|decrease|difference) (?:from|between) \(n) (?:to|and) \(n)$", q), let from = value(m[0]), let to = value(m[1]), from > 0 {
+            let p = (to - from) / from * 100
+            return DrawnCard((p > 0 ? "+" : p < 0 ? "−" : "") + plain(abs(p), facts) + "%", "\(plain(from, facts)) to \(plain(to, facts)) · \(plain(abs(to - from), facts)) \(p < 0 ? "less" : "more")",
+                             p < 0 ? .parts([from], taken: from - to) : .parts([from, to - from], taken: 0), .teal, copy: plain(p, facts, grouping: false) + "%")
+        }
+        if let m = groups("^(increase|raise|decrease|reduce|lower) ([$€£]?\\d[\\d,]*(?:\\.\\d+)?) by (\\d[\\d.]*) ?%$", q) {
+            return sum("\(m[1]) \(["increase", "raise"].contains(m[0]) ? "+" : "-") \(m[2])%", facts)
+        }
+        return nil
+    }
+
+    /// "2x + 3 = 11", "solve x^2 - 4 = 0", and a formula of x by itself.
+    private static func equation(_ q: String) -> DrawnCard? {
+        var s = q, asked = false
+        for start in ["solve for x ", "solve for x: ", "solve "] where s.hasPrefix(start) { s.removeFirst(start.count); asked = true; break }
+        let sides = s.split(separator: "=", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        // By itself it has to look like one: "x^2 - 4", "2x + 1", "sin(x)", not "x-15" or "x men".
+        let looks = sides[0].range(of: #"x ?\^|\dx ?[+*/-] ?\d|\d ?[+*/-] ?\d*x\b|(sin|cos|tan|log|ln|sqrt|abs|exp)\(.*x|\dx$"#, options: .regularExpression) != nil
+        guard looks || asked, sides.count <= 2 else { return nil }
+        if sides.count == 1 || sides[1].isEmpty {
+            guard sides.count == 2 || sides[0].range(of: #"[\^+*/-]|\("#, options: .regularExpression) != nil else { return nil }
+            return plot("y = " + sides[0])
+        }
+        guard let f = Formula(typing: "(\(sides[0]))-(\(sides[1]))") else { return nil }
+        // A line or a parabola has its answers worked out; anything else is looked for near nought.
+        let c = f(0), a = (f(1) + f(-1)) / 2 - c, b = (f(1) - f(-1)) / 2
+        let isPolynomial = [2.7, -3.3, 7.1].allSatisfy { abs(a * $0 * $0 + b * $0 + c - f($0)) < 1e-6 * max(1, abs(f($0))) }
+        var roots: [Double] = []
+        if isPolynomial {
+            if abs(a) < 1e-12 { if abs(b) > 1e-12 { roots = [-c / b] } } else {
+                let d = b * b - 4 * a * c
+                if abs(d) < 1e-12 { roots = [-b / (2 * a)] } else if d > 0 { roots = [(-b - d.squareRoot()) / (2 * a), (-b + d.squareRoot()) / (2 * a)].sorted() }
+            }
+        } else {
+            let n = 4000
+            func x(_ i: Int) -> Double { -20 + 40 * Double(i) / Double(n) }
+            for i in 0..<n where roots.count < 7 {
+                var (low, high) = (x(i), x(i + 1))
+                if f(low) == 0 { roots.append(low); continue }
+                guard f(low).isFinite, f(high).isFinite, f(low) * f(high) < 0 else { continue }
+                for _ in 0..<50 { let mid = (low + high) / 2; if f(low) * f(mid) <= 0 { high = mid } else { low = mid } }
+                if abs(f(low)) < 1e-3 { roots.append(low) }
+            }
+        }
+        func short(_ v: Double) -> String { String(format: "%.4f", abs(v) < 5e-5 ? 0 : v).replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression).replacingOccurrences(of: "-", with: "−") }
+        let furthest = roots.map(abs).max() ?? 0
+        guard let card = plot("y = (\(sides[0]))-(\(sides[1]))", wide: isPolynomial || !f.isPeriodic ? max(5, furthest * 1.4) : nil) else { return nil }
+        let title = roots.isEmpty ? (isPolynomial ? "No real answer" : "None from −20 to 20") : roots.count > 3 ? "\(roots.count > 6 ? "Many" : "\(roots.count)") answers" : "x = " + roots.map(short).joined(separator: " or ")
+        let detail = "\(pretty(sides[0])) = \(pretty(sides[1]))" + (roots.count > 3 ? " · x = \(roots.sorted { abs($0) < abs($1) }.prefix(3).sorted().map(short).joined(separator: ", ")) …" : "")
+        return DrawnCard(title, detail, card.picture, .slate, copy: roots.isEmpty || roots.count > 3 ? nil : roots.map { short($0).replacingOccurrences(of: "−", with: "-") }.joined(separator: ", "))
+    }
+
+    private static func pretty(_ formula: String) -> String {
+        formula.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "^2", with: "²").replacingOccurrences(of: "^3", with: "³").replacingOccurrences(of: "*", with: "·")
+            .replacingOccurrences(of: "pi", with: "π").replacingOccurrences(of: "+", with: " + ").replacingOccurrences(of: "-", with: " − ")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    private static func plot(_ q: String, wide asked: Double? = nil) -> DrawnCard? {
         let starts = ["y = ", "y =", "y=", "f(x) = ", "f(x) =", "f(x)=", "plot y = ", "plot y=", "plot ", "graph y = ", "graph y=", "graph of ", "graph "]
         guard let start = starts.filter({ q.hasPrefix($0) }).max(by: { $0.count < $1.count }) else { return nil }
         guard let f = Formula(typing: String(q.dropFirst(start.count))) else { return nil }
-        let wide = f.isPeriodic ? 2 * Double.pi : 5, n = 240
+        let wide = asked ?? (f.isPeriodic ? 2 * Double.pi : 5), n = 240
         let ys = (0...n).map { f(-wide + 2 * wide * Double($0) / Double(n)) }
         let real = ys.filter(\.isFinite).sorted()
         guard real.count > 8 else { return nil }
@@ -184,12 +253,9 @@ public enum DrawnCards {
             }
             zeros.append(short(-wide + 2 * wide * (Double(i) + at) / Double(n)))
         }
-        let pretty = f.text.replacingOccurrences(of: "^2", with: "²").replacingOccurrences(of: "^3", with: "³").replacingOccurrences(of: "*", with: "·")
-            .replacingOccurrences(of: "pi", with: "π").replacingOccurrences(of: "+", with: " + ").replacingOccurrences(of: "-", with: " − ")
-            .trimmingCharacters(in: .whitespaces)
         let range = f.isPeriodic ? "From −2π to 2π" : "From −5 to 5"
         let crossing = zeros.isEmpty ? "never zero" : zeros.count > 3 ? "zero \(zeros.count) times" : "zero at " + zeros.joined(separator: ", ").replacingOccurrences(of: "-", with: "−")
-        return DrawnCard("y = " + pretty, "\(range) · \(crossing)", .plot(points, zero: -low / (high - low)), .slate)
+        return DrawnCard("y = " + pretty(f.text), "\(range) · \(crossing)", .plot(points, zero: -low / (high - low)), .slate)
     }
 
     private static func loan(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
@@ -268,6 +334,7 @@ public enum DrawnCards {
     }
 
     private static func bits(_ q: String) -> DrawnCard? {
+        let q = groups(#"^(0x[0-9a-f]+|0b[01]+)$"#, q).map { $0[0] + " in decimal" } ?? q
         guard let m = groups(#"^(0x[0-9a-f]+|0b[01]+|\d{1,10}|[01]{4,32}|[0-9a-f]{2,8})\s+(?:in|to|as)\s+(binary|hex|hexadecimal|decimal)$"#, q) else { return nil }
         let to = m[1]
         let value: UInt64? = if m[0].hasPrefix("0x") { UInt64(m[0].dropFirst(2), radix: 16) }
@@ -319,6 +386,8 @@ public enum DrawnCards {
             let words = ["two": 2, "three": 3, "four": 4, "five": 5, "six": 6]
             return dice(words[m[0]] ?? Int(m[0]) ?? (q.hasSuffix("dice") && m[0].isEmpty ? 2 : 1), sides: 6, pick, facts)
         }
+        let q = ["random number", "a random number", "pick a number", "pick a random number", "give me a random number"].contains(q)
+            || groups(#"^random number (b|be|bet|betw|betwe|betwee|between)(?: \d{1,6}(?: (?:a|an|and))?)?$"#, q) != nil ? "random number between 1 and 100" : q
         if let m = groups(#"^(?:pick |give me |choose )?(?:a |an )?(?:random )?number (?:between |from )?(\d{1,6})(?: and | to | )(\d{1,6})$"#, q),
            let a = Int(m[0]), let b = Int(m[1]), a < b {
             let i = pick(b - a + 1)
@@ -348,13 +417,13 @@ public enum DrawnCards {
 
     private static func mac(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
         func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file).locale(facts.locale)) }
-        if ["battery", "battery level", "battery life", "battery left", "how much battery", "how much battery is left", "how much battery do i have"].contains(q) {
+        if ["battery", "battery level", "battery life", "battery left", "how much battery", "how much battery is left", "how much battery do i have", "how much battery do i have left", "battery percentage", "battery status"].contains(q) {
             guard let b = facts.battery() else { return nil }
             let left = b.minutes.map { b.charging ? "full in \(length($0))" : "about \(length($0)) left" }
             let detail = b.charging ? ["Charging", left].compactMap { $0 }.joined(separator: " · ") : b.level >= 100 && left == nil ? "Full" : left.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? "On battery"
             return DrawnCard("\(b.level)%", detail, .cell(Double(b.level) / 100, charging: b.charging), b.level <= 20 && !b.charging ? .red : .green)
         }
-        if ["storage", "disk space", "free space", "how much storage", "how much space is left", "how much disk space", "how much storage do i have", "storage left"].contains(q) {
+        if groups(#"^(?:how much )?(?:free |disk |storage |drive |mac )*(storage|disk space|free space|space)(?: (?:do i have|is|left|free|available|remaining|on my mac|on this mac))*$"#, q) != nil, q != "space", q != "how much space" {
             guard let s = facts.storage(), s.total > 0 else { return nil }
             let used = Double(s.total - s.free) / Double(s.total)
             return DrawnCard("\(size(s.free)) free", "\(size(s.total - s.free)) of \(size(s.total)) used", .pie(1 - used, 0x4E628C, 0xBFD0FF), used > 0.9 ? .red : .slate)
@@ -397,7 +466,7 @@ public enum DrawnCards {
 
     private static func day(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
         let patterns = [#"^(?:am i|are we) (?:free|busy|available)(?: (?:on|this))?(?: ([a-z]+))?(?: at (.+)| at?)?$"#, #"^(?:when am i free|free time|my free time)(?: on)?(?: ([a-z]+))?$"#,
-                        #"^my (?:day|schedule|calendar|agenda)(?: on| for)?(?: ([a-z]+))?$"#, #"^(?:whats on|what do i have|what have i got|hows my day|how busy am i)(?: on)?(?: ([a-z]+))?$"#,
+                        #"^my (?:day|schedule|calendar|agenda)(?: on| for)?(?: ([a-z]+))?$"#, #"^(?:whats on(?: my (?:calendar|schedule|agenda))?(?: for)?|what do i have|what have i got|hows my day|how busy am i)(?: on)?(?: ([a-z]+))?$"#,
                         #"^(today|tomorrow)s (?:schedule|calendar|agenda|meetings)$"#]
         guard let m = patterns.lazy.compactMap({ groups($0, q) }).first else { return nil }
         // "what's on netflix" isn't a day, and "what's on" alone isn't a question yet.
@@ -449,6 +518,9 @@ public enum DrawnCards {
     // MARK: - Sleep
 
     private static func sleep(_ raw: String, _ q: String, _ facts: LiveFacts) -> DrawnCard? {
+        if ["what time should i go to bed", "when should i go to bed", "what time should i sleep", "when should i sleep", "what time should i go to sleep", "when should i go to sleep"].contains(q) {
+            return DrawnCard("When do you get up?", "Add “to wake up at 7”", .moons(5), .night)
+        }
         let cal = facts.calendar, midnight = cal.startOfDay(for: facts.now)
         func time(_ minutes: Int) -> String { facts.time(midnight.addingTimeInterval(Double((minutes % 1440 + 1440) % 1440) * 60)) }
         let waking = #"^(?:(?:if|when) i (?:have to |need to |want to )?(?:wake|get) up at|if i wake at|wake up at|wake at|bedtime for|bedtime if i wake(?: up)? at|(?:when|what time) should i (?:go to )?(?:sleep|bed) (?:to|if i|for) (?:wake|get)(?: up)?(?: at)?) (.+)$"#
@@ -470,19 +542,39 @@ public enum DrawnCards {
 
     // MARK: - Meeting across cities
 
+    private static func zone(_ name: String, _ facts: LiveFacts) -> (name: String, zone: TimeZone)? {
+        let name = Places.fold(name)
+        if let place = facts.places?.named(name), let zone = facts.zoneNamed(name) ?? TimeZone(identifier: place.zone) { return (place.name, zone) }
+        return facts.zoneNamed(name).map { (name.count <= 4 ? name.uppercased() : name.capitalized, $0) }
+    }
+
+    /// "time difference tokyo london", "… between tokyo and london", "… with tokyo".
+    private static func difference(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
+        guard let said = groups(#"^(?:whats the |what is the )?time(?: zone)? difference (?:between |from |with |to |in |of )?(.+)$"#, q)?.first else { return nil }
+        let words = said.split(separator: " ").map(String.init).filter { !["and", "to", "vs", "here", "from"].contains($0) }
+        var ends: [(name: String, zone: TimeZone)] = []
+        if let one = zone(words.joined(separator: " "), facts) { ends = [one, ("here", facts.home)] }
+        for i in 1..<max(1, words.count) where ends.isEmpty {
+            if let a = zone(words[..<i].joined(separator: " "), facts), let b = zone(words[i...].joined(separator: " "), facts) { ends = [a, b] }
+        }
+        guard ends.count == 2 else { return nil }
+        func offset(_ z: TimeZone) -> Int { z.secondsFromGMT(for: facts.now) }
+        let gap = (offset(ends[0].zone) - offset(ends[1].zone)) / 60
+        let faces = ends.map { ((Int(facts.now.timeIntervalSince1970) + offset($0.zone)) % 86_400 + 86_400) % 86_400 }
+        let title = gap == 0 ? "No difference" : length(abs(gap))
+        let times = "\(facts.time(facts.now, in: ends[0].zone)) and \(facts.time(facts.now, in: ends[1].zone)) now"
+        return DrawnCard(title, gap == 0 ? times : "\(ends[0].name) is \(gap > 0 ? "ahead of" : "behind") \(ends[1].name) · \(times)", .clocks(faces), .night, copy: title)
+    }
+
     private static func cities(_ raw: String, _ facts: LiveFacts) -> DrawnCard? {
         guard let places = facts.places else { return nil }
         let time = #"(\d{1,2}(?::\d{2})?\s?(?:am|pm)|\d{1,2}:\d{2}|noon|midday|midnight)"#
-        func zone(_ name: String) -> (name: String, zone: TimeZone)? {
-            let name = Places.fold(name)
-            if let place = places.named(name), let zone = facts.zoneNamed(name) ?? TimeZone(identifier: place.zone) { return (place.name, zone) }
-            return facts.zoneNamed(name).map { (name.count <= 4 ? name.uppercased() : name.capitalized, $0) }
-        }
-        let raw = raw.replacingOccurrences(of: " in?$", with: "", options: .regularExpression)
+        func zone(_ name: String) -> (name: String, zone: TimeZone)? { Self.zone(name, facts) }
+        let raw = raw.replacingOccurrences(of: "( in?|(?<! in) to?)$", with: "", options: .regularExpression)
         var minutes: Int?, from = ("here", facts.home), list = ""
         if let m = groups("^(?:meeting at |call at |at )?\(time)(?: here| my time)? in (.+)$", raw) {
             (minutes, list) = (clockTime(m[0], loose: false), m[1])
-        } else if let m = groups("^(?:meeting at |call at |at )?\(time) (.+?)(?: time)?(?: in (.+))?$", raw), let there = zone(m[1]) {
+        } else if let m = groups("^(?:meeting at |call at |at )?\(time) (.+?)(?: time)?(?: (?:in|to) (.+))?$", raw), let there = zone(m[1]) {
             (minutes, from, list) = (clockTime(m[0], loose: false), there, m[2])
         }
         guard let minutes else { return nil }
@@ -575,6 +667,13 @@ public enum DrawnCards {
         guard let m = groups(#"^(?:whats the |hows the |what is the |how is the )?(?:weather|forecast)(?: (.+))?$"#, q) else { return nil }
         var words = m[0].split(separator: " ").map(String.init)
         var offset = 0
+        // The weekend is its Saturday, or today once it's here.
+        if words.last == "weekend" {
+            words.removeLast()
+            if words.last == "the" || words.last == "this" { words.removeLast() }
+            if words.last == "for" || words.last == "on" { words.removeLast() }
+            words.append([1, 7].contains(facts.calendar.component(.weekday, from: facts.now)) ? "today" : "saturday")
+        }
         if words.count != 1 || words[0] != "in", let last = words.last, last != "in", let found = dayOffset(last, facts),
            words.count == 1 || last.count > 2 || facts.places?.named(words.drop { $0 == "in" || $0 == "for" }.joined(separator: " ")) == nil {
             (offset, words) = (found, words.dropLast())

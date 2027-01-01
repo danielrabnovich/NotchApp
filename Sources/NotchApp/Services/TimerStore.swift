@@ -43,7 +43,7 @@ final class TimerStore: ObservableObject {
     let clock = TimerClock()
 
     @Published var mode: Mode { didSet { defaults.set(mode.rawValue, forKey: "timer.mode") } }
-    @Published var timerMinutes: Int { didSet { defaults.set(timerMinutes, forKey: "timer.minutes") } }
+    @Published var timerMinutes: Int { didSet { trim = 0; defaults.set(timerMinutes, forKey: "timer.minutes") } }
     @Published var focusMinutes: Int { didSet { defaults.set(focusMinutes, forKey: "timer.focus") } }
     @Published var shortBreakMinutes: Int { didSet { defaults.set(shortBreakMinutes, forKey: "timer.shortBreak") } }
     @Published var longBreakMinutes: Int { didSet { defaults.set(longBreakMinutes, forKey: "timer.longBreak") } }
@@ -63,6 +63,8 @@ final class TimerStore: ObservableObject {
     private var anchor: Date?
     /// Time left (countdown) or elapsed (stopwatch) when paused.
     private var banked: TimeInterval = 0
+    /// Seconds off the minutes, for a timer that isn't a whole number of them. Only for the run it was asked for.
+    private var trim = 0
     private var ticker: Timer?
     private var lastShownSecond = -1
 
@@ -92,7 +94,7 @@ final class TimerStore: ObservableObject {
     /// Full length of the current countdown phase.
     var duration: TimeInterval {
         switch isActive ? runningMode : mode {
-        case .timer: TimeInterval(timerMinutes * 60)
+        case .timer: TimeInterval(timerMinutes * 60 - trim)
         case .pomodoro: TimeInterval(minutes(for: phase) * 60)
         case .stopwatch: 0
         }
@@ -146,6 +148,21 @@ final class TimerStore: ObservableObject {
 
     // MARK: - Controls
 
+    /// "90 seconds": the minutes round up, and the rest comes off.
+    func start(seconds: Int) {
+        reset()
+        mode = .timer
+        timerMinutes = max(1, (seconds + 59) / 60)
+        trim = timerMinutes * 60 - max(1, seconds)
+        start()
+    }
+
+    /// What the running timer is for: "10 min", "1 min 30 sec".
+    var timerLength: String {
+        let seconds = timerMinutes * 60 - trim
+        return CommandParser.durationText(seconds / 60, seconds: seconds % 60)
+    }
+
     func start() {
         runningMode = mode
         phase = .focus
@@ -173,6 +190,7 @@ final class TimerStore: ObservableObject {
         state = .idle
         anchor = nil
         banked = 0
+        trim = 0
         phase = .focus
         session = 1
         laps = []

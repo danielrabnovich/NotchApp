@@ -46,6 +46,12 @@ import Testing
             s.update(q)
             #expect(s.items.contains { if case .answer = $0 { true } else { false } }, "\(q)")
         }
+        // Each of these has a card, and it leads: Return copies the answer.
+        for (q, answer) in [("22*300", "6600"), ("22*30+15", "675"), ("(22+8)*15", "450"), ("240 + 15%", "276"), ("5 ft 11 in in cm", "180.34"), ("how many km in 5 miles", "8.05"),
+                            ("2 days in hours", "48"), ("2 weeks in days", "14"), ("1 acre in sq ft", "43560")] {
+            s.update(q)
+            #expect(s.card?.leads == true && s.card?.copy == answer, "\(q): \(s.card?.copy ?? "no card")")
+        }
         // What a card copies is what the row did.
         for q in ["15% of 240", "20% off 80", "7.5% of 1250", "5 miles in km", "3 kg to lbs", "72 f in c", "days until christmas", "12*7"] {
             s.update(q)
@@ -65,7 +71,7 @@ import Testing
         defer { timer.reset(); s.clear() }
         s.update("timer 10 min")
         #expect(s.card?.title() == "10:00" && s.card?.leads == true && s.card?.isAnswer == false)
-        guard case .command(let start)? = s.current, case .startTimer(10) = start.action else { Issue.record("Return doesn't start it"); return }
+        guard case .command(let start)? = s.current, case .startTimer(10, 0) = start.action else { Issue.record("Return doesn't start it"); return }
         timer.mode = .timer; timer.timerMinutes = 10; timer.start()
         s.holdTimer()
         #expect(s.holding && s.items.count == 2 && s.card?.leads == false)
@@ -80,6 +86,42 @@ import Testing
         timer.reset()
         s.holdTimer()
         #expect(s.card == nil && !s.holding && s.items.isEmpty)
+    }
+
+    /// Ninety seconds are ninety seconds (they were two minutes), and the next timer is its own length.
+    @Test func timersHaveSeconds() {
+        let timer = TimerStore.shared, before = timer.timerMinutes, mode = timer.mode
+        defer { timer.reset(); timer.timerMinutes = before; timer.mode = mode; s.clear() }
+        for (q, seconds, title) in [("timer 90 seconds", 90, "1:30"), ("45 second timer", 45, "0:45"), ("10 minute timer", 600, "10:00"), ("set a 5 min timer", 300, "5:00"), ("timer 1h30m", 5400, "1:30:00")] {
+            s.update(q)
+            #expect(s.card?.title() == title, "\(q)")
+            timer.start(seconds: seconds)
+            #expect(timer.duration == Double(seconds), "\(q)")
+        }
+        timer.start(seconds: 90)
+        #expect(timer.timerLength == "1 min 30 sec")
+        // Changing the minutes by hand is whole minutes again, and so is starting over.
+        timer.timerMinutes = 5
+        #expect(timer.duration == 300)
+        timer.start(seconds: 90)
+        timer.reset()
+        #expect(timer.duration == 120)
+        for q in ["egg timer", "set a timer", "best 10 minute timer app"] { s.update(q); #expect(s.card == nil, "\(q)") }
+    }
+
+    /// Worked out from a fixed day: Friday 1 January 2027.
+    @Test func datesAreCounted() throws {
+        let now = try #require(Calendar.current.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 15)))
+        func days(_ q: String) -> Int? { QuickAnswers.dates(q, now: now)?.days }
+        #expect(days("45 days from now") == 45)
+        #expect(days("3 weeks ago") == -21)
+        #expect(days("in 2 months") == 59)
+        #expect(days("days since march 3") == 304)
+        #expect(days("days between march 1 and april 15") == 45)
+        #expect(days("days between november 1 and february 1") == 92)
+        #expect(QuickAnswers.dates("what day was july 4 1976", now: now)?.title == DateFormatter().weekdaySymbols[0])
+        #expect(days("what day is february 29") == 424)
+        for q in ["what day is garbage day", "days between jobs", "in 5 minutes", "days since we met", "what day is february 30 2027", "what day is it"] { #expect(QuickAnswers.dates(q, now: now) == nil, "\(q)") }
     }
 
     /// The same coin while it's typed out; Return flips it again.
@@ -113,7 +155,7 @@ import Testing
             (f.battery, f.storage, f.memory) = ({ nil }, { (1, 2) }, { (1, 2) })
         }
         let about = ["far", "distance", "time", "miles", "km", "weather", "forecast", "free", "busy", "my day", "calendar", "schedule", "storage", "space", "days until", "sunset", "sunrise",
-                     "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda"]
+                     "%", "coin", "dice", "moon", "hex", "what's on", "whats on", "what do i have", "available", "agenda", "square root", "how many", "what day"]
         var shown: [String] = []
         let all = Array(questions)
         // A few at a time: the tests beside this one need the main thread too, some of them on time.

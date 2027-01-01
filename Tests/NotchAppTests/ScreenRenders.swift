@@ -362,7 +362,10 @@ import Testing
                     "ram", "sunset in lisbon", "sunset in tokyo", "daylight", "moon", "full moon", "weather", "weather in lisbon", "weather in paris", "weather in berlin", "weather in london", "weather in oslo", "weather in miami",
                     "weather in san francisco", "weather in tokyo", "flip a coin", "roll a die", "roll 2 dice", "roll 10 dice", "random number between 1 and 100", "pick pizza, sushi or tacos", "wake up at 7",
                     "$300k over 30 years at 6%", "15% of 240", "20% off $80", "12 x 7", "5 miles in km", "72 f in c", "250 kg in lbs", "days until christmas", "days until halloween", "year progress", "#ff6a3d", "navy hex", "ivory hex",
-                    "y = x^2 - 4", "y = sin(x)", "y = tan(x)", "plot 1/x", "y = x^3 - 4x + 2 sin(x) - 1", "255 in binary", "4026531840 in binary", "sos in morse", "hello there in morse"]
+                    "y = x^2 - 4", "y = sin(x)", "y = tan(x)", "plot 1/x", "y = x^3 - 4x + 2 sin(x) - 1", "255 in binary", "4026531840 in binary", "sos in morse", "hello there in morse",
+                    "22*300", "22*30+15", "1234567 * 89", "1500 - 275", "100 / 3", "15 + 27 + 3 + 40 + 8", "240 + 15%", "240 - 15%", "2^10", "sqrt(2)*3", "-22*3", "2^1000", "22*30+", "99999999*99999999", "((4+5)*3-7)/2^3 + 22*30+15*2-7",
+                    "average of 4, 8 and 15", "80 is what percent of 240", "percent change from 80 to 60", "2x + 3 = 11", "x^2 - 4 = 0", "sin(x) = 0.5", "5 ft 11 in in cm", "180 cm in feet", "days since march 3", "what day is july 4",
+                    "45 days from now", "time difference tokyo london", "what time should i go to bed", "timer 90 seconds", "60*60*24*365 + 12345.678 * 2"]
         // (RENDER_HALF=0 or 1: every other one, for two runs side by side.)
         let half = ProcessInfo.processInfo.environment["RENDER_HALF"].flatMap(Int.init)
         for (i, q) in more.enumerated() where half == nil || i % 2 == half {

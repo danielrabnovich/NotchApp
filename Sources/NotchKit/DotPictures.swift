@@ -80,6 +80,41 @@ extension DotField {
         case let .array(rows, columns):
             cells(rows * columns, columns: columns, in: area, put) { i in ((i / columns + i % columns) % 2 == 0 ? Color(0x7FE3D4) : Color(0x4FB8AB), 1) }
 
+        case .area(let share):
+            // True to shape, until it would be too thin to see.
+            let wide = min(w, h / Float(max(share, 0.001))), high = max(7, min(h, wide * Float(share)))
+            let gap = max(1.9, (wide * high / 2600).squareRoot()), columns = max(2, Int(wide / gap)), rows = max(3, Int(high / gap))
+            for i in 0..<rows * columns {
+                let p = SIMD2<Float>(Float(i % columns) - Float(columns - 1) / 2, Float(i / columns) - Float(rows - 1) / 2) * gap
+                put(middle + p, (i / columns / 3 + i % columns / 3) % 2 == 0 ? Color(0x7FE3D4) : Color(0x4FB8AB), 1, min(1.3, gap * 0.36))
+            }
+
+        case let .parts(parts, taken):
+            // One bar, all of it; what's taken off is the faint end.
+            let all = parts.reduce(0, +), tones = [Color(0x7FE3D4), accent, Color(0xFFE9CC), Color(0x8FA8FF), Color(0xF7C9F0)]
+            guard all > 0 else { return }
+            let gap: Float = 2.6, columns = Int(w / gap), rows = 14, kept = (all - taken) / all
+            var edges: [Double] = [], sum = 0.0
+            for part in parts { sum += part; edges.append(sum / all) }
+            for column in 0..<columns {
+                let t = (Double(column) + 0.5) / Double(columns), which = edges.firstIndex { t < $0 } ?? parts.count - 1
+                for row in 0..<rows {
+                    let p = SIMD2<Float>(left + 1.3 + Float(column) * gap, middle.y + (Float(row) - Float(rows - 1) / 2) * gap)
+                    put(p, tones[which % tones.count], t > kept ? 0.18 : 1, t > kept ? 0.7 : 0.9)
+                }
+            }
+
+        case .line(let value):
+            // From nought to the next round number past it.
+            let size = abs(value), power = size > 0 ? pow(10, log10(size).rounded(.down)) : 1
+            let end = [1, 2, 5, 10].map { $0 * power }.first { $0 >= size } ?? size
+            let inset: Float = 9, from = value < 0 ? left + w - inset : left + inset, way: Float = value < 0 ? -1 : 1, long = w - inset * 2
+            let y = middle.y + 8, at = from + way * long * Float(end > 0 ? size / end : 0)
+            line([from, y], [from + way * long, y], gap: 1.6, mist, alpha: 0.6, size: 0.5, put)
+            for i in 0...10 { line([from + way * long * Float(i) / 10, y + 5], [from + way * long * Float(i) / 10, y + (i % 5 == 0 ? 15 : 10)], mist, alpha: 0.7, size: 0.5, put) }
+            line([from, y], [at, y], wide: 5, gap: 0.9, Color(0x7FE3D4), size: 0.7, put)
+            disc([at, y], 8, dots: 220, size: 0.75, put) { _ in accent }
+
         case let .days(total, done):
             cells(total, in: area, put) { i in i < done ? (blush, 0.28) : i == done ? (accent, 1) : (blush, 1) }
 

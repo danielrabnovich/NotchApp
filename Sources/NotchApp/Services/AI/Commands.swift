@@ -8,7 +8,7 @@ struct Command: Identifiable, Equatable {
         case addTasks([String])
         case completeTask(UUID)
         case appendNote(String)
-        case startTimer(minutes: Int)
+        case startTimer(minutes: Int, seconds: Int = 0)
         case startPomodoro
         case startStopwatch
         case pauseTimer, resumeTimer, stopTimer
@@ -630,10 +630,21 @@ enum CommandParser {
         default: break
         }
         for prefix in ["timer ", "set timer ", "set a timer for ", "timer for ", "focus for ", "start timer "] where lower.hasPrefix(prefix) {
-            guard let minutes = minutes(in: String(lower.dropFirst(prefix.count))), minutes > 0, minutes <= 600 else { return nil }
-            return Command(action: .startTimer(minutes: minutes), title: "Start a \(durationText(minutes)) timer", icon: "timer", verb: "Start")
+            return startTimer(String(lower.dropFirst(prefix.count)))
+        }
+        // "10 minute timer", "set a 90 second timer".
+        if lower.hasSuffix(" timer") {
+            var length = String(lower.dropLast(6))
+            for start in ["set a ", "set ", "start a ", "start ", "a "] where length.hasPrefix(start) { length.removeFirst(start.count); break }
+            if length.first?.isNumber == true { return startTimer(length.replacingOccurrences(of: "-", with: " ")) }
         }
         return nil
+    }
+
+    private static func startTimer(_ length: String) -> Command? {
+        guard let seconds = seconds(in: length), seconds > 0, seconds <= 600 * 60 else { return nil }
+        let (m, s) = (seconds / 60, seconds % 60)
+        return Command(action: .startTimer(minutes: m, seconds: s), title: "Start a \(durationText(m, seconds: s)) timer", icon: "timer", verb: "Start")
     }
 
     private static func awake(_ lower: String) -> Command? {
@@ -748,6 +759,14 @@ enum CommandParser {
 
     /// "10", "10m", "10 min", "1h", "1.5 hours", "1h30" → minutes.
     nonisolated static func minutes(in text: String) -> Int? {
+        guard let m = length(in: text).map({ Int($0.rounded()) }), m > 0 else { return nil }
+        return m
+    }
+
+    nonisolated static func seconds(in text: String) -> Int? { length(in: text).map { Int(($0 * 60).rounded()) } }
+
+    /// In minutes.
+    private nonisolated static func length(in text: String) -> Double? {
         let t = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "")
         guard !t.isEmpty else { return nil }
         var total = 0.0
@@ -771,8 +790,11 @@ enum CommandParser {
         if let n = Double(number) { total += n } // a bare number ("10") or the minutes in "1h30"
         // Over a year isn't a timer (and a long enough number is no Int at all).
         guard total.isFinite, total <= 525_600 else { return nil }
-        let m = Int(total.rounded())
-        return m > 0 ? m : nil
+        return total
+    }
+
+    static func durationText(_ minutes: Int, seconds: Int) -> String {
+        seconds == 0 ? durationText(minutes) : minutes == 0 ? "\(seconds) sec" : "\(durationText(minutes)) \(seconds) sec"
     }
 
     static func durationText(_ minutes: Int) -> String {
@@ -921,9 +943,9 @@ final class CommandCenter: ObservableObject {
         let timer = TimerStore.shared
         let controls = ControlsService.shared
         switch command.action {
-        case .startTimer(let minutes):
-            timer.reset(); timer.mode = .timer; timer.timerMinutes = minutes; timer.start()
-            return Confirmation(text: "\(CommandParser.durationText(minutes)) timer started", icon: "timer", destination: .show(.timer))
+        case let .startTimer(minutes, seconds):
+            timer.start(seconds: minutes * 60 + seconds)
+            return Confirmation(text: "\(CommandParser.durationText(minutes, seconds: seconds)) timer started", icon: "timer", destination: .show(.timer))
         case .startPomodoro:
             timer.reset(); timer.mode = .pomodoro; timer.start()
             return Confirmation(text: "Pomodoro started", icon: "brain.head.profile", destination: .show(.timer))

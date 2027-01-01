@@ -51,6 +51,9 @@ public enum LiveCard: Equatable, Sendable {
         }
     }
 
+    /// An 8%, an 11%, an 18%, an 85%.
+    private static func article(_ n: Double) -> String { [8, 11, 18].contains(Int(n)) || (80..<90).contains(Int(n)) ? "an" : "a" }
+
     /// Whole seconds left on a timer.
     public func secondsLeft(at now: Date) -> Int {
         guard case let .timer(_, ends, left, _) = self else { return 0 }
@@ -88,8 +91,8 @@ public enum LiveCard: Equatable, Sendable {
                     ahead == 0 ? "same time as you" : "\(amount) \(ahead > 0 ? "ahead" : "behind")"].compactMap { $0 }.joined(separator: " · ")
         case let .bill(total, symbol, people, tip):
             let all = Self.money(total * (1 + tip / 100), symbol, locale: locale), percent = "\(tip.formatted(.number.locale(locale)))%"
-            if people > 1 { return tip > 0 ? "Each, with a \(percent) tip · \(all) for \(people)" : "Each · \(all) for \(people)" }
-            return tip > 0 ? "With a \(percent) tip of \(Self.money(total * tip / 100, symbol, locale: locale))" : "Add “4 people” or “20% tip”"
+            if people > 1 { return tip > 0 ? "Each, with \(Self.article(tip)) \(percent) tip · \(all) for \(people)" : "Each · \(all) for \(people)" }
+            return tip > 0 ? "With \(Self.article(tip)) \(percent) tip of \(Self.money(total * tip / 100, symbol, locale: locale))" : "Add “4 people” or “20% tip”"
         case let .timer(_, ends, left, started):
             let done = (ends ?? now.addingTimeInterval(left)).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: home))
             return secondsLeft(at: now) == 0 ? "Time’s up" : started && ends == nil ? "Paused" : started ? "Until \(done)" : "Would end at \(done)"
@@ -139,6 +142,8 @@ public enum LiveCard: Equatable, Sendable {
     private static let small: Set<String> = ["is", "it", "away", "the", "distance", "between"]
 
     private static func globe(_ q: String, places: Places, here: Place?, miles: Bool) -> LiveCard? {
+        // "paris to london distance", said the other way round.
+        let q = q.hasSuffix(" distance") && q.contains(" to ") ? "distance " + q.dropLast(9) : q
         guard let start = farStarts.first(where: { q == $0 || q.hasPrefix($0 + " ") }) else { return nil }
         var words = q.dropFirst(start.count).split(separator: " ").map(String.init)
         var miles = start.contains("miles") ? true : start.contains("km") || start.contains("kilomet") ? false : miles

@@ -160,8 +160,8 @@ final class SearchSuggestions: ObservableObject {
         if answer != nil, card?.isAnswer == false { card = nil }
         // A timer: to start, or the one that's going.
         if case .command(let c)? = head.first {
-            if case .startTimer(let minutes) = c.action { card = LiveCards.timer(minutes: minutes) }
-            if case .startPomodoro = c.action { card = LiveCards.timer(minutes: TimerStore.shared.focusMinutes) }
+            if case let .startTimer(minutes, seconds) = c.action { card = LiveCards.timer(seconds: minutes * 60 + seconds) }
+            if case .startPomodoro = c.action { card = LiveCards.timer(seconds: TimerStore.shared.focusMinutes * 60) }
         }
         if ["timer", "time left", "timer left", "how long left", "how much time is left", "pause timer", "stop timer", "resume timer"].contains(q.lowercased()),
            let running = LiveCards.running { card = running }

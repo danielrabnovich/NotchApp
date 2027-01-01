@@ -171,7 +171,7 @@ private struct RunningTimerView: View {
 
     private var title: String {
         switch store.runningMode {
-        case .timer: "Timer · \(store.timerMinutes) min"
+        case .timer: "Timer · \(store.timerLength)"
         case .pomodoro: "\(store.phase.label) · \(store.session) of \(store.totalSessions)"
         case .stopwatch: "Stopwatch"
         }

@@ -53,7 +53,7 @@ final class LiveCards {
         } else {
             thrown = false
         }
-        return card ?? measured(text) ?? countdown(text, facts)
+        return card ?? measured(text) ?? countdown(text, facts) ?? dates(text)
     }
 
     func throwAgain() { luck = UInt64.random(in: 1...UInt64.max) }
@@ -193,12 +193,15 @@ final class LiveCards {
 
     private func measured(_ text: String) -> LiveCard? {
         guard let m = QuickAnswers.measured(text) else { return nil }
-        let asked = "\(QuickAnswers.format(m.amount)) \(m.from)"
+        let asked = m.asked ?? "\(QuickAnswers.format(m.amount)) \(m.from)"
         if let celsius = m.celsius {
             return .drawn(DrawnCard(m.answer.title, asked, .thermometer((celsius + 20) / 65), .teal, copy: m.answer.copyValue))
         }
         guard m.amount > 0, m.value > 0 else { return nil }
-        let one = m.amount == 1 ? "" : " · 1 \(m.from) is \(QuickAnswers.format(m.value / m.amount, maxDecimals: 2)) \(m.to)"
+        // The rate, whichever way round reads better: "1 ft is 30.48 cm", not "1 cm is 0.0328 ft".
+        let rate = m.value / m.amount
+        let one = m.also.map { " · " + $0 } ?? (m.amount == 1 || m.asked != nil ? "" : rate < 0.1 ? " · 1 \(m.to) is \(QuickAnswers.format(1 / rate, maxDecimals: 2)) \(m.from)"
+            : " · 1 \(m.from) is \(QuickAnswers.format(rate, maxDecimals: 2)) \(m.to)")
         return .drawn(DrawnCard(m.answer.title, asked + one, .rulers(m.amount, m.value), .teal, copy: m.answer.copyValue))
     }
 
@@ -210,9 +213,14 @@ final class LiveCards {
         }
     }
 
+    private func dates(_ text: String) -> LiveCard? {
+        guard let d = QuickAnswers.dates(text) else { return nil }
+        return .drawn(DrawnCard(d.title, d.detail, .days(max(1, min(1500, abs(d.days))), done: 0), .plum, copy: d.copy))
+    }
+
     // MARK: - Timers
 
-    static func timer(minutes: Int) -> LiveCard { .timer(total: Double(minutes * 60), ends: nil, left: Double(minutes * 60), started: false) }
+    static func timer(seconds: Int) -> LiveCard { .timer(total: Double(seconds), ends: nil, left: Double(seconds), started: false) }
 
     /// The countdown that's going, if one is.
     static var running: LiveCard? {

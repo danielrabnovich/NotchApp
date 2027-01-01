@@ -23,6 +23,12 @@ public final class DotField {
         /// A disc with `share` of it in the first colour.
         case pie(Double, UInt32, UInt32)
         case array(rows: Int, columns: Int)
+        /// A product too big for a dot each: a rectangle that much higher than wide (0 to 1).
+        case area(Double)
+        /// What adds up to the answer, and what's taken off it.
+        case parts([Double], taken: Double)
+        /// Where a number is, from nought.
+        case line(Double)
         /// A dot for each day, the gone ones faint.
         case days(Int, done: Int)
         case picked(Int, of: Int, roll: UInt64)
@@ -84,6 +90,9 @@ public final class DotField {
             case .plot: 20
             case .bits: 21
             case .morse: 22
+            case .area: 23
+            case .parts: 24
+            case .line: 25
             }
         }
     }

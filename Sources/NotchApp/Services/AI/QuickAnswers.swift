@@ -1,4 +1,5 @@
 import Foundation
+import NotchKit
 
 /// Answers that need neither the network nor a model: maths, percentages, unit conversions,
 /// the time in other cities and day counts. Instant and offline.
@@ -29,115 +30,14 @@ enum QuickAnswers {
     // MARK: - Maths
 
     private static func math(_ q: String) -> Answer? {
-        var expr = q
-        for (word, op) in [(" plus ", "+"), (" minus ", "-"), (" times ", "*"), (" divided by ", "/"), (" over ", "/"),
-                           ("×", "*"), ("÷", "/"), (" x ", "*"), ("**", "^")] {
-            expr = expr.replacingOccurrences(of: word, with: op)
-        }
-        expr = expr.replacingOccurrences(of: ",", with: "")
-        // Needs an operator and a digit, and nothing but maths characters (plus sqrt/pi).
-        let allowed = CharacterSet(charactersIn: "0123456789.+-*/^%() sqrtpi")
-        guard expr.unicodeScalars.allSatisfy(allowed.contains),
-              expr.contains(where: \.isNumber),
-              expr.contains(where: { "+-*/^%".contains($0) }) || expr.contains("sqrt"),
-              !(expr.hasPrefix("-") && !expr.dropFirst().contains(where: { "+-*/^%".contains($0) })) else { return nil }
-        var parser = Parser(expr)
-        guard let value = parser.parse(), value.isFinite else { return nil }
-        return Answer(title: format(value), subtitle: q, copyValue: format(value, grouping: false), icon: "equal.circle.fill")
-    }
-
-    /// Recursive-descent parser for + - * / ^ %, parentheses, sqrt() and pi.
-    private struct Parser {
-        let chars: [Character]
-        var i = 0
-        /// How far in we are: thousands of brackets or signs in a row (something pasted) would run out of stack.
-        private var depth = 0
-        private static let deepest = 100
-        init(_ s: String) { chars = Array(s.filter { $0 != " " }) }
-
-        mutating func parse() -> Double? {
-            guard let v = expression(), i == chars.count else { return nil }
-            return v
-        }
-
-        private mutating func expression() -> Double? {
-            guard var v = term() else { return nil }
-            while i < chars.count, chars[i] == "+" || chars[i] == "-" {
-                let op = chars[i]; i += 1
-                guard let r = term() else { return nil }
-                v = op == "+" ? v + r : v - r
-            }
-            return v
-        }
-
-        private mutating func term() -> Double? {
-            guard var v = unary() else { return nil }
-            while i < chars.count, chars[i] == "*" || chars[i] == "/" {
-                let op = chars[i]; i += 1
-                guard let r = unary() else { return nil }
-                if op == "/" && r == 0 { return nil }
-                v = op == "*" ? v * r : v / r
-            }
-            return v
-        }
-
-        /// A sign binds looser than ^, as on paper (and in Spotlight): -2^2 is -4.
-        private mutating func unary() -> Double? {
-            depth += 1
-            defer { depth -= 1 }
-            guard depth <= Self.deepest else { return nil }
-            if i < chars.count, chars[i] == "-" { i += 1; return unary().map { -$0 } }
-            if i < chars.count, chars[i] == "+" { i += 1; return unary() }
-            return power()
-        }
-
-        /// Right-associative (2^3^2 is 2^9), and the exponent may carry a sign (2^-1).
-        private mutating func power() -> Double? {
-            guard let base = postfix() else { return nil }
-            if i < chars.count, chars[i] == "^" {
-                i += 1
-                guard let exp = unary() else { return nil }
-                return pow(base, exp)
-            }
-            return base
-        }
-
-        private mutating func postfix() -> Double? {
-            guard var v = primary() else { return nil }
-            while i < chars.count, chars[i] == "%" { i += 1; v /= 100 }
-            return v
-        }
-
-        private mutating func primary() -> Double? {
-            depth += 1
-            defer { depth -= 1 }
-            guard depth <= Self.deepest * 2 else { return nil }
-            guard i < chars.count else { return nil }
-            if chars[i] == "(" {
-                i += 1
-                guard let v = expression(), i < chars.count, chars[i] == ")" else { return nil }
-                i += 1
-                return v
-            }
-            if match("sqrt") { return primary().flatMap { $0 >= 0 ? $0.squareRoot() : nil } }
-            if match("pi") { return .pi }
-            let start = i
-            while i < chars.count, chars[i].isNumber || chars[i] == "." { i += 1 }
-            return i > start ? Double(String(chars[start..<i])) : nil
-        }
-
-        private mutating func match(_ word: String) -> Bool {
-            let w = Array(word)
-            guard i + w.count <= chars.count, Array(chars[i..<i + w.count]) == w else { return false }
-            i += w.count
-            return true
-        }
+        guard let sum = Sum(typing: q), sum.finished else { return nil }
+        return Answer(title: sum.title, subtitle: sum.detail, copyValue: sum.copy, icon: "equal.circle.fill")
     }
 
     // MARK: - Percentages
 
     private static func percent(_ q: String) -> Answer? {
-        let pattern = #"^(-?[\d.,]+)\s*%\s*(of|off)\s*\$?(-?[\d.,]+)$"#
+        let pattern = #"^(-?[\d.,]+)\s*(?:%|percent)\s*(of|off)\s*\$?(-?[\d.,]+)$"#
         guard let m = groups(pattern, q), let p = number(m[0]), let base = number(m[2]) else { return nil }
         let value = m[1] == "of" ? base * p / 100 : base * (1 - p / 100)
         return Answer(title: format(value), subtitle: q, copyValue: format(value, grouping: false), icon: "percent")
@@ -150,24 +50,43 @@ enum QuickAnswers {
     /// A conversion with its parts, for drawing. `celsius` only for a temperature.
     struct Measured {
         let amount: Double, from: String, value: Double, to: String, celsius: Double?
+        /// What was typed, when it was more than a number and a unit ("5 ft 11 in"), and the answer said another way.
+        var asked: String?, also: String?
         let answer: Answer
     }
 
     static func measured(_ raw: String) -> Measured? { measure(clean(raw)) }
 
-    private static func measure(_ q: String) -> Measured? {
+    private static func measure(_ typed: String) -> Measured? {
+        // "how many cm in 6 feet", "how many ounces in a pound".
+        var q = groups(#"^how many ([a-z°/ ]+?) (?:are |is )?(?:there )?(?:in |is |are )(?:a |an )?(.+)$"#, typed).map { "\($0[1].first?.isNumber == true ? "" : "1 ")\($0[1]) in \($0[0])" } ?? typed
+        // 5'11, 5 ft 11 in, 5 feet 11 inches.
+        var asked: String?
+        if let m = groups(#"^(\d{1,3})\s*(?:'|′|ft|foot|feet)\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|''|inches|inch|in)?\s+(?:to|in|into|as)\s+([a-z ]+)$"#, q),
+           let feet = Double(m[0]), let inches = Double(m[1]), inches < 12 {
+            asked = "\(m[0]) ft \(m[1]) in"
+            q = "\(feet * 12 + inches) in in \(m[2])"
+        }
         let pattern = #"^(-?[\d.,]+)\s*([a-z°'"/ ]+?)\s+(?:to|in|into|as)\s+([a-z°'"/ ]+?)$"#
         guard let m = groups(pattern, q), let amount = number(m[0]),
-              let from = unit(m[1]), let to = unit(m[2]), type(of: from) == type(of: to) else { return nil }
+              let from = unit(m[1]), let to = unit(m[2]), type(of: from).baseUnit() == type(of: to).baseUnit() else { return nil }
         let result = Measurement(value: amount, unit: from).converted(to: to)
         let value = format(result.value, maxDecimals: 2)
         let answer = Answer(title: "\(value) \(to.symbol)", subtitle: "\(format(amount)) \(from.symbol)",
                             copyValue: format(result.value, grouping: false, maxDecimals: 2), icon: "arrow.left.arrow.right")
         let celsius = (from as? UnitTemperature).map { Measurement(value: amount, unit: $0).converted(to: .celsius).value }
-        return Measured(amount: amount, from: from.symbol, value: result.value, to: to.symbol, celsius: celsius, answer: answer)
+        // 5.91 feet is 5 ft 10.9 in.
+        var also: String?
+        if to == UnitLength.feet, result.value >= 1, abs(result.value - result.value.rounded()) > 0.005 {
+            let tenths = (result.value * 120).rounded()
+            also = "\(Int(tenths / 120)) ft \(format(tenths.truncatingRemainder(dividingBy: 120) / 10, maxDecimals: 1)) in"
+        }
+        return Measured(amount: amount, from: from.symbol, value: result.value, to: to.symbol, celsius: celsius, asked: asked, also: also, answer: answer)
     }
 
     private static let day = UnitDuration(symbol: "d", converter: UnitConverterLinear(coefficient: 86_400))
+    private static let month = UnitDuration(symbol: "mo", converter: UnitConverterLinear(coefficient: 2_629_746))
+    private static let year = UnitDuration(symbol: "yr", converter: UnitConverterLinear(coefficient: 31_556_952))
     private static let week = UnitDuration(symbol: "wk", converter: UnitConverterLinear(coefficient: 604_800))
 
     private static func unit(_ raw: String) -> Dimension? {
@@ -201,7 +120,17 @@ enum QuickAnswers {
             "byte": UnitInformationStorage.bytes,
             "s": UnitDuration.seconds, "sec": UnitDuration.seconds, "second": UnitDuration.seconds,
             "min": UnitDuration.minutes, "minute": UnitDuration.minutes, "h": UnitDuration.hours, "hr": UnitDuration.hours,
-            "hour": UnitDuration.hours, "day": day, "week": week,
+            "hour": UnitDuration.hours, "day": day, "week": week, "month": month, "year": year,
+            "sq ft": UnitArea.squareFeet, "square feet": UnitArea.squareFeet, "square foot": UnitArea.squareFeet, "sqft": UnitArea.squareFeet, "ft2": UnitArea.squareFeet,
+            "sq m": UnitArea.squareMeters, "square meter": UnitArea.squareMeters, "square metre": UnitArea.squareMeters, "sqm": UnitArea.squareMeters, "m2": UnitArea.squareMeters,
+            "sq mi": UnitArea.squareMiles, "square mile": UnitArea.squareMiles, "sq km": UnitArea.squareKilometers, "square kilometer": UnitArea.squareKilometers,
+            "square kilometre": UnitArea.squareKilometers, "acre": UnitArea.acres, "hectare": UnitArea.hectares, "ha": UnitArea.hectares,
+            "cal": UnitEnergy.kilocalories, "calorie": UnitEnergy.kilocalories, "kcal": UnitEnergy.kilocalories, "kj": UnitEnergy.kilojoules,
+            "kilojoule": UnitEnergy.kilojoules, "joule": UnitEnergy.joules, "j": UnitEnergy.joules, "kwh": UnitEnergy.kilowattHours,
+            "psi": UnitPressure.poundsForcePerSquareInch, "bar": UnitPressure.bars, "kpa": UnitPressure.kilopascals, "mbar": UnitPressure.millibars,
+            "hp": UnitPower.horsepower, "horsepower": UnitPower.horsepower, "kw": UnitPower.kilowatts, "kilowatt": UnitPower.kilowatts, "watt": UnitPower.watts, "w": UnitPower.watts,
+            "mbit": UnitInformationStorage.megabits, "gbit": UnitInformationStorage.gigabits, "mib": UnitInformationStorage.mebibytes, "gib": UnitInformationStorage.gibibytes,
+            "ms": UnitDuration.milliseconds, "pb": UnitInformationStorage.petabytes, "ug": UnitMass.micrograms, "mcg": UnitMass.micrograms,
         ]
         if let u = table[s] { return u }
         if s.hasSuffix("s"), let u = table[String(s.dropLast())] { return u }   // plurals
@@ -251,6 +180,10 @@ enum QuickAnswers {
         "new zealand": "Pacific/Auckland", "brazil": "America/Sao_Paulo", "mexico": "America/Mexico_City",
         "mexico city": "America/Mexico_City", "ukraine": "Europe/Kyiv", "kyiv": "Europe/Kyiv", "kiev": "Europe/Kyiv",
         "utc": "UTC", "gmt": "GMT",
+        "est": "America/New_York", "edt": "America/New_York", "et": "America/New_York", "cst": "America/Chicago", "cdt": "America/Chicago", "ct": "America/Chicago",
+        "mst": "America/Denver", "mdt": "America/Denver", "mt": "America/Denver", "pst": "America/Los_Angeles", "pdt": "America/Los_Angeles", "pt": "America/Los_Angeles",
+        "bst": "Europe/London", "cet": "Europe/Paris", "cest": "Europe/Paris", "eet": "Europe/Athens", "ist": "Asia/Kolkata", "jst": "Asia/Tokyo", "kst": "Asia/Seoul",
+        "sgt": "Asia/Singapore", "hkt": "Asia/Hong_Kong", "aest": "Australia/Sydney", "aedt": "Australia/Sydney", "nzst": "Pacific/Auckland", "nzdt": "Pacific/Auckland",
     ]
 
     static func timeZone(for place: String) -> TimeZone? {
@@ -291,6 +224,89 @@ enum QuickAnswers {
         let when = date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day().year())
         return Answer(title: "\(days) day\(abs(days) == 1 ? "" : "s")", subtitle: "until \(when)",
                       copyValue: "\(days)", icon: "calendar")
+    }
+
+    /// "45 days from now", "days since March 3", "days between March 1 and April 15", "what day is July 4".
+    struct DateAnswer: Equatable { let title: String, detail: String, days: Int, copy: String? }
+
+    static func dates(_ raw: String, now: Date = Date()) -> DateAnswer? {
+        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "?"))
+        let q = typed.replacingOccurrences(of: "’", with: "'"), cal = Calendar.current, today = cal.startOfDay(for: now)
+        func gap(_ a: Date, _ b: Date) -> Int { cal.dateComponents([.day], from: cal.startOfDay(for: a), to: cal.startOfDay(for: b)).day ?? 0 }
+        func count(_ n: Int) -> String { "\(abs(n).formatted()) day\(abs(n) == 1 ? "" : "s")" }
+        func away(_ n: Int) -> String { n == 0 ? "today" : n == 1 ? "tomorrow" : n == -1 ? "yesterday" : n > 0 ? "in \(count(n))" : "\(count(n)) ago" }
+        func long(_ d: Date) -> String { d.formatted(.dateTime.month(.wide).day().year()) }
+
+        let units = #"(\d{1,4}|a|an|one|two|three|four|five|six) (day|week|month|year)s?"#
+        if let m = groups("^(?:what(?:'s| is) )?\(units) (from now|from today|ago|later)$", q) ?? groups("^(?:what(?:'s| is) )?in \(units)$", q).map({ $0 + ["from now"] }) {
+            let words = ["a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6]
+            guard let n = Int(m[0]) ?? words[m[0]] else { return nil }
+            let unit: Calendar.Component = m[1] == "day" || m[1] == "week" ? .day : m[1] == "month" ? .month : .year
+            guard let date = cal.date(byAdding: unit, value: n * (m[1] == "week" ? 7 : 1) * (m[2] == "ago" ? -1 : 1), to: today) else { return nil }
+            let days = gap(today, date)
+            return DateAnswer(title: date.formatted(.dateTime.month(.wide).day()), detail: "\(date.formatted(.dateTime.weekday(.wide)))\(cal.isDate(date, equalTo: today, toGranularity: .year) ? "" : ", \(date.formatted(.dateTime.year()))") · \(away(days))", days: days, copy: long(date))
+        }
+        if let m = groups(#"^(?:how many )?days (?:between|from) (.+?) (?:and|to|until|till) (.+)$"#, q) {
+            guard let a = plainDate(m[0], now: now, past: false), let b = plainDate(m[1], now: now, past: false) else { return nil }
+            // April to March is next year's March.
+            let end = b.date < a.date && !b.hadYear && !a.hadYear ? cal.date(byAdding: .year, value: 1, to: b.date) ?? b.date : b.date
+            let days = gap(a.date, end)
+            return DateAnswer(title: count(days), detail: "\(long(a.date)) to \(long(end))\(weeks(days))", days: days, copy: "\(abs(days))")
+        }
+        if let m = groups(#"^(?:(?:how many )?days since|how long since|how long ago was) (.+)$"#, q), let a = plainDate(m[0], now: now, past: true), a.date <= now {
+            let days = gap(a.date, today)
+            return DateAnswer(title: count(days), detail: "Since \(a.date.formatted(.dateTime.weekday(.wide))), \(long(a.date))\(weeks(days))", days: days, copy: "\(days)")
+        }
+        if let m = groups(#"^what (?:day|weekday)(?: of the week)? (is|was|will) (.+?)(?: be)?$"#, q), !["it", "today", "it today"].contains(m[1]), let a = plainDate(m[1], now: now, past: m[0] == "was") {
+            let days = gap(today, a.date), name = a.date.formatted(.dateTime.weekday(.wide))
+            return DateAnswer(title: name, detail: "\(long(a.date)) · \(away(days))", days: days, copy: name)
+        }
+        return nil
+    }
+
+    private static func weeks(_ days: Int) -> String {
+        let n = abs(days)
+        guard n >= 14 else { return "" }
+        return " · \(n / 7) weeks" + (n % 7 == 0 ? "" : " and \(n % 7) day\(n % 7 == 1 ? "" : "s")")
+    }
+
+    /// A date written out: "march 3", "3 march 1990", "3/15", "2026-03-15", a holiday, "today". Nothing vaguer, so
+    /// "what day is garbage day" isn't one. Without a year it's the next one, or the last.
+    private static func plainDate(_ text: String, now: Date, past: Bool) -> (date: Date, hadYear: Bool)? {
+        let cal = Calendar.current, today = cal.startOfDay(for: now), year = cal.component(.year, from: now)
+        let t = text.replacingOccurrences(of: #"(?<=\d)(st|nd|rd|th)\b|,| of\b|\bthe "#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        switch t {
+        case "today", "now": return (today, true)
+        case "tomorrow": return cal.date(byAdding: .day, value: 1, to: today).map { ($0, true) }
+        case "yesterday": return cal.date(byAdding: .day, value: -1, to: today).map { ($0, true) }
+        default: break
+        }
+        if names.contains(text), let next = date(from: text) {
+            guard past, next > today else { return (next, false) }
+            return cal.date(byAdding: .year, value: -1, to: next).map { ($0, false) }
+        }
+        let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        var parts: (month: Int, day: Int, year: Int?)?
+        func month(_ s: String) -> Int? {
+            guard s.count >= 3, let i = months.firstIndex(of: String(s.prefix(3))) else { return nil }
+            return s.count == 3 || s == "sept" || Calendar(identifier: .gregorian).monthSymbols.indices.contains(i) && DateFormatter.english.monthSymbols[i].lowercased() == s ? i + 1 : nil
+        }
+        if let m = groups(#"^([a-z]+)\.? (\d{1,2})(?: (\d{4}))?$"#, t), let month = month(m[0]), let day = Int(m[1]) { parts = (month, day, Int(m[2])) }
+        else if let m = groups(#"^(\d{1,2}) ([a-z]+)\.?(?: (\d{4}))?$"#, t), let month = month(m[1]), let day = Int(m[0]) { parts = (month, day, Int(m[2])) }
+        else if let m = groups(#"^(\d{4})-(\d{1,2})-(\d{1,2})$"#, t), let month = Int(m[1]), let day = Int(m[2]) { parts = (month, day, Int(m[0])) }
+        else if let m = groups(#"^(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d{2}))?$"#, t), let a = Int(m[0]), let b = Int(m[1]) {
+            let monthFirst = DateFormatter.dateFormat(fromTemplate: "Md", options: 0, locale: .current)?.hasPrefix("M") != false
+            parts = (monthFirst ? a : b, monthFirst ? b : a, Int(m[2]).map { $0 < 100 ? 2000 + $0 : $0 })
+        }
+        guard let parts, (1...12).contains(parts.month), (1...31).contains(parts.day) else { return nil }
+        func made(_ y: Int) -> Date? {
+            guard let d = cal.date(from: DateComponents(year: y, month: parts.month, day: parts.day)), cal.component(.day, from: d) == parts.day else { return nil }
+            return d
+        }
+        if let y = parts.year { return made(y).map { ($0, true) } }
+        // (A leap day can be a few years off.)
+        let years = past ? Array((0...8).map { year - $0 }) : Array((0...8).map { year + $0 })
+        return years.lazy.compactMap(made).first { past ? $0 <= today : $0 >= today }.map { ($0, false) }
     }
 
     private static func today(_ q: String) -> Answer? {
@@ -351,4 +367,12 @@ enum QuickAnswers {
         f.maximumFractionDigits = maxDecimals.map { abs(v) < 1 ? max($0, 4) : $0 } ?? (abs(v) >= 100 ? 2 : abs(v) >= 1 ? 4 : 6)
         return f.string(from: NSNumber(value: v)) ?? String(v)
     }
+}
+
+private extension DateFormatter {
+    static let english: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
 }
