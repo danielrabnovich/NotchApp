@@ -5,6 +5,8 @@ import SwiftUI
 /// highlighted one large on the right with its name, skin tone and what ↩ does.
 struct EmojiPickerView: View {
     @ObservedObject var picker: EmojiPicker
+    /// What a picked one is for, when it isn't typed into the app in front (the chat's own field).
+    var pick: ((Emoji) -> Void)?
 
     private static let cell: CGFloat = 32
     static let radius: CGFloat = 16
@@ -100,7 +102,7 @@ struct EmojiPickerView: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .onHover { if $0 { picker.selected = index } }
-            .onTapGesture { picker.insert(emoji) }
+            .onTapGesture { if let pick { pick(emoji) } else { picker.insert(emoji) } }
             .accessibilityAddTraits(.isButton)
             .help(emoji.name)
             .id(index)
@@ -218,22 +220,28 @@ struct EmojiPickerView: View {
     private var hints: some View {
         let app = FrontmostTracker.shared.userApp?.localizedName
         return ViewThatFits(in: .horizontal) {
-            if let app { hintRow("Type in \(app)") }
-            hintRow("Type")
+            if pick == nil {
+                if let app { hintRow("Type in \(app)") }
+                hintRow("Type")
+            } else {
+                hintRow("Add", copies: false)
+            }
         }
         .font(.system(size: 10, weight: .medium))
         .foregroundStyle(.white.opacity(0.5))
     }
 
-    private func hintRow(_ type: String) -> some View {
+    private func hintRow(_ type: String, copies: Bool = true) -> some View {
         HStack(spacing: 8) {
             HStack(spacing: 3) {
                 KeyCap(text: "↩")
                 Text(type)
             }
-            HStack(spacing: 3) {
-                KeyCap(text: "⌘C")
-                Text("Copy")
+            if copies {
+                HStack(spacing: 3) {
+                    KeyCap(text: "⌘C")
+                    Text("Copy")
+                }
             }
         }
         .lineLimit(1)

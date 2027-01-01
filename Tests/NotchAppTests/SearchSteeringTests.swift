@@ -71,6 +71,30 @@ import Testing
         }
     }
 
+    /// The Mac's settings are the ones meant; NotchApp's are right under them, and first when they're named.
+    @Test func settingsAreTheMacs() async throws {
+        try await appsLoaded()
+        let s = SearchSuggestions.shared
+        defer { s.clear() }
+        for q in ["sett", "setti", "settin", "setting", "settings", "Settings", "pref", "prefs", "preferences", "system s", "system settings", "system preferences", "open settings", "control panel"] {
+            s.update(q)
+            guard case .app(let app)? = s.items.first else { Issue.record("\(q): \(s.items.first?.id ?? "nothing")"); continue }
+            #expect(app.name == "System Settings", "\(q)")
+            #expect(s.items.contains(.search(q)))
+            if ["sett", "setting", "settings", "preferences"].contains(q) { #expect(s.items.dropFirst().first == .command(CommandParser.notchSettings), "\(q)") }
+        }
+        for q in ["notch settings", "notchapp settings", "show settings"] {
+            s.update(q)
+            #expect(s.items.first == .command(CommandParser.notchSettings), "\(q)")
+        }
+        s.update("settings glances")
+        if case .command(let c)? = s.items.first { #expect(c.title == "Glances Settings") } else { Issue.record("no page") }
+        for q in ["settings for minecraft server", "system of a down", "set"] {
+            s.update(q)
+            if case .command? = s.items.first { Issue.record("\(q)") }
+        }
+    }
+
     @Test func undoingANoteTakesOnlyItsLine() {
         #expect(CommandCenter.removing("milk", from: "eggs\nmilk") == "eggs")
         #expect(CommandCenter.removing("milk", from: "milk") == "")

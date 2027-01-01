@@ -59,7 +59,7 @@ final class AppIndex: @unchecked Sendable {
     /// matched again, so apps don't stay missing until the next keystroke.
     private func store(_ found: [App]) {
         lock.lock(); let first = apps.isEmpty; apps = found; lock.unlock()
-        if first { Task { @MainActor in SearchSuggestions.shared.refresh() } }
+        if first { Task { @MainActor in SearchSuggestions.refreshAll() } }
     }
 
     /// Rescans whenever an app folder changes (an app installed, moved or removed), and when an
@@ -268,6 +268,18 @@ final class AppIndex: @unchecked Sendable {
         where fm.fileExists(atPath: path) && seen.insert(name.lowercased()).inserted {
             result.append(App(name: name, url: URL(fileURLWithPath: path)))
         }
+        if let i = result.firstIndex(where: { $0.url.path.hasSuffix("/System Settings.app") }) { result[i].aliases += settingsNames }
         return result
+    }
+
+    /// What people type for System Settings, its name before macOS 13 included.
+    private static let settingsNames = ["Settings", "System Preferences", "Preferences", "Prefs", "Mac Settings", "macOS Settings", "Control Panel"]
+
+    /// System Settings, when that's just what's typed. NotchApp has settings too, but the Mac's are the ones meant.
+    func systemSettings(for query: String) -> App? {
+        let q = query.lowercased().trimmingCharacters(in: .whitespaces)
+        guard q == "setting" || q == "system settings" || Self.settingsNames.contains(where: { $0.lowercased() == q }) else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        return apps.first { $0.url.path.hasSuffix("/System Settings.app") }
     }
 }

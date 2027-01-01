@@ -110,7 +110,7 @@ final class PhoneRequests {
         let transcript = past.isEmpty ? nil
             : past.map { "User: \($0.question)\n\nAssistant: \(String($0.answer.prefix(2000)))" }.joined(separator: "\n\n")
         _ = AITool.$current.withValue(.search) {
-            AssistantStore.shared.runForChat(request.text, conversation: transcript, allowScreen: false) { job in
+            AssistantStore.shared.runForChat(request.text, conversation: transcript, after: past.last?.answer, allowScreen: false) { job in
                 PhoneRequests.shared.update(request, from: job)
             }
         }

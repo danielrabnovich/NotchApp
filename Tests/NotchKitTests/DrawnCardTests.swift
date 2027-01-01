@@ -84,11 +84,73 @@ import Testing
             _ = card(String(repeating: c, count: 2000) + "1"); _ = card(String(repeating: c, count: 30) + "1") }
     }
 
+    /// The functions on a calculator, as they're typed and as they're said.
+    @Test func functions() {
+        for (q, answer) in [("log 100", "2"), ("log(1000)", "3"), ("log of 100", "2"), ("log2 8", "3"), ("log base 2 of 8", "3"), ("log_3(81)", "4"), ("log(8, 2)", "3"), ("log base 7 of 50", "2.0104"),
+                            ("ln 10", "2.3026"), ("natural log of 10", "2.3026"), ("ln(e^2) + 0", "2"), ("5!", "120"), ("5 factorial", "120"), ("factorial of 5", "120"), ("factorial(5)", "120"), ("0!", "1"), ("3! + 4!", "30"),
+                            ("5 choose 2", "10"), ("52 choose 5", "2598960"), ("10 nCr 3", "120"), ("10nCr3", "120"), ("nCr(10, 3)", "120"), ("=5C2", "10"), ("=5P2", "20"), ("5 permute 2", "20"), ("10 nPr 3", "720"),
+                            ("2 * 5 choose 2", "20"), ("(3+2) choose 2", "10"), ("2 choose 5", "0"), ("5 choose 0", "1"), ("gcd(12, 18)", "6"), ("gcd of 12 and 18", "6"), ("gcd(120,144)", "24"), ("lcm of 4 and 6", "12"),
+                            ("greatest common factor of 48 and 36", "12"), ("lcm(4,6,10)", "60"), ("max(3, 7, 5)", "7"), ("min(3, 7, 5) * 2", "6"), ("floor(3.7)", "3"), ("floor(-3.7)", "-4"), ("ceil(3.2)", "4"), ("round(2.5)", "3"),
+                            ("sinh(1)", "1.1752"), ("sec(0) + 1", "2"), ("cot(45 degrees)", "1"), ("sine of 30 degrees", "0.5"), ("absolute value of -5", "5"), ("exp(1)", "2.7183"), ("sqrt(16) + log(100)", "6"), ("cube root of 27", "3")] {
+            #expect(card(q)?.copy == answer, "\(q): \(card(q)?.copy ?? "no card")")
+        }
+        #expect(card("log base 2 of 8")?.detail == "log₂ 8" && card("5 choose 2")?.detail == "5 choose 2" && card("gcd(12,18)")?.detail == "gcd(12, 18)")
+        #expect(card("log 100")?.detail == "log 100 · log is base 10")
+        #expect(card("100 choose 50")?.title == "1.0089 × 10²⁹")
+        // Not functions, or nothing they have an answer for.
+        for q in ["floor 5", "30 sec", "sec 30", "max 3", "choose 2", "5 choose", "5C2", "seat 5c2", "log 0", "ln -1", "log", "factorial", "2.5!", "-3 choose 2.5", "gcd(1.5, 2)", "gcd(4)", "log(8, 1)", "max(,)", "1, 2", "3, 4 + 5",
+                  "choose 2 from 5 options", "log base 1 of 5", "200000 choose 100000", "log in to 5 accounts", "min 30"] {
+            #expect(card(q)?.copy == nil, "\(q): \(card(q)?.copy ?? "")")
+        }
+    }
+
+    /// Binary, octal, hex and the rest, whichever way round.
+    @Test func bases() {
+        for (q, title, copy) in [("755 in octal", "0o1363", "0o1363"), ("0o755", "493", "493"), ("0o755 in binary", "0000 0001 1110 1101", "111101101"), ("777 octal to decimal", "511", "511"), ("octal 777 in hex", "0x1FF", "0x1FF"),
+                                 ("ff in octal", "0o377", "0o377"), ("ff to bin", "1111 1111", "11111111"), ("255 in base 7", "513", "513"), ("1201 base 3", "46", "46"), ("1201 base 3 to hex", "0x2E", "0x2E"), ("zz base 36 in decimal", "1295", "1295"),
+                                 ("convert 255 from decimal to hex", "0xFF", "0xFF"), ("1111 0000 in hex", "0xF0", "0xF0"), ("1,000,000 in hex", "0xF4240", "0xF4240"), ("0b1010", "10", "10"), ("1010 binary", "10", "10"), ("1010 from binary to decimal", "10", "10"),
+                                 ("22*300 in hex", "0x19C8", "0x19C8"), ("0xff + 0b101 in hex", "0x104", "0x104"), ("2^20 in octal", "0o4000000", "0o4000000"), ("5 choose 2 in binary", "0000 1010", "1010"), ("0xff + 1", "256", "256"), ("0 in binary", "0000 0000", "0"),
+                                 ("-5 in binary", "1111 1011", "11111011"), ("-1 in hex", "0xFF", "0xFF"), ("-128 in binary", "1000 0000", "10000000"), ("-129 in hex", "0xFF7F", "0xFF7F"),
+                                 ("18446744073709551615 in hex", "0xFFFFFFFFFFFFFFFF", "0xFFFFFFFFFFFFFFFF"), ("4294967295 in binary", "1111 1111… 1111 1111", String(repeating: "1", count: 32)),
+                                 ("2026 in roman numerals", "MMXXVI", "MMXXVI"), ("roman numerals for 1999", "MCMXCIX", "MCMXCIX"), ("mcmxciv in numbers", "1994", "1994"), ("3999 in roman", "MMMCMXCIX", "MMMCMXCIX")] {
+            #expect(card(q)?.title == title && card(q)?.copy == copy, "\(q): \(said(q) ?? "no card")")
+        }
+        #expect(card("0o755")?.detail == "7×64 + 5×8 + 5 · 0x1ED" && card("1201 base 3")?.detail == "1×27 + 2×9 + 1 · 0x2E")
+        #expect(card("0xff + 1")?.detail == "0xFF + 1 · 0x100" && card("255 in base 7")?.detail.hasPrefix("base 7 · 255 · 0xFF") == true)
+        #expect(card("2026 in roman")?.detail == "MM 2000 · XX 20 · VI 6")
+        #expect(card("0o755")?.picture == .digits([7, 5, 5], base: 8) && card("0xff in decimal")?.picture == .digits([15, 15], base: 16))
+        for q in ["18446744073709551616 in hex", "12 in decimal", "89 octal to hex", "102 base 2", "5 in base 1", "5 in base 37", "0x", "0xzz", "0b12", "12 in 3", "3.5 in binary", "iiii in numbers", "4000 in roman", "0 in roman", "add to base", "love in hex",
+                  "seat in base 8", "roman holiday", "in hex", "to binary", "first base", "10 in oz", "-0 in binary"] { #expect(card(q)?.copy == nil, "\(q): \(said(q) ?? "")") }
+    }
+
+    /// As many dots as the answer, or big ones for the thousands with what they're worth said.
+    @Test func dotsCount() {
+        func dots(_ q: String) -> Int {
+            guard let picture = card(q)?.picture else { return -1 }
+            var n = 0
+            DotField.lay(picture, in: CGRect(x: 0, y: 0, width: 216, height: 92)) { _, _, alpha, _ in if alpha > 0.5 { n += 1 } }
+            return n
+        }
+        for (q, n) in [("15 + 27 + 3 + 40 + 8", 93), ("240 + 15%", 276), ("240 - 15%", 204), ("1500 - 275", 1225), ("22*30", 660), ("22*30+15", 675), ("12 x 7", 84), ("1 x 9", 9), ("100 / 4", 100), ("100 / 3", 100),
+                       ("2^10", 1024), ("-22*3", 66), ("5!", 120), ("sqrt 144", 12), ("3+4", 7), ("half of 90", 45), ("average of 4, 8 and 15", 27), ("percent change from 50 to 75", 75)] {
+            #expect(dots(q) == n, "\(q)")
+            #expect(card(q)?.key == nil, "\(q)")
+        }
+        // Six thousands and six hundreds; 1 hundred thousand, 2 ten thousands and 5 thousands.
+        for (q, n, key) in [("22*300", 12, "dots of 1,000 and 100"), ("$1.5m / 12", 8, "dots of 100,000, 10,000 and 1,000"), ("1234567 * 89", 2, "dots of 100 million and 10 million"), ("3.5*2.2", 14, "dots of 1 and 0.1"),
+                            ("5000*2", 1, "dots of 10,000"), ("2^1000", 8, "dots of 10³⁰¹ and 10²⁹⁹"), ("10k + 2.5k", 8, "dots of 10,000, 1,000 and 100"), ("999.6 * 2", 20, "dots of 1,000"), ("0.1+0.2", 3, "dots of 0.1")] {
+            #expect(card(q)?.key?.words == key, "\(q): \(card(q)?.key?.words ?? "none")")
+            if q != "999.6 * 2" { #expect(dots(q) == n, "\(q)") }
+        }
+        // What's taken off stays, faint.
+        if case let .places(parts, taken, _)? = card("15000 - 2750")?.picture { #expect(parts == [123, 28] && taken) } else { Issue.record("no picture") }
+    }
+
     /// An equals sign says it's a sum, even when it looks like something else.
     @Test func askedForSums() {
         for q in ["=24/7", "= 24/7", "24/7=", "24 / 7", "24 divided by 7", "calculate 24/7"] { #expect(said(q) == "3.4286 | 24 ÷ 7 · 3 remainder 3", "\(q)") }
         for (q, answer) in [("=9/11", "0.8182"), ("=50/50", "1"), ("=4x4", "16"), ("=1920x1080", "2,073,600"), ("=2003-1999", "4"), ("=10/5/2", "1"), ("=555-1234", "−679")] { #expect(card(q)?.title == answer, "\(q)") }
-        for q in ["=", "=24", "=24/", "24/7", "=hello", "=0x10"] { #expect(card(q) == nil, "\(q)") }
+        for q in ["=", "=24", "=24/", "24/7", "=hello", "=0xzz"] { #expect(card(q) == nil, "\(q)") }
     }
 
     @Test func notSums() {
@@ -126,10 +188,10 @@ import Testing
         #expect(card("teal hex")?.title == "#008080")
         #expect(said("#1ae")?.hasPrefix("rgb(17, 170, 238)") == true)
         for q in ["#123", "#1234", "#4567", "orange", "rgb(300, 0, 0)", "hair color", "hex"] { #expect(card(q) == nil, "\(q)") }
-        #expect(said("255 in binary") == "1111 1111 | 255 · 0xFF")
-        #expect(said("0xff to decimal") == "255 | 0xFF · 1111 1111")
-        #expect(said("1010 in decimal") == "10 | 0xA · 0000 1010")
-        #expect(said("2026 in hex") == "0x7EA | 2026 · 0000 0111 1110 1010")
+        #expect(said("255 in binary") == "1111 1111 | 255 · 0xFF · 0o377")
+        #expect(said("0xff to decimal") == "255 | 0xFF · 0o377 · 1111 1111")
+        #expect(said("1010 in decimal") == "10 | 0xA · 0o12 · 0000 1010")
+        #expect(said("2026 in hex") == "0x7EA | 2026 · 0o3752 · 0000 0111 1110 1010")
         #expect(card("255 in binary")?.copy == "11111111")
         #expect(card("sos in morse")?.copy == "... --- ...")
         #expect(card("morse for hi there")?.copy == ".... .. / - .... . .-. .")
@@ -254,7 +316,7 @@ import Testing
     // MARK: - All of them
 
     static let whole = ["15% of 240", "20% off $80", "$300k over 30 years at 6%", "y = x^2 - 4 sin(x)", "roll 2 dice", "random number between 1 and 50", "pick pizza, sushi or tacos",
-                        "am i free friday at 3", "am i free tomorrow", "if i wake at 7:30", "3pm in tokyo and london", "9am london in tokyo", "sunset in lisbon", "weather in lisbon tomorrow", "my day tomorrow", "22*300", "22*30+15", "(22+8)*15/2", "$45.50 + $12.25", "240 + 15%", "2x + 3 = 11", "22 times 300 plus 15"]
+                        "am i free friday at 3", "am i free tomorrow", "if i wake at 7:30", "3pm in tokyo and london", "9am london in tokyo", "sunset in lisbon", "weather in lisbon tomorrow", "my day tomorrow", "22*300", "22*30+15", "(22+8)*15/2", "22*300 in hex", "2^20 in base 36", "0xff + 1", "52 choose 5", "ln 10 + log 100", "gcd(12, 18)", "2026 in roman numerals", "$45.50 + $12.25", "240 + 15%", "2x + 3 = 11", "22 times 300 plus 15"]
 
     /// Once up, a card stays up to the end of its question.
     @Test(arguments: whole) func staysUp(_ q: String) {
@@ -279,7 +341,7 @@ import Testing
             .drain(total: 600, left: 600), .drain(total: 36_000, left: 1), .drain(total: 60, left: 0), .cell(0, charging: false), .cell(1, charging: true), .arc(nil), .arc(0), .arc(1), .moon(0), .moon(0.5), .moon(0.9),
             .sky(.clear, night: false), .sky(.clear, night: true), .sky(.partly, night: false), .sky(.cloud, night: false), .sky(.rain, night: false), .sky(.snow, night: false), .sky(.storm, night: true), .sky(.fog, night: false),
             .coin(heads: true, roll: 1), .coin(heads: false, roll: 2), .dice([6], roll: 1), .dice(Array(repeating: 6, count: 10), roll: 1), .moons(5), .swatch(0), .swatch(0xFFFFFF),
-            .plot([nil, 0, 1, nil, 0.5], zero: 0), .area(1), .area(0.07), .area(0.0000001), .parts([660, 15], taken: 0), .parts([1500], taken: 275), .parts([1], taken: 1), .line(0), .line(1024), .line(-0.003), .line(1e300), .bits(Array(repeating: true, count: 32)), .bits(Array(repeating: false, count: 8)), .morse("... --- ..."), .morse(String(repeating: "----- ", count: 16)), .morse(".... . .-.. .-.. --- / - .... . .-. ."), .picked(1, of: 2, roll: 3),
+            .plot([nil, 0, 1, nil, 0.5], zero: 0), .count([15, 27, 3, 40, 8], taken: 0, below: false), .count([1500], taken: 275, below: false), .count([1], taken: 1, below: true), .places([660], taken: false, below: false), .places([999, 999, 999, 999, 999, 999, 999, 999, 999, 999, 999, 999], taken: false, below: false), .places([0, 5], taken: true, below: false), .piles(3, each: 33, left: 1), .piles(24, each: 62, left: 12), .piles(2, each: 750, left: 0), .piles(24, each: 1, left: 23), .line(0), .line(1024), .line(-0.003), .line(1e300), .bits(Array(repeating: true, count: 32)), .bits(Array(repeating: true, count: 64)), .digits([7, 5, 5], base: 8), .digits(Array(repeating: 15, count: 16), base: 16), .digits(Array(repeating: 35, count: 12), base: 36), .digits(Array(repeating: 2, count: 40), base: 3), .digits([0], base: 8), .bits(Array(repeating: false, count: 8)), .morse("... --- ..."), .morse(String(repeating: "----- ", count: 16)), .morse(".... . .-.. .-.. --- / - .... . .-. ."), .picked(1, of: 2, roll: 3),
         ]
         let room = CGRect(x: 404, y: 6, width: 216, height: 92), field = DotField()
         for picture in all {

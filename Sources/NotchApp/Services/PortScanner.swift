@@ -109,7 +109,7 @@ final class PortLookup {
                 let all = await PortScanner.scan()
                 cache = (Date(), all)
                 loading = false
-                SearchSuggestions.shared.refresh()
+                SearchSuggestions.refreshAll()
             }
         }
         return nil

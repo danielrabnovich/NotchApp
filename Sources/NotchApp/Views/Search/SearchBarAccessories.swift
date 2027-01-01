@@ -370,7 +370,7 @@ struct AIStatusLine: View {
     }
 
     /// Things the bar answers as they're typed, which nobody would guess from looking at it.
-    static let examples = ["22*30+15", "=24/7", "240 + 15%", "5 ft 11 in in cm", "3pm in Tokyo and London", "$184 dinner, 4 people", "days since March 3", "how far is Tokyo from Paris"]
+    static let examples = ["22*30+15", "=24/7", "240 + 15%", "2026 in hex", "52 choose 5", "log base 2 of 1024", "5 ft 11 in in cm", "3pm in Tokyo and London", "$184 dinner, 4 people", "days since March 3", "how far is Tokyo from Paris"]
 
     var body: some View {
         Group {

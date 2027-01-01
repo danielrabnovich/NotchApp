@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import NotchKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -32,6 +33,7 @@ final class ChatWindow {
         let panel = self.panel ?? makePanel()
         self.panel = panel
         if !panel.isVisible { place(panel) }
+        ChatStore.shared.hidden = false
         panel.showOverApps()
     }
 
@@ -46,6 +48,8 @@ final class ChatWindow {
     func close() {
         ChatStore.shared.stop()
         ChatStore.shared.browsing = false
+        ChatStore.shared.hidden = true
+        SearchSuggestions.chat.clear()
         panel?.closeOverApps()
     }
 
@@ -98,6 +102,8 @@ private final class ChatPanel: NSPanel {
         // Esc in the list of chats goes back to the conversation first, and out of an edit.
         if ChatStore.shared.browsing { return ChatStore.shared.browsing = false }
         if ChatStore.shared.editing != nil { return ChatStore.shared.cancelEdit() }
+        // And what's come up over the field goes before the window does.
+        if SearchSuggestions.chat.isUp { return SearchSuggestions.chat.clear() }
         ChatWindow.shared.close()
     }
 
@@ -216,6 +222,10 @@ struct ChatView: View {
     /// Keeping up with the end of the conversation: until you scroll up to read, and again once you're back.
     @State private var following = true
     @State private var measured = ChatScroll()
+    /// The answer just copied from the card over the field.
+    @State private var copied: String?
+
+    init(draft: String = "") { _draft = State(initialValue: draft) }
 
     // One geometry, so the corners nest: the send button sits `inset` inside the field, and the
     // field `gutter` inside the window, each corner's radius the inner one's plus the gap.
@@ -233,6 +243,8 @@ struct ChatView: View {
             } else {
                 if chat.messages.isEmpty { empty } else { messages }
                 input
+                    // Over the conversation rather than in it, so nothing moves as it comes and goes.
+                    .overlay(alignment: .top) { offers.alignmentGuide(.top) { $0[.bottom] } }
             }
         }
         .background(TrayGlass(look: DynamicGlass.Look(amount: settings.glassAmount), glass: settings.usesGlass, radius: radius, minShade: 0.93))
@@ -274,15 +286,21 @@ struct ChatView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
-        .onAppear { focused = true }
+        .onAppear { focused = true; offer() }
         // A new or reopened conversation: the keys go straight to the field.
         .onChange(of: chat.title) { _, _ in focused = true }
         // A file dropped on the field itself, or its path pasted, types the path: it's the file that's meant.
         .onChange(of: draft) { old, new in
-            guard new.count - old.count > 3, let found = ChatStore.lift(new) else { return }
-            draft = found.words
-            chat.attach(found.files)
+            if new.count - old.count > 3, let found = ChatStore.lift(new) {
+                draft = found.words
+                chat.attach(found.files)
+                return
+            }
+            // What's in the app behind, for what could be done there.
+            if old.isEmpty, !new.isEmpty { AppActions.shared.prepare() }
+            offer()
         }
+        .onChange(of: takesOffers) { _, _ in offer() }
         // Done or given up: what was being typed before comes back.
         .onChange(of: chat.editing) { _, editing in if editing == nil { draft = stashed; stashed = "" } }
         .onChange(of: chat.browsing) { _, browsing in if !browsing { Task { focused = true } } }
@@ -450,6 +468,86 @@ struct ChatView: View {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !chat.attachments.isEmpty || !chat.reading.isEmpty
     }
 
+    // MARK: - What comes up as you type
+
+    /// Words on their own, for a new message: what Search would offer for them comes up over the field.
+    private var takesOffers: Bool { chat.editing == nil && chat.attachments.isEmpty && chat.reading.isEmpty && !chat.browsing }
+
+    /// The last thing said before what's being typed.
+    private var after: String? { chat.messages.last { !$0.text.isEmpty }?.text }
+
+    private func offer() {
+        if let name = emojiName { EmojiPicker.shared.update(name) }
+        guard takesOffers, emojiName == nil, draft.count <= 120, !draft.contains(where: \.isNewline) else { return SearchSuggestions.chat.clear() }
+        SearchSuggestions.chat.update(draft, after: after)
+    }
+
+    /// The start of an emoji's name at the end of the message: ":" and two letters, so "at 5:30" and ":)" aren't.
+    private var emojiName: String? { Self.emojiName(draft) }
+
+    static func emojiName(_ draft: String) -> String? {
+        guard let colon = draft.lastIndex(of: ":"), colon == draft.startIndex || draft[draft.index(before: colon)].isWhitespace else { return nil }
+        let name = draft[draft.index(after: colon)...]
+        return name.count >= 2 && name.count <= 24 && name.allSatisfy { $0.isLetter || $0 == "_" } ? String(name) : nil
+    }
+
+    private func put(_ emoji: Emoji) {
+        guard let colon = draft.lastIndex(of: ":") else { return }
+        draft = draft[..<colon] + EmojiPicker.shared.take(emoji) + " "
+        focused = true
+    }
+
+    @ViewBuilder private var offers: some View {
+        if let name = emojiName, !chat.browsing {
+            ChatEmoji(name: name, pick: put).padding(.horizontal, gutter)
+        } else {
+            ChatOffers(copied: copied, perform: pick).padding(.horizontal, gutter)
+        }
+    }
+
+    /// Does a row, as Search would; what it did is the reply. Every kind is answered for here, so a new
+    /// one in Search doesn't build until it does something in a chat too.
+    private func pick(_ row: Suggestion) {
+        let offers = SearchSuggestions.chat
+        func say(_ way: ChatStore.Message.Way) {
+            guard !chat.isRunning else { return }
+            let text = offers.currentQuery
+            draft = ""
+            chat.send(text, way)
+        }
+        switch row {
+        case .answer where offers.items.first == row && offers.card?.again == true: offers.throwAgain()
+        case .answer(let answer):
+            offers.copy(answer)
+            copied = answer.title
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if copied == answer.title { copied = nil } }
+        case .app(let app):
+            offers.open(app)
+            draft = ""
+        case .file(let url):
+            NSWorkspace.shared.open(url)
+            draft = ""
+        case .command(let command):
+            if case .template(let prefix) = command.action { draft = prefix } else { say(.command(command)) }
+        case .search: say(.search)
+        case .doInApp: say(.inApp)
+        // Sending is how these are done here.
+        case .plan, .send, .followUp: say(.typed)
+        }
+    }
+
+    /// The arrows go up into the rows from a message on one line, and back down out of them.
+    private func move(_ delta: Int) -> Bool {
+        if emojiName != nil {
+            EmojiPicker.shared.move(delta * EmojiPicker.shared.columns)
+            return true
+        }
+        let offers = SearchSuggestions.chat
+        guard !offers.items.isEmpty, draft.count <= 60, delta < 0 || offers.selected >= 0 else { return false }
+        offers.move(delta)
+        return true
+    }
+
     /// Messages' field: a rounded box with the round blue send button inside it, at the bottom
     /// right. One line tall, the button sits centred, the same gap above, below and beside it.
     private var input: some View {
@@ -538,7 +636,7 @@ struct ChatView: View {
 
     private var placeholder: String {
         if !chat.attachments.isEmpty || !chat.reading.isEmpty { return "Ask about \(chat.attachments.count + chat.reading.count == 1 ? "it" : "them"), or just send" }
-        return chat.messages.isEmpty ? "Ask anything" : "Ask a follow-up, or add context"
+        return chat.messages.isEmpty ? "Ask, calculate, or type a command" : "Ask a follow-up, or add context"
     }
 
     private var line: some View {
@@ -555,14 +653,25 @@ struct ChatView: View {
                 .font(.system(size: 13))
                 .lineLimit(1...6)
                 .focused($focused)
-                .onSubmit(send)
+                .onSubmit {
+                    if emojiName != nil, let emoji = EmojiPicker.shared.current { return put(emoji) }
+                    // A row that was gone up to, or a command typed out.
+                    let offers = SearchSuggestions.chat
+                    if let row = offers.current, offers.currentQuery == draft.trimmingCharacters(in: .whitespacesAndNewlines) { return pick(row) }
+                    send()
+                }
                 // ↑ in an empty field: your last message again, as in Messages and Terminal.
                 .onKeyPress(.upArrow) {
+                    if move(-1) { return .handled }
                     guard draft.isEmpty, chat.editing == nil, !chat.isRunning,
                           let last = chat.messages.last(where: { $0.role == .user }) else { return .ignored }
                     edit(last)
                     return .handled
                 }
+                .onKeyPress(.downArrow) { move(1) ? .handled : .ignored }
+                .onKeyPress(.leftArrow) { guard emojiName != nil else { return .ignored }; EmojiPicker.shared.move(-1); return .handled }
+                .onKeyPress(.rightArrow) { guard emojiName != nil else { return .ignored }; EmojiPicker.shared.move(1); return .handled }
+                .onKeyPress(.tab) { guard emojiName != nil else { return .ignored }; EmojiPicker.shared.cycleTone(); return .handled }
                 // At least the button's height, its one line centred in it.
                 .frame(minHeight: button, alignment: .leading)
             Group {
@@ -625,6 +734,53 @@ struct ChatView: View {
         let text = draft
         draft = ""
         chat.send(text)
+    }
+}
+
+/// What Search would show for what's being typed, over a chat's field. (On its own, so that it changing
+/// draws nothing else again.)
+private struct ChatOffers: View {
+    @ObservedObject private var offers = SearchSuggestions.chat
+    let copied: String?
+    let perform: (Suggestion) -> Void
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if offers.isUp {
+                SuggestionList(items: offers.items, card: offers.card, selected: $offers.selected, copied: copied, inChat: true, perform: perform)
+                    // As tall as its rows, whatever the field under it is.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(SuggestionList.inset)
+                    .overField(radius: SuggestionList.radius)
+                    .transition(.opacity.combined(with: .offset(y: 6)))
+            }
+        }
+        .animation(.easeOut(duration: 0.16), value: offers.isUp)
+    }
+}
+
+/// Emoji for a name being typed (":tad").
+private struct ChatEmoji: View {
+    let name: String
+    let pick: (Emoji) -> Void
+    @ObservedObject private var picker = EmojiPicker.shared
+
+    var body: some View {
+        // Nothing by that name: it's only words with a colon.
+        if picker.query == name, !picker.flat.isEmpty {
+            EmojiPickerView(picker: picker, pick: pick)
+                .frame(height: 176)
+                .overField(radius: EmojiPickerView.radius)
+        }
+    }
+}
+
+private extension View {
+    /// Solid, as the conversation is behind it.
+    func overField(radius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return notchSurface(shape)
+            .background(shape.fill(Color(white: 0.09)).shadow(color: .black.opacity(0.45), radius: 14, y: 4))
     }
 }
 
@@ -823,7 +979,7 @@ struct MessageRow: View {
     private var copyButton: some View {
         Button {
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(message.text, forType: .string)
+            NSPasteboard.general.setString(message.job?.card.map { $0.copy ?? $0.title } ?? message.text, forType: .string)
             Haptics.tap()
             copied = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
@@ -853,6 +1009,7 @@ private struct ChatWelcome: View {
         Ability(icon: "magnifyingglass", title: "Search the web, with sources", example: "What's new in the latest macOS?", tint: messageBlue),
         Ability(icon: "clock.arrow.circlepath", title: "Find what you saw before, with Recall", example: "What was that error in Terminal yesterday?", tint: .indigo),
         Ability(icon: "doc.text.magnifyingglass", title: "Find your files", example: "Find the invoice PDF from March", tint: .cyan),
+        Ability(icon: "plusminus", title: "Work it out as you type", example: "22 × 300", tint: .mint),
         Ability(icon: "calendar", title: "Check your calendar", example: "What's on tomorrow afternoon?", tint: .red),
         Ability(icon: "cloud.sun", title: "Get the forecast", example: "Will it rain this weekend?", tint: .yellow),
         Ability(icon: "pencil.line", title: "Write it, reword it, translate it", example: "Make this friendlier: “Send me the file.”", tint: .orange),
@@ -947,20 +1104,27 @@ private struct ChatResult: View {
 
     /// Whether this job has something to show beyond words.
     static func shows(_ job: AssistantStore.Job) -> Bool {
-        if job.ranTitle != nil { return true }
+        if job.ranTitle != nil || job.card != nil { return true }
         guard (job.answer ?? "").isEmpty else { return false }
         switch job.route {
-        case .files?, .weather?, .calendar?, .notes?, .recall?, .actions?, .app?, .github?, .deploys?, .linear?: return true
-        default: return false
+        case .files?, .weather?, .calendar?, .notes?, .recall?, .actions?, .app?, .github?, .deploys?, .linear?, .parts?: return true
+        // Words, with their sources.
+        case .web?, .screen?, .help?, .write?, nil: return false
         }
     }
 
     var body: some View {
-        if let ran = job.ranTitle {
-            Label(ran, systemImage: "checkmark.circle.fill")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.9))
-                .symbolRenderingMode(.multicolor)
+        if let card = job.card {
+            CardReply(card: .drawn(card))
+        } else if let ran = job.ranTitle {
+            VStack(alignment: .leading, spacing: 8) {
+                Label(ran, systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .symbolRenderingMode(.multicolor)
+                // Under the last thing done to it.
+                if job.timer, !chat.hidden, chat.messages.last(where: { $0.job?.timer == true })?.id == messageID { TimerReply() }
+            }
         } else {
             switch job.route {
             case .files?: files
@@ -973,7 +1137,11 @@ private struct ChatResult: View {
             case .recall?: if let answer = job.recall { recall(answer) }
             case .actions?: if let plan = job.plan { card(height: 190) { PlanView(plan: plan, excluded: $excluded, apply: apply, cancel: { chat.markRan(messageID, nil) }) } }
             case .app?: picks
-            default: EmptyView()
+            case .parts?:
+                // There's one shop: an earlier list's reply says what it was.
+                if chat.messages.last(where: { $0.job?.route == .parts })?.id == messageID { card(height: 250) { PartsResults() } }
+                else { Text("An earlier parts list").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6)) }
+            case .web?, .screen?, .help?, .write?, nil: EmptyView()
             }
         }
     }
@@ -1032,6 +1200,44 @@ private struct ChatResult: View {
         guard !chosen.isEmpty else { return }
         CommandCenter.shared.run(chosen)
         chat.markRan(messageID, chosen.map(\.title).joined(separator: ", "))
+    }
+}
+
+/// Search's card as a reply: clicking it copies the answer.
+private struct CardReply: View {
+    let card: LiveCard
+    @State private var hovering = false
+    @State private var copied = false
+
+    var body: some View {
+        LiveCardView(card: card, selected: hovering && card.copy != nil, key: false, copied: copied)
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture {
+                guard let answer = card.copy else { return }
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(answer, forType: .string)
+                Haptics.tap()
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { copied = false }
+            }
+            .help(card.copy == nil ? "" : "Copy the answer")
+    }
+}
+
+/// The timer that's going, in the reply that started it: it runs down there, and can be paused or stopped.
+private struct TimerReply: View {
+    @ObservedObject private var timer = TimerStore.shared
+
+    var body: some View {
+        if let card = LiveCards.running {
+            LiveCardView(card: card, selected: false, key: false, copied: false)
+            HStack(spacing: 6) {
+                Button(timer.state == .paused ? "Resume" : "Pause") { if timer.state == .paused { timer.resume() } else { timer.pause() } }
+                Button("Stop") { timer.reset() }
+            }
+            .buttonStyle(NotchPillButtonStyle(height: 22))
+        }
     }
 }
 

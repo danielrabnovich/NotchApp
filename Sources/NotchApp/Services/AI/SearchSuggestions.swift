@@ -38,7 +38,21 @@ enum Suggestion: Identifiable, Equatable {
 /// "Search for …" (the full search, with AI when a model is ready).
 @MainActor
 final class SearchSuggestions: ObservableObject {
-    static let shared = SearchSuggestions()
+    /// The search bar's, and the chat field's: the same list, made the same way.
+    enum Place { case bar, chat }
+    static let shared = SearchSuggestions(.bar)
+    static let chat = SearchSuggestions(.chat)
+
+    /// Something looked up has arrived (the cities, the weather, a port): whoever's asking sees it.
+    static func refreshAll() {
+        shared.refresh()
+        chat.refresh()
+    }
+
+    let place: Place
+    private init(_ place: Place) { self.place = place }
+    /// The reply before what's being typed in a chat.
+    private var after: String?
 
     @Published private(set) var items: [Suggestion] = []
     /// What's being asked, drawn above the rows while it's typed. Once it `leads` it stands for the
@@ -63,7 +77,8 @@ final class SearchSuggestions: ObservableObject {
     /// A timer was just started from its card, which stays up under the empty bar and runs down.
     private(set) var holding = false
 
-    func update(_ raw: String) {
+    func update(_ raw: String, after: String? = nil) {
+        self.after = after
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         query = q
         fileTask?.cancel()
@@ -74,13 +89,14 @@ final class SearchSuggestions: ObservableObject {
             return
         }
         holding = false
-        if let rows = guiding(q) {
+        // (In a chat, sending it is how it's steered.)
+        if place == .bar, let rows = guiding(q) {
             set(rows)
             return
         }
         if q.lowercased() == "float note" {
             let show = Command.Closure(id: "floatNote") { FloatingNote.shared.show(); return nil }
-            set([.command(Command(action: .perform(show), title: "Float scratchpad", icon: "note.text", verb: "Open"))])
+            set([.command(Command(action: .perform(show), title: "Float scratchpad", icon: "note.text", verb: "Open"))], sure: true)
             return
         }
         if let rows = LauncherLibrary.shared.commands(q) ?? WorkflowStore.shared.commands(q) {
@@ -95,11 +111,18 @@ final class SearchSuggestions: ObservableObject {
         let commands = CommandParser.parse(q)
         if !commands.isEmpty, commands.allSatisfy({ if case .template = $0.action { true } else { false } }) {
             // The "/" list is asked for as a list; anything else can be searched for too.
-            if q.hasPrefix("/") || ["?", "help", "commands"].contains(q.lowercased()) { set(commands.map { .command($0) }) }
+            if q.hasPrefix("/") || ["?", "help", "commands"].contains(q.lowercased()) { set(commands.map { .command($0) }, sure: true) }
             else { offer(commands, for: q) }
             return
         }
         let acts = commands.contains { if case .show = $0.action { false } else if case .settings = $0.action { false } else { true } }
+
+        // "settings": the Mac's, then NotchApp's and the pages in them.
+        if let app = AppIndex.shared.systemSettings(for: q) {
+            let pages = PaletteCommands.settings(q).commands.prefix(3).map { Suggestion.command($0) }
+            set([.app(app), .command(CommandParser.notchSettings), .search(q)] + pages, sure: after == nil)
+            return
+        }
 
         // Settings: "turn off haptics" / "settings glances" lead; a plain "haptics" offers them after search.
         let (settingRows, explicitSettings) = PaletteCommands.settings(q)
@@ -109,10 +132,12 @@ final class SearchSuggestions: ObservableObject {
         }
         // AI Commands: "ai …" lists them; a command's name on its own offers it.
         let (aiCommands, explicitAI) = AICommandStore.shared.matches(q)
+        // (In a chat the result is a reply.)
+        func replaces(_ c: AICommand) -> Bool { place == .bar && c.output == .replace }
         let aiRows = aiCommands.map { c in
             Command(action: .aiCommand(c.id), title: c.name,
-                    subtitle: c.output == .replace ? "Replaces the selected text" : "On the selected text",
-                    icon: c.icon, verb: c.output == .replace ? "Replace" : "Run")
+                    subtitle: replaces(c) ? "Replaces the selected text" : "On the selected text",
+                    icon: c.icon, verb: replaces(c) ? "Replace" : "Run")
         }
         if explicitAI {
             offer(aiRows, for: q)
@@ -153,6 +178,7 @@ final class SearchSuggestions: ObservableObject {
         // With a model, "plan a trip to Lisbon" or "remind me to … and …" can become a set of actions.
         if AssistantStore.shared.aiAvailable(for: .search), CommandPlanner.looksLikeRequest(q) { head.append(.plan(q)) }
         var card = LiveCards.shared.read(raw)
+        if let asked = card, AssistantStore.answersAQuestion(asked, after: after) { card = nil }
         // A command says what it does better than an answer about its words.
         if card?.isAnswer == true, acts, !head.isEmpty { card = nil }
         let answer = card?.isAnswer == true ? card.map(QuickAnswers.Answer.init) : QuickAnswers.answer(q)
@@ -173,8 +199,13 @@ final class SearchSuggestions: ObservableObject {
         head += leading.map { .command(shortcuts.command($0, context: AppActions.shared.context)) }
         // A strong app match (its name's start, or its words' starts: "lms", "vsc") goes first;
         // otherwise the full search does.
-        let strong = apps.first.map { explicit || ($0.score >= 80 && !q.contains(" ")) } ?? false
+        // (Of more than a word, only a name typed from its start: "final c", "system s".)
+        let strong = apps.first.map { found in
+            explicit || (found.score >= 80 && (!q.contains(" ") || ([found.app.name] + found.app.aliases).contains { $0.lowercased().hasPrefix(q.lowercased()) }))
+        } ?? false
         if strong, let top = apps.first { head.append(.app(top.app)) }
+        // On the way to "settings".
+        if q.count >= 4, ["settings", "preferences"].contains(where: { $0.hasPrefix(q.lowercased()) }) { head.append(.command(CommandParser.notchSettings)) }
         head.append(.search(q))
         // "24/7" is a search first, but it could have been a sum: the answer's under it, and how to ask for it.
         if answer == nil, let sum = QuickAnswers.maybeSum(q) { head.append(.answer(sum)) }
@@ -184,7 +215,9 @@ final class SearchSuggestions: ObservableObject {
         head += settingRows.prefix(2).map { .command($0) }
         head += menuRows.map { .command($0) }
         head += apps.dropFirst(strong ? 1 : 0).filter { explicit || $0.score >= 60 }.map { .app($0.app) }
-        set(Array(head.prefix(6)), card: card)
+        // Typed out in full, rather than something it might mean.
+        let sure: Bool = if case .command(let c)? = head.first { commands.contains(c) } else { false }
+        set(Array(head.prefix(6)), card: card, sure: sure)
 
         // File names, after a short pause so every keystroke doesn't hit Spotlight.
         guard q.count >= 3, !acts, answer == nil else { return }
@@ -199,14 +232,14 @@ final class SearchSuggestions: ObservableObject {
             // Screenshots whose text matches, read on this Mac.
             let shots = AppSettings.shared.screenshotSearch ? ScreenshotText.shared.search(q, limit: 2).filter { !files.contains($0) } : []
             self.loadingFiles = false
-            self.set(Self.withFiles(head, files.map { .file($0) } + shots.map { .file($0) }), card: card)
+            self.set(Self.withFiles(head, files.map { .file($0) } + shots.map { .file($0) }), card: card, sure: sure)
         }
     }
 
     /// Commands for what's typed, with the search always there too: what looks like a command may be
     /// the start of an ordinary question. Ones that found nothing come after it.
     private func offer(_ rows: [Command], for q: String) {
-        set(rows.filter { !$0.isMiss }.map { .command($0) } + [.search(q)] + rows.filter(\.isMiss).map { .command($0) })
+        set(rows.filter { !$0.isMiss }.map { .command($0) } + [.search(q)] + rows.filter(\.isMiss).map { .command($0) }, sure: rows.contains { !$0.isMiss })
     }
 
     /// Words that steer Search rather than ask it something new: where to send the last request, that
@@ -249,7 +282,7 @@ final class SearchSuggestions: ObservableObject {
     func refresh() {
         guard !query.isEmpty else { return }
         let keep = selected
-        update(query)
+        update(query, after: after)
         selected = min(keep, max(items.count - 1, 0))
     }
 
@@ -257,6 +290,11 @@ final class SearchSuggestions: ObservableObject {
     /// the bottom jump back to the top, away from where you were looking.
     func move(_ delta: Int) {
         guard !items.isEmpty else { return }
+        // In a chat the list is above the field: ↑ goes up into it, and ↓ past its end comes back.
+        if place == .chat {
+            selected = selected < 0 ? (delta < 0 ? items.count - 1 : -1) : selected + delta >= items.count ? -1 : max(0, selected + delta)
+            return
+        }
         selected = min(max(selected + delta, 0), items.count - 1)
     }
 
@@ -292,7 +330,18 @@ final class SearchSuggestions: ObservableObject {
         set([])
     }
 
-    private func set(_ new: [Suggestion], card: LiveCard? = nil) {
+    /// `sure`: the first is what was typed, so Return does it in a chat too.
+    private func set(_ new: [Suggestion], card: LiveCard? = nil, sure: Bool = false) {
+        if place == .chat {
+            // A sentence in a conversation is something to say, unless it's exactly a command.
+            let words = query.split(separator: " ").count
+            let sure = sure && (after == nil || words <= 4 || !AssistantStore.instantCommands(query).isEmpty)
+            items = Self.forChat(new, sure: sure, long: words > 4, underway: after != nil)
+            if self.card != card { self.card = card }
+            // Otherwise Return sends the message.
+            selected = sure && !items.isEmpty ? 0 : -1
+            return
+        }
         let keep = current
         items = new
         if self.card != card { self.card = card }
@@ -302,7 +351,43 @@ final class SearchSuggestions: ObservableObject {
         publishRows()
     }
 
+    /// What sending the message does by itself isn't offered above it; the rest is, as in Search.
+    /// - Parameter underway: in a conversation, where most short messages ("thanks", "the second one") are
+    ///   about it: only what fits well enough to come before a search shows.
+    static func forChat(_ rows: [Suggestion], sure: Bool, long: Bool, underway: Bool = false) -> [Suggestion] {
+        let search = rows.firstIndex { if case .search = $0 { true } else { false } } ?? rows.count
+        return rows.enumerated().filter { i, row in
+            if i == 0, sure { return true }
+            switch row {
+            case .answer, .doInApp: return true
+            // A sentence is for the model, whatever app or file has one of its words in its name.
+            case .command, .app, .file: return !long && (!underway || i < search)
+            // Asking, when Return would do something else.
+            case .search: return sure
+            case .plan, .send, .followUp: return false
+            }
+        }.map(\.element)
+    }
+
+    /// Something's showing.
+    var isUp: Bool { card != nil || !items.isEmpty }
+
+    // MARK: - Doing them
+
+    /// What a picked answer puts on the clipboard: a clock that's been up a while says the time it shows now.
+    func copy(_ answer: QuickAnswers.Answer) {
+        let live = items.first == .answer(answer) ? card.flatMap { $0.isAnswer ? $0.copy : nil } : nil
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(live ?? answer.copyValue, forType: .string)
+    }
+
+    func open(_ app: AppIndex.App) {
+        NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+        AppIndex.shared.noteOpened(app.url, query: AppIndex.stripLaunchPrefix(query).name)
+    }
+
     private func publishRows() {
+        guard place == .bar else { return }
         let rows = min(rows + placeholderRows, visibleRows)
         if AssistantStore.shared.suggestionCard != (card != nil) { AssistantStore.shared.suggestionCard = card != nil }
         if AssistantStore.shared.suggestionRows != rows { AssistantStore.shared.suggestionRows = rows }
@@ -310,6 +395,13 @@ final class SearchSuggestions: ObservableObject {
 }
 
 extension Command.Action {
+    var isAICommand: Bool {
+        switch self {
+        case .aiCommand, .aiCommandWith: true
+        default: false
+        }
+    }
+
     /// Starts, pauses or stops a countdown.
     var isTimer: Bool {
         switch self {

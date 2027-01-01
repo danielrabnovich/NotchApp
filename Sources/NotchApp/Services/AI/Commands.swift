@@ -324,7 +324,7 @@ enum CommandParser {
         let info = downloader.cachedInfo(for: url)
         if info == nil, !downloader.isProbing(url) {
             // Ask yt-dlp what's on offer; the list fills in with each resolution when it answers.
-            Task { if await downloader.probe(url) != nil { SearchSuggestions.shared.refresh() } }
+            Task { if await downloader.probe(url) != nil { SearchSuggestions.refreshAll() } }
         }
         let preferred = AppSettings.shared.videoQuality
         let audio = Command(action: .downloadMedia(url, .audio, height: nil), title: "Download audio only",
@@ -692,6 +692,8 @@ enum CommandParser {
         return nil
     }
 
+    static let notchSettings = Command(action: .settings, title: "NotchApp Settings", subtitle: "The notch, Search, Glances, models…", icon: "gearshape.fill", verb: "Open")
+
     private static func navigation(_ lower: String) -> Command? {
         let word = lower.hasPrefix("show ") ? String(lower.dropFirst(5)) : lower.hasPrefix("go to ") ? String(lower.dropFirst(6)) : lower
         let destinations: [(names: [String], title: String, action: Command.Action, icon: String)] = [
@@ -710,8 +712,11 @@ enum CommandParser {
             (["clipboard", "clipboard history", "clips"], "Clipboard", .show(.shelf, pane: ShelfPane.clipboard.rawValue), "doc.on.clipboard"),
             (["home", "music", "calendar"], "Home", .show(.home), "house.fill"),
             (["settings", "preferences"], "Settings", .settings, "gearshape.fill"),
+            (["notch settings", "notchapp settings", "notch preferences", "notchapp preferences"], "Settings", .settings, "gearshape.fill"),
         ]
         guard let d = destinations.first(where: { $0.names.contains(word) }) else { return nil }
+        // On their own those are the Mac's (see `AppIndex.systemSettings`).
+        if case .settings = d.action { return word == lower && !word.hasPrefix("notch") ? nil : notchSettings }
         return Command(action: d.action, title: "Show \(d.title)", icon: d.icon, verb: "Show")
     }
 

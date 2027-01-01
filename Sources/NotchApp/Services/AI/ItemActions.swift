@@ -154,7 +154,7 @@ enum ItemActions {
                             notice("Couldn't move it to the Trash", icon: "trash.slash", tone: .warning)
                         } else {
                             notice("Moved \(url.lastPathComponent) to the Trash", icon: "trash")
-                            SearchSuggestions.shared.refresh()
+                            SearchSuggestions.refreshAll()
                         }
                     }
                 }

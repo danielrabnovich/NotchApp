@@ -251,15 +251,11 @@ struct AskView: View {
         case .answer where suggestions.current == item && suggestions.card?.again == true:
             suggestions.throwAgain()
         case .answer(let a):
-            NSPasteboard.general.clearContents()
-            // A clock that's been up a while says the time it shows now.
-            let live = suggestions.current == item ? suggestions.card.flatMap { $0.isAnswer ? $0.copy : nil } : nil
-            NSPasteboard.general.setString(live ?? a.copyValue, forType: .string)
+            suggestions.copy(a)
             copied = a.title
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if copied == a.title { copied = nil } }
         case .app(let app):
-            NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
-            AppIndex.shared.noteOpened(app.url, query: AppIndex.stripLaunchPrefix(suggestions.currentQuery).name)
+            suggestions.open(app)
             finish()
         case .file(let url):
             NSWorkspace.shared.open(url)

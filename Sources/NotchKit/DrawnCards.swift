@@ -7,7 +7,7 @@ public struct LiveFacts {
         public init(level: Int, charging: Bool, minutes: Int?) { (self.level, self.charging, self.minutes) = (level, charging, minutes) }
     }
     public struct Weather: Equatable, Sendable {
-        public enum Kind: Equatable, Sendable { case clear, partly, cloud, rain, snow, storm, fog }
+        public enum Kind: Equatable, Sendable, Codable { case clear, partly, cloud, rain, snow, storm, fog }
         public var place: String, temperature: String, detail: String, kind: Kind, night: Bool
         public init(place: String, temperature: String, detail: String, kind: Kind, night: Bool) {
             (self.place, self.temperature, self.detail, self.kind, self.night) = (place, temperature, detail, kind, night)
@@ -49,8 +49,8 @@ public struct LiveFacts {
 }
 
 /// A card that's ready to show: its words, its picture and its colour.
-public struct DrawnCard: Equatable, Sendable {
-    public enum Hue: Equatable, Sendable { case blue, night, amber, green, violet, teal, plum, slate, red, sky, neutral }
+public struct DrawnCard: Equatable, Sendable, Codable {
+    public enum Hue: Equatable, Sendable, Codable { case blue, night, amber, green, violet, teal, plum, slate, red, sky, neutral }
 
     public var title: String
     public var detail: String
@@ -60,9 +60,13 @@ public struct DrawnCard: Equatable, Sendable {
     public var copy: String?
     /// Return does it over (a coin) rather than copying.
     public var again = false
+    /// What a dot's worth in this picture, when it isn't one.
+    public var key: Counting.Key?
+    /// All there is to say, though there's nothing to copy (the battery, a plot): a whole reply in a chat.
+    public var told = false
 
-    public init(_ title: String, _ detail: String, _ picture: DotField.Picture, _ hue: Hue, copy: String? = nil, again: Bool = false) {
-        (self.title, self.detail, self.picture, self.hue, self.copy, self.again) = (title, detail, picture, hue, copy, again)
+    public init(_ title: String, _ detail: String, _ picture: DotField.Picture, _ hue: Hue, copy: String? = nil, again: Bool = false, key: Counting.Key? = nil) {
+        (self.title, self.detail, self.picture, self.hue, self.copy, self.again, self.key) = (title, detail, picture, hue, copy, again, key)
     }
 }
 
@@ -75,15 +79,21 @@ public enum DrawnCards {
         let raw = text.lowercased().trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "?"))
             .replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "what's ", with: "").replacingOccurrences(of: "what is ", with: "")
         let worded = raw.replacingOccurrences(of: #" ?\bpercent(age)?\b"#, with: "%", options: .regularExpression)
-        if let card = plot(raw) ?? colour(raw, q) ?? percent(worded, facts) ?? share(worded, facts) ?? loan(raw, facts) { return card }
-        if let card = chance(q, raw, facts) ?? bits(raw) ?? morse(raw) ?? year(q, facts) ?? mac(q, facts) { return card }
+        if let card = told(plot(raw)) ?? colour(raw, q) ?? percent(worded, facts) ?? share(worded, facts) ?? loan(raw, facts) { return card }
+        if let card = chance(q, raw, facts) ?? based(raw, facts) ?? morse(raw) ?? year(q, facts) ?? told(mac(q, facts)) { return card }
         // "1:30" keeps its colon.
         let asked = text.lowercased().filter { !"'’?,.!".contains($0) }.split(separator: " ").joined(separator: " ")
-        return day(asked, facts) ?? sleep(raw, q, facts) ?? difference(q, facts) ?? cities(raw, facts) ?? sun(q, facts) ?? moon(q, facts) ?? weather(q, facts)
-            ?? equation(raw) ?? sum(worded, facts)
+        return day(asked, facts) ?? sleep(raw, q, facts) ?? difference(q, facts) ?? cities(raw, facts) ?? sun(q, facts) ?? told(moon(q, facts)) ?? weather(q, facts)
+            ?? told(equation(raw)) ?? sum(worded, facts)
     }
 
     // MARK: - Helpers
+
+    private static func told(_ card: DrawnCard?) -> DrawnCard? {
+        var card = card
+        card?.told = true
+        return card
+    }
 
     static func groups(_ pattern: String, _ s: String) -> [String]? {
         guard let re = try? NSRegularExpression(pattern: pattern),
@@ -160,7 +170,7 @@ public enum DrawnCards {
     /// Any other sum.
     private static func sum(_ q: String, _ facts: LiveFacts) -> DrawnCard? {
         guard let sum = Sum(typing: q, locale: facts.locale) else { return nil }
-        return DrawnCard(sum.title, sum.detail, sum.picture, .teal, copy: sum.finished ? sum.copy : nil)
+        return DrawnCard(sum.title, sum.detail, sum.picture, .teal, copy: sum.finished ? sum.copy : nil, key: sum.key)
     }
 
     /// "80 is what percent of 240", "percent change from 50 to 75", "increase 50 by 10%".
@@ -174,8 +184,9 @@ public enum DrawnCards {
         }
         if let m = groups("^(?:% |what(?:'s| is) the % )?(?:change|increase|decrease|difference) (?:from|between) \(n) (?:to|and) \(n)$", q), let from = value(m[0]), let to = value(m[1]), from > 0 {
             let p = (to - from) / from * 100
+            let counted = p < 0 ? Counting([from], taken: from - to, locale: facts.locale) : Counting([from, to - from], locale: facts.locale)
             return DrawnCard((p > 0 ? "+" : p < 0 ? "−" : "") + plain(abs(p), facts) + "%", "\(plain(from, facts)) to \(plain(to, facts)) · \(plain(abs(to - from), facts)) \(p < 0 ? "less" : "more")",
-                             p < 0 ? .parts([from], taken: from - to) : .parts([from, to - from], taken: 0), .teal, copy: plain(p, facts, grouping: false) + "%")
+                             counted?.picture ?? .line(to), .teal, copy: plain(p, facts, grouping: false) + "%", key: counted?.key)
         }
         if let m = groups("^(increase|raise|decrease|reduce|lower) ([$€£]?\\d[\\d,]*(?:\\.\\d+)?) by (\\d[\\d.]*) ?%$", q) {
             return sum("\(m[1]) \(["increase", "raise"].contains(m[0]) ? "+" : "-") \(m[2])%", facts)
@@ -331,24 +342,6 @@ public enum DrawnCards {
         // The form that wasn't typed is the one wanted.
         let title = typedHex ? rgb : hex
         return DrawnCard(title, [known, typedHex ? hex : rgb, hsl].compactMap { $0 }.joined(separator: " · "), .swatch(value), .neutral, copy: title)
-    }
-
-    private static func bits(_ q: String) -> DrawnCard? {
-        let q = groups(#"^(0x[0-9a-f]+|0b[01]+)$"#, q).map { $0[0] + " in decimal" } ?? q
-        guard let m = groups(#"^(0x[0-9a-f]+|0b[01]+|\d{1,10}|[01]{4,32}|[0-9a-f]{2,8})\s+(?:in|to|as)\s+(binary|hex|hexadecimal|decimal)$"#, q) else { return nil }
-        let to = m[1]
-        let value: UInt64? = if m[0].hasPrefix("0x") { UInt64(m[0].dropFirst(2), radix: 16) }
-            else if m[0].hasPrefix("0b") { UInt64(m[0].dropFirst(2), radix: 2) }
-            else if to == "decimal", m[0].allSatisfy({ "01".contains($0) }) { UInt64(m[0], radix: 2) }
-            else { UInt64(m[0]) ?? UInt64(m[0], radix: 16) }
-        guard let value, value <= UInt64(UInt32.max) else { return nil }
-        let binary = String(value, radix: 2), hex = "0x" + String(value, radix: 16, uppercase: true)
-        let width = max(8, (binary.count + 7) / 8 * 8)
-        let padded = String(repeating: "0", count: width - binary.count) + binary
-        let fours = stride(from: 0, to: width, by: 4).map { String(Array(padded)[$0..<$0 + 4]) }.joined(separator: " ")
-        let title = to == "binary" ? fours : to == "decimal" ? "\(value)" : hex
-        let detail = [to == "decimal" ? nil : "\(value)", to.hasPrefix("hex") ? nil : hex, to == "binary" ? nil : width <= 16 ? fours : nil].compactMap { $0 }.joined(separator: " · ")
-        return DrawnCard(title, detail, .bits(padded.map { $0 == "1" }), .slate, copy: to == "binary" ? binary : title)
     }
 
     private static let code: [Character: String] = [

@@ -167,6 +167,45 @@ import Testing
                        .foregroundStyle(.white).background(Color.black).environment(\.colorScheme, .dark).notchEnvironment())
         store.clearHistory()
         store.newChat()
+        await chatOffers()
+    }
+
+    /// What comes up over the chat's field as you type, and what it becomes once it's sent.
+    private func chatOffers() async {
+        let store = ChatStore.shared
+        LiveCards.shared.loadNow(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Places.tsv"))
+        let small = CGSize(width: 360, height: 320)
+        func typed(_ name: String, _ draft: String, _ size: CGSize = CGSize(width: 480, height: 540)) async {
+            await draw("chat-type-" + name, size: size, ChatView(draft: draft).environmentObject(store).notchEnvironment().background(Color.gray))
+        }
+        func say(_ q: String) async {
+            store.send(q)
+            for _ in 0..<200 where store.isRunning { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+        await typed("sum", "22*300")
+        await typed("sum-narrow", "22*30+15", small)
+        await typed("rows", "settings")
+        await typed("command", "timer 10m")
+        await typed("command-narrow", "volume 40", small)
+        EmojiPicker.shared.load(from: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Emoji.json"))
+        for _ in 0..<100 where EmojiPicker.shared.catalog == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        await typed("emoji", "well done :tad")
+        await typed("emoji-narrow", ":heart", small)
+        await typed("sentence", "how do magnets work and why do some metals not stick to them")
+        for q in ["22*300", "how far is tokyo from paris", "((4+5)*3-7)/2^3 + 22*30 + 15*2 - 7 + 1234567", "flip a coin"] { await say(q) }
+        await typed("replies", "")
+        await typed("replies-narrow", "", small)
+        await typed("over-replies", "100 / 3")
+        await typed("over-replies-narrow", "15 + 27 + 3 + 40 + 8", small)
+        store.newChat()
+        await say("timer 10m")
+        await typed("timer", "")
+        TimerStore.shared.pause()
+        await typed("timer-paused-narrow", "", small)
+        TimerStore.shared.reset()
+        await typed("timer-over", "")
+        store.newChat()
+        store.clearHistory()
     }
 
     /// Files in chats: sent, waiting to go, being read, gone; and a reply's other endings.
@@ -365,7 +404,7 @@ import Testing
                     "y = x^2 - 4", "y = sin(x)", "y = tan(x)", "plot 1/x", "y = x^3 - 4x + 2 sin(x) - 1", "255 in binary", "4026531840 in binary", "sos in morse", "hello there in morse",
                     "22*300", "22*30+15", "1234567 * 89", "1500 - 275", "100 / 3", "15 + 27 + 3 + 40 + 8", "240 + 15%", "240 - 15%", "2^10", "sqrt(2)*3", "-22*3", "2^1000", "22*30+", "99999999*99999999", "((4+5)*3-7)/2^3 + 22*30+15*2-7",
                     "average of 4, 8 and 15", "80 is what percent of 240", "percent change from 80 to 60", "2x + 3 = 11", "x^2 - 4 = 0", "sin(x) = 0.5", "5 ft 11 in in cm", "180 cm in feet", "days since march 3", "what day is july 4",
-                    "45 days from now", "time difference tokyo london", "what time should i go to bed", "timer 90 seconds", "60*60*24*365 + 12345.678 * 2"]
+                    "45 days from now", "time difference tokyo london", "what time should i go to bed", "timer 90 seconds", "60*60*24*365 + 12345.678 * 2", "3 + 4", "$1.5m / 12", "15000 - 2750", "10k + 2.5k + 999", "100 / 4", "1000 / 24", "3.5*2.2", "5000*2", "999*999*999", "1/3", "1 x 9", "50*50", "0o755", "2026 in hex", "255 in binary", "18446744073709551615 in binary", "ff in octal", "1201 base 3 to decimal", "0xff + 0b101 in hex", "-5 in binary", "2026 in roman numerals", "5 choose 2", "log base 2 of 8", "1295 in base 36"]
         // (RENDER_HALF=0 or 1: every other one, for two runs side by side.)
         let half = ProcessInfo.processInfo.environment["RENDER_HALF"].flatMap(Int.init)
         for (i, q) in more.enumerated() where half == nil || i % 2 == half {

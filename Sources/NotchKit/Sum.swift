@@ -9,6 +9,8 @@ public struct Sum: Equatable, Sendable {
     public let detail: String
     public let copy: String
     public let picture: DotField.Picture
+    /// What a dot of it is worth, when that isn't one.
+    public let key: Counting.Key?
     /// False while it ends in the middle ("22*30+" is 660 so far).
     public let finished: Bool
 
@@ -28,19 +30,22 @@ public struct Sum: Equatable, Sendable {
         return nil
     }
 
-    private init(title: String, detail: String, copy: String, picture: DotField.Picture, finished: Bool) {
-        (self.title, self.detail, self.copy, self.picture, self.finished) = (title, detail, copy, picture, finished)
+    private init(title: String, detail: String, copy: String, picture: DotField.Picture, key: Counting.Key?, finished: Bool) {
+        (self.title, self.detail, self.copy, self.picture, self.key, self.finished) = (title, detail, copy, picture, key, finished)
     }
 
     // MARK: - What's a sum
 
     private static let words = ["plus", "minus", "times", "multiplied by", "divided by", "over", "to the power of", "squared", "cubed", "mod",
-                                "x", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "log", "ln", "abs", "exp", "round", "pi", "square root of", "cube root of", "degrees"]
+                                "x", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "log", "ln", "abs", "exp", "round", "pi", "square root of", "cube root of", "degrees",
+                                "choose", "permute", "factorial", "natural log of", "sinh", "cosh", "tanh", "floor", "ceil", "gcd", "lcm", "max", "min", "sec", "csc", "cot"]
 
     private static func question(_ raw: String) -> String? {
         var s = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
         for start in ["what is ", "what's ", "whats ", "calculate ", "calc ", "how much is ", "solve ", "the ", "="] where s.hasPrefix(start) { s.removeFirst(start.count) }
         s = s.trimmingCharacters(in: CharacterSet(charactersIn: " ?="))
+        // "=5C2": asked for, as on its own it's as likely a seat.
+        if isAsked(raw) { s = s.replacingOccurrences(of: #"(?<=\d)c(?=\d)"#, with: " choose ", options: .regularExpression).replacingOccurrences(of: #"(?<=\d)p(?=\d)"#, with: " permute ", options: .regularExpression) }
         return s.contains(where: \.isNumber) ? s : nil
     }
 
@@ -52,10 +57,10 @@ public struct Sum: Equatable, Sendable {
 
     /// Numbers with a sign between them that nobody's adding up: dates, years, phone numbers, screens, sayings.
     private static func isSomethingElse(_ s: String, asked: Bool) -> Bool {
-        if asked { return s.hasPrefix("0x") || s.hasPrefix("0b") }
+        if asked { return DrawnCards.literal(s) != nil }
         if ["24/7", "9/11", "50/50", "7-11", "9-5", "4x4"].contains(s) { return true }
         let shapes = [#"^(\d{1,2}/\d{1,2}/\d{2,4}|\d{4}/\d{1,2}/\d{1,2})$"#, #"^(1[0-9]|20)\d\d-(1[0-9]|20)\d\d$"#, #"^\+?[\d() -]*\d{3}-\d{4}$"#, #"^\+\d[\d ()-]{6,}$"#, #"^\d+(-\d+){2,}$"#,
-                      #"^\d{3,5}x\d{3,5}$"#, #"^(640|800|1024|1280|1366|1440|1536|1600|1680|1920|2048|2560|2880|3024|3440|3456|3840|5120) x \d{3,4}$"#, #"^0[xb]"#]
+                      #"^\d{3,5}x\d{3,5}$"#, #"^(640|800|1024|1280|1366|1440|1536|1600|1680|1920|2048|2560|2880|3024|3440|3456|3840|5120) x \d{3,4}$"#, #"^0[xbo][0-9a-f]*$"#]
         return shapes.contains { s.range(of: $0, options: .regularExpression) != nil }
     }
 
@@ -67,13 +72,14 @@ public struct Sum: Equatable, Sendable {
         // Something has to be done to a number.
         guard tokens.contains(where: { if case .number = $0 { true } else { false } }) else { return nil }
         let signs = tokens.dropFirst(tokens.first == .sign("-") || tokens.first == .sign("+") ? 1 : 0)
-        guard zip(signs, signs.dropFirst()).contains(where: Self.works) || signs.contains(where: { if case .call = $0 { true } else { $0 == .bang } }) else { return nil }
+        guard zip(signs, signs.dropFirst()).contains(where: Self.works) || signs.contains(where: { switch $0 { case .call, .bang, .choose: true; default: false } }) else { return nil }
         var reader = Reader(tokens)
         guard let value = reader.all(), value.x.isFinite else { return nil }
         let number = Number(value, locale: locale)
         var detail = pretty(tokens, locale)
         if let note = note(tokens, reader, value, locale) { detail += " · " + note }
-        return Sum(title: number.shown, detail: detail + (finished ? "" : " …"), copy: number.plain, picture: picture(reader, value), finished: finished)
+        let (picture, key) = picture(reader, value, locale)
+        return Sum(title: number.shown, detail: detail + (finished ? "" : " …"), copy: number.plain, picture: picture, key: key, finished: finished)
     }
 
     /// Two things side by side with something to do between them.
@@ -105,24 +111,44 @@ public struct Sum: Equatable, Sendable {
         let name = ["avg": "Average", "mean": "Average", "total": "Sum", "biggest": "Biggest", "max": "Biggest", "min": "Smallest"][m[0]] ?? m[0].prefix(1).uppercased() + m[0].dropFirst()
         let isSum = m[0] == "sum" || m[0] == "total"
         let parts = values.map { NSDecimalNumber(decimal: $0).doubleValue }
+        let counted = parts.allSatisfy { $0 >= 0 } && parts.count <= 12 ? Counting(parts, locale: locale) : nil
         return Sum(title: shown(answer), detail: "\(name) of \(values.count) numbers" + (isSum ? "" : " · they add up to \(shown(total))"),
                    copy: Number(Value(answer, money: nil), locale: locale).plain,
-                   picture: parts.allSatisfy { $0 > 0 } && parts.count <= 12 ? .parts(parts, taken: 0) : .line(NSDecimalNumber(decimal: answer).doubleValue), finished: finished)
+                   picture: counted?.picture ?? .line(NSDecimalNumber(decimal: answer).doubleValue), key: counted?.key, finished: finished)
     }
 
     // MARK: - Tokens
 
     fileprivate enum Token: Equatable {
         case number(Decimal, money: String?, typed: String), sign(Character), open, close, call(String), constant(String)
-        case percent, modulo, bang, degrees
+        case percent, modulo, bang, degrees, comma
+        /// "5 choose 2", or with the order counting, "5 permute 2".
+        case choose(ordered: Bool)
     }
 
     private static let calls: [String: String] = ["sqrt": "sqrt", "√": "sqrt", "cbrt": "cbrt", "∛": "cbrt", "sin": "sin", "cos": "cos", "tan": "tan", "asin": "asin", "acos": "acos",
                                                   "atan": "atan", "arcsin": "asin", "arccos": "acos", "arctan": "atan", "log": "log", "log10": "log", "log2": "log2", "ln": "ln",
-                                                  "abs": "abs", "exp": "exp", "round": "round"]
+                                                  "abs": "abs", "exp": "exp", "round": "round", "sinh": "sinh", "cosh": "cosh", "tanh": "tanh", "factorial": "factorial"]
+    /// Words with other meanings ("floor 5", "30 sec", "max 3"): functions when a bracket comes straight after.
+    private static let bracketed: [String: String] = ["floor": "floor", "ceil": "ceil", "ceiling": "ceil", "sec": "sec", "csc": "csc", "cot": "cot", "max": "max", "min": "min",
+                                                      "gcd": "gcd", "gcf": "gcd", "hcf": "gcd", "lcm": "lcm", "ncr": "ncr", "npr": "npr", "choose": "ncr", "comb": "ncr", "perm": "npr"]
+    /// Said at more length, in the order they're put right. What's in a function's brackets is a list, so
+    /// its commas are never thousands'.
+    private static let longer: [(String, String)] = [
+        (#"\bgreatest common (divisor|factor)\b|\bhighest common factor\b|\b(gcf|hcf)\b"#, "gcd"), (#"\b(least|lowest) common multiple\b"#, "lcm"),
+        (#"\b(gcd|lcm)(?: of)? (\d+)(?:,? and |, ?| )(\d+)\b"#, "$1($2;$3)"),
+        (#"\bnatural log(arithm)?\b"#, "ln"), (#"\blogarithm\b"#, "log"), (#"\bsine\b"#, "sin"), (#"\bcosine\b"#, "cos"), (#"\btangent\b"#, "tan"),
+        (#"\babsolute value\b"#, "abs"), (#"(?<=[\d)]) ?factorial\b"#, "!"), (#"\blog(?:[ _]?base[ _]?|_)(\d+)(?: of)?\b"#, "logbase$1 "),
+        (#"(?<=[\d)]) ?(ncr|choose) ?(?=[\d(])"#, " choosing "), (#"(?<=[\d)]) ?(npr|permute) ?(?=[\d(])"#, " permuting "),
+        (#"\b(log|log2|log10|ln|sin|cos|tan|asin|acos|atan|arcsin|arccos|arctan|sinh|cosh|tanh|abs|exp|factorial) of\b"#, "$1"),
+    ]
 
     private static func tokens(_ text: String) -> [Token]? {
         var s = text
+        for (phrase, sign) in longer { s = s.replacingOccurrences(of: phrase, with: sign, options: .regularExpression) }
+        while let r = s.range(of: #"\b(gcd|lcm|max|min|log|ncr|npr|choose|comb|perm)\([^();]*,[^()]*\)"#, options: .regularExpression) {
+            s.replaceSubrange(r, with: s[r].replacingOccurrences(of: ",", with: ";"))
+        }
         for (phrase, sign) in [(#"(?<=\d),(?=\d{3}(\D|$))"#, ""), (#"\*\*"#, "^"), (#"\b(the )?square root( of)?\b"#, "sqrt"), (#"\b(the )?cube root( of)?\b"#, "cbrt"),
                                (#"\bmultiplied by\b"#, "*"), (#"\bdivided by\b"#, "/"), (#"\b(raised )?to the power( of)?\b"#, "^"), (#"\bsquared\b"#, "^2"), (#"\bcubed\b"#, "^3"),
                                (#"\b(a )?half of\b"#, "0.5*"), (#"\b(a |one )?third of\b"#, "(1/3)*"), (#"\b(a |one )?quarter of\b"#, "0.25*"), (#"\b(double|twice)\b"#, "2*"), (#"\btriple\b"#, "3*"),
@@ -134,6 +160,15 @@ public struct Sum: Equatable, Sendable {
         while i < c.count {
             let ch = c[i]
             if ch == " " { i += 1; continue }
+            // "0xff", "0b101".
+            if ch == "0", i + 2 < c.count, "xbo".contains(c[i + 1]), out.last.map({ !$0.isValue }) ?? true {
+                let digits = c[(i + 2)...].prefix { $0.isHexDigit }, typed = "0" + String(c[i + 1]) + String(digits).uppercased()
+                if let value = DrawnCards.literal(typed.lowercased()) {
+                    out.append(.number(Decimal(value), money: nil, typed: typed))
+                    i += 2 + digits.count
+                    continue
+                }
+            }
             if ch.isASCII, ch.isNumber || ch == "." {
                 var j = i, dot = false
                 while j < c.count, c[j].isASCII, c[j].isNumber || (c[j] == "." && !dot) { dot = dot || c[j] == "."; j += 1 }
@@ -164,7 +199,16 @@ public struct Sum: Equatable, Sendable {
                 var word = String(c[i..<j])
                 // "22x300", "3xsin…" no; an x between two numbers is times.
                 if word == "x", let last = out.last, last.isValue { out.append(.sign("*")); i = j; continue }
+                if word == "logbase" {
+                    let digits = String(c[j...].prefix { $0.isASCII && $0.isNumber })
+                    guard !digits.isEmpty, digits.count <= 9 else { return nil }
+                    out.append(.call("log_" + digits))
+                    i = j + digits.count
+                    continue
+                }
                 if let call = calls[word] { out.append(.call(call)) }
+                else if let call = bracketed[word], j < c.count, c[j] == "(" { out.append(.call(call)) }
+                else if word == "choosing" || word == "permuting" { out.append(.choose(ordered: word == "permuting")) }
                 else if word == "mod" { out.append(.modulo) }
                 else if ["deg", "degree", "degrees"].contains(word) { out.append(.degrees) }
                 else if ["pi", "π", "e"].contains(word) { if word == "π" { word = "pi" }; out.append(.constant(word)) }
@@ -180,6 +224,7 @@ public struct Sum: Equatable, Sendable {
             case "(", "[": out.append(.open)
             case ")", "]": out.append(.close)
             case "!": out.append(.bang)
+            case ",", ";": out.append(.comma)
             case "°": out.append(.degrees)
             case "²": out += [.sign("^"), .number(2, money: nil, typed: "2")]
             case "³": out += [.sign("^"), .number(3, money: nil, typed: "3")]
@@ -212,11 +257,15 @@ public struct Sum: Equatable, Sendable {
             case .close: s += ")"
             case .call(let name):
                 let root = name == "sqrt" ? "√" : name == "cbrt" ? "∛" : nil
-                s += (before?.isValue == true ? " × " : "") + (root ?? name) + (i + 1 < tokens.count && tokens[i + 1] == .open || root != nil ? "" : " ")
+                let log = name.hasPrefix("log_") ? "log" + name.dropFirst(4).map { c in c.wholeNumberValue.map { String(Array("₀₁₂₃₄₅₆₇₈₉")[$0]) } ?? "" }.joined() : nil
+                let said = log ?? (name == "ncr" ? "choose" : name == "npr" ? "permute" : name)
+                s += (before?.isValue == true ? " × " : "") + (root ?? said) + (i + 1 < tokens.count && tokens[i + 1] == .open || root != nil ? "" : " ")
             case .constant(let name): s += (before?.isValue == true ? " × " : "") + (name == "pi" ? "π" : name)
             case .percent: s += "%"
             case .modulo: s += " mod "
             case .bang: s += "!"
+            case .comma: s += ", "
+            case .choose(let ordered): s += ordered ? " permute " : " choose "
             case .degrees: s += "°"
             }
         }
@@ -227,7 +276,7 @@ public struct Sum: Equatable, Sendable {
         return s
     }
 
-    private static func raised(_ s: String) -> String { s.map { c in c.wholeNumberValue.map { String(Array("⁰¹²³⁴⁵⁶⁷⁸⁹")[$0]) } ?? "⁻" }.joined() }
+    static func raised(_ s: String) -> String { s.map { c in c.wholeNumberValue.map { String(Array("⁰¹²³⁴⁵⁶⁷⁸⁹")[$0]) } ?? "⁻" }.joined() }
 
     /// What else there is to say.
     private static func note(_ tokens: [Token], _ r: Reader, _ value: Value, _ locale: Locale) -> String? {
@@ -237,32 +286,41 @@ public struct Sum: Equatable, Sendable {
             let times = (a / b).whole
             return "\(Number(Value(times, money: nil), locale: locale).shown) remainder \(Number(Value(a - times * b, money: nil), locale: locale).shown)"
         }
-        let turns = tokens.contains { [.call("sin"), .call("cos"), .call("tan")].contains($0) }
+        let turns = tokens.contains { [.call("sin"), .call("cos"), .call("tan"), .call("sec"), .call("csc"), .call("cot")].contains($0) }
         if turns, !tokens.contains(.degrees), !tokens.contains(.constant("pi")) {
             var again = Reader(tokens)
             again.inDegrees = true
             guard let v = again.all(), v.x.isFinite else { return "in radians" }
             return abs(v.x - value.x) < 1e-9 ? nil : "in radians; \(Number(v, locale: locale).shown) in degrees"
         }
+        // The answer the way the numbers were written.
+        if let d = value.d, d == d.whole, d >= 0, value.x < 1.8e19, let first = tokens.lazy.compactMap({ if case let .number(_, _, typed) = $0, typed.count > 2, "xbo".contains(typed.dropFirst().first ?? " ") { String(typed.prefix(2)) } else { nil } }).first {
+            return first + String(NSDecimalNumber(decimal: d).uint64Value, radix: first == "0x" ? 16 : first == "0b" ? 2 : 8, uppercase: true)
+        }
+        // Some write it for the natural one.
+        if tokens.contains(.call("log")), !tokens.contains(.comma) { return "log is base 10" }
         return nil
     }
 
-    private static func picture(_ r: Reader, _ value: Value) -> DotField.Picture {
+    /// The sum in dots, and what a dot's worth when it isn't one.
+    private static func picture(_ r: Reader, _ value: Value, _ locale: Locale) -> (DotField.Picture, key: Counting.Key?) {
         func int(_ v: Value, _ range: ClosedRange<Int>) -> Int? { v.x == v.x.rounded() && v.x >= Double(range.lowerBound) && v.x <= Double(range.upperBound) ? Int(v.x) : nil }
-        if let p = r.percentPart { return .parts(p.part.x > 0 ? [value.x - p.part.x, p.part.x] : [value.x], taken: max(0, -p.part.x)) }
+        func counted(_ parts: [Double], taken: Double = 0) -> (DotField.Picture, key: Counting.Key?)? {
+            Counting(parts, taken: taken, locale: locale).map { ($0.picture, $0.key) }
+        }
+        if let p = r.percentPart, value.x >= 0 {
+            if let found = p.part.x > 0 ? counted([value.x - p.part.x, p.part.x]) : counted([value.x - p.part.x], taken: -p.part.x) { return found }
+        }
         if r.terms.count == 1, r.factors.count == 2 {
             let (a, b) = (r.factors[0].value, r.factors[1].value)
-            if r.factors[1].sign == "*" {
-                if let rows = int(a, 2...50), let columns = int(b, 2...50) { return .array(rows: rows, columns: columns) }
-                if a.x > 0, b.x > 0 { return .area(min(a.x, b.x) / max(a.x, b.x)) }
-            }
-            if r.factors[1].sign == "/", a.x > 0, let n = int(b, 2...24) { return .shares(count: n, tip: 0) }
+            if r.factors[1].sign == "*", let rows = int(a, 1...50), let columns = int(b, 1...50) { return (.array(rows: rows, columns: columns), nil) }
+            if r.factors[1].sign == "/", let all = int(a, 2...Counting.most), let n = int(b, 2...24), all >= n { return (.piles(n, each: all / n, left: all % n), nil) }
         }
-        if (2...12).contains(r.terms.count), value.x > 0 {
+        if (2...12).contains(r.terms.count), value.x >= 0 {
             let parts = r.terms.filter { $0.x > 0 }.map(\.x), taken = -r.terms.filter { $0.x < 0 }.reduce(0) { $0 + $1.x }
-            if !parts.isEmpty { return .parts(parts, taken: taken) }
+            if let found = counted(parts, taken: taken) { return found }
         }
-        return .line(value.x)
+        return Counting([abs(value.x)], below: value.x < 0, locale: locale).map { ($0.picture, $0.key) } ?? (.line(value.x), nil)
     }
 
     // MARK: - Numbers
@@ -413,14 +471,74 @@ public struct Sum: Equatable, Sendable {
                 } else if at(.degrees) {
                     v = Value(v.x * .pi / 180)
                 } else if at(.bang) {
-                    guard let n = v.d, n == n.whole, v.x >= 0, v.x <= 170 else { return nil }
-                    var d: Decimal = 1, x = 1.0
-                    for k in stride(from: 2, through: Int(v.x), by: 1) { d *= Decimal(k); x *= Double(k) }
-                    v = x < 1e36 ? Value(d, money: nil) : Value(x)
+                    guard let all = Self.ways(v, v, ordered: true) else { return nil }
+                    v = all
+                } else if i < t.count, case .choose(let ordered) = t[i] {
+                    i += 1
+                    guard let k = single(), let ways = Self.ways(v, k, ordered: ordered) else { return nil }
+                    v = ways
+                    continue
                 } else { break }
                 i += 1
             }
             return v
+        }
+
+        /// How many ways to take `k` of `n`. All of them, with the order counting, is n!.
+        private static func ways(_ n: Value, _ k: Value, ordered: Bool) -> Value? {
+            guard let a = n.d, let b = k.d, a == a.whole, b == b.whole, a >= 0, b >= 0, n.x < 1e15 else { return nil }
+            guard b <= a else { return Value(Decimal(0), money: nil) }
+            let few = ordered ? b : min(b, a - b)
+            guard few <= 10_000 else { return nil }
+            var d: Decimal = 1, x = 1.0, exact = true
+            for i in stride(from: 1, through: NSDecimalNumber(decimal: few).intValue, by: 1) {
+                let next = a - few + Decimal(i), top = x * NSDecimalNumber(decimal: next).doubleValue
+                exact = exact && top < 1e37
+                if exact { d = ordered ? d * next : d * next / Decimal(i) }
+                x = ordered ? top : top / Double(i)
+                guard x.isFinite else { return nil }
+            }
+            return exact ? Value(d, money: nil) : Value(x)
+        }
+
+        /// "gcd(12, 18)", "max(3, 7, 5)", "log(8, 2)": nil when it's a function of one thing.
+        private mutating func several(_ name: String) -> Value?? {
+            guard ["gcd", "lcm", "max", "min", "ncr", "npr", "log"].contains(name), at(.open) else { return nil }
+            let start = i
+            i += 1
+            var values: [Value] = []
+            while let v = sum() {
+                values.append(v)
+                if at(.comma) { i += 1 } else { break }
+            }
+            if name == "log", values.count == 1 { i = start; return nil }
+            guard values.count >= 2, at(.close) else { return .some(nil) }
+            i += 1
+            let (a, b) = (values[0], values[1])
+            switch name {
+            case "max": return values.max { $0.x < $1.x }
+            case "min": return values.min { $0.x < $1.x }
+            case "ncr", "npr": return .some(values.count == 2 ? Self.ways(a, b, ordered: name == "npr") : nil)
+            case "log": return .some(values.count == 2 && a.x > 0 && b.x > 0 && b.x != 1 ? Self.near(Foundation.log(a.x) / Foundation.log(b.x)) : nil)
+            default:
+                let whole = values.compactMap { v in v.x == v.x.rounded() && v.x >= 1 && v.x < 1e15 ? Int(v.x) : nil }
+                guard whole.count == values.count else { return .some(nil) }
+                func gcd(_ a: Int, _ b: Int) -> Int { b == 0 ? a : gcd(b, a % b) }
+                var out = whole[0]
+                for n in whole.dropFirst() {
+                    if name == "gcd" { out = gcd(out, n); continue }
+                    let (product, over) = (out / gcd(out, n)).multipliedReportingOverflow(by: n)
+                    guard !over else { return .some(nil) }
+                    out = product
+                }
+                return .some(Value(Decimal(out), money: nil))
+            }
+        }
+
+        /// Roots of squares, and logs of powers, come out whole.
+        private static func near(_ x: Double, money: String? = nil) -> Value {
+            let whole = x.rounded()
+            return abs(x - whole) < 1e-12 && abs(whole) < 1e15 ? Value(Decimal(whole), money: money) : Value(x)
         }
 
         private mutating func single() -> Value? {
@@ -437,8 +555,14 @@ public struct Sum: Equatable, Sendable {
                 i += 1
                 depth += 1
                 defer { depth -= 1 }
+                guard depth <= Self.deepest else { return nil }
+                if let listed = several(name) { return listed }
                 // "sqrt 144", "sin 30 degrees"; "sqrt 2^4" is the root of it all.
-                guard depth <= Self.deepest, let a = at(.open) || name.hasSuffix("sin") || name.hasSuffix("cos") || name.hasSuffix("tan") ? after() : power() else { return nil }
+                guard let a = at(.sign("-")) ? signed() : at(.open) || name.hasSuffix("sin") || name.hasSuffix("cos") || name.hasSuffix("tan") ? after() : power() else { return nil }
+                if name == "factorial" { return Self.ways(a, a, ordered: true) }
+                if name == "floor" || name == "ceil", let d = a.d {
+                    return Value(d == d.whole ? d : name == "floor" ? (d < 0 ? d.whole - 1 : d.whole) : (d < 0 ? d.whole : d.whole + 1), money: a.money)
+                }
                 let turn = inDegrees && !name.hasPrefix("a") ? a.x * .pi / 180 : a.x
                 let x: Double = switch name {
                 case "sqrt": a.x.squareRoot()
@@ -446,6 +570,15 @@ public struct Sum: Equatable, Sendable {
                 case "sin": sin(turn)
                 case "cos": cos(turn)
                 case "tan": abs(cos(turn)) < 1e-12 ? .nan : tan(turn)
+                case "sec": abs(cos(turn)) < 1e-12 ? .nan : 1 / cos(turn)
+                case "csc": abs(sin(turn)) < 1e-12 ? .nan : 1 / sin(turn)
+                case "cot": abs(sin(turn)) < 1e-12 ? .nan : cos(turn) / sin(turn)
+                case "sinh": sinh(a.x)
+                case "cosh": cosh(a.x)
+                case "tanh": tanh(a.x)
+                case "floor": a.x.rounded(.down)
+                case "ceil": a.x.rounded(.up)
+                case "gcd", "lcm", "max", "min", "ncr", "npr": .nan
                 case "asin": asin(a.x)
                 case "acos": acos(a.x)
                 case "atan": atan(a.x)
@@ -454,12 +587,12 @@ public struct Sum: Equatable, Sendable {
                 case "ln": a.x > 0 ? Foundation.log(a.x) : .nan
                 case "abs": abs(a.x)
                 case "round": a.x.rounded()
+                case let log where log.hasPrefix("log_"):
+                    Double(log.dropFirst(4)).map { $0 > 1 && a.x > 0 ? Foundation.log(a.x) / Foundation.log($0) : .nan } ?? .nan
                 default: exp(a.x)
                 }
                 guard x.isFinite else { return nil }
-                // Roots of squares come out whole.
-                let near = x.rounded()
-                return abs(x - near) < 1e-12 && abs(near) < 1e15 ? Value(Decimal(near), money: name == "abs" || name == "round" ? a.money : nil) : Value(x)
+                return Self.near(x, money: name == "abs" || name == "round" ? a.money : nil)
             default: return nil
             }
         }

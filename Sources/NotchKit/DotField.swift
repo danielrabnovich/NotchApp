@@ -13,7 +13,7 @@ public final class DotField {
         }
     }
 
-    public enum Picture: Equatable, Sendable {
+    public enum Picture: Equatable, Sendable, Codable {
         /// Degrees. `to` on its own is one marked city.
         case globe(from: SIMD2<Double>?, to: SIMD2<Double>?)
         /// Seconds since midnight there.
@@ -23,10 +23,13 @@ public final class DotField {
         /// A disc with `share` of it in the first colour.
         case pie(Double, UInt32, UInt32)
         case array(rows: Int, columns: Int)
-        /// A product too big for a dot each: a rectangle that much higher than wide (0 to 1).
-        case area(Double)
-        /// What adds up to the answer, and what's taken off it.
-        case parts([Double], taken: Double)
+        /// A dot for each one, in a colour for each part; the last `taken` are faint. See `counting`.
+        case count([Int], taken: Int, below: Bool)
+        /// Big dots, smaller and smallest: how many of each (hundreds, tens and ones of the smallest) in
+        /// each part. The last part is faint when it's taken off.
+        case places([Int], taken: Bool, below: Bool)
+        /// So many equal piles of so many, and what's left over.
+        case piles(Int, each: Int, left: Int)
         /// Where a number is, from nought.
         case line(Double)
         /// A dot for each day, the gone ones faint.
@@ -53,6 +56,8 @@ public final class DotField {
         /// Heights from 0 to 1, and where nought is.
         case plot([Double?], zero: Double)
         case bits([Bool])
+        /// A number in some base: a column for each digit, as many dots high.
+        case digits([Int], base: Int)
         case morse(String)
 
         /// Dots scatter on the way between kinds, and when something's thrown again.
@@ -90,9 +95,11 @@ public final class DotField {
             case .plot: 20
             case .bits: 21
             case .morse: 22
-            case .area: 23
-            case .parts: 24
+            case .count: 23
+            case .places: 24
             case .line: 25
+            case .piles: 26
+            case .digits: 27
             }
         }
     }

@@ -57,7 +57,7 @@ final class MenuSearch {
             await MainActor.run {
                 MenuSearch.shared.cache = (pid, name, Date(), items)
                 MenuSearch.shared.loading = nil
-                SearchSuggestions.shared.refresh()
+                SearchSuggestions.refreshAll()
                 AppActions.shared.refresh()
             }
         }

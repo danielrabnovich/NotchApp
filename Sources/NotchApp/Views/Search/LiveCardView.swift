@@ -9,6 +9,8 @@ struct LiveCardView: View {
     let selected: Bool
     /// What Return does: "Copy", "Start", "Again".
     var hint = "Copy"
+    /// Return does it, rather than only a click.
+    var key = true
     let copied: Bool
     var onScreen = true
 
@@ -17,6 +19,8 @@ struct LiveCardView: View {
     private static let radius = SuggestionList.radius - SuggestionList.inset
     /// The dots' end of the card.
     static let pictureWidth: CGFloat = 230
+    /// Less of it in a narrow chat, where the words need the room more.
+    static func pictureWidth(in width: CGFloat) -> CGFloat { min(pictureWidth, width * 0.45) }
 
     var body: some View {
         // Once a minute is enough for the words; the dots keep their own seconds.
@@ -34,15 +38,16 @@ struct LiveCardView: View {
     private var counting: Bool { if case .timer(_, _?, _, _) = card { true } else { false } }
 
     private func content(at now: Date) -> some View {
-        let title = card.title(at: now), detail = card.detail(at: now)
+        let title = card.title(at: now), detail = card.detail(at: now, keyed: false)
         let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        return ZStack(alignment: .leading) {
+        return GeometryReader { room in
+          ZStack(alignment: .leading) {
             DotsView(card: card, onScreen: onScreen)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
                     Text(copied ? "Copied" : hint)
-                    if !copied { KeyCap(text: "↩", onAccent: true) }
+                    if !copied, key { KeyCap(text: "↩", onAccent: true) }
                 }
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))
@@ -54,20 +59,25 @@ struct LiveCardView: View {
                     .contentTransition(still || counting ? .identity : .numericText())
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
-                Text(detail)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.white.opacity(0.65))
-                    .contentTransition(.opacity)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 10) {
+                    Text(detail)
+                        .contentTransition(.opacity)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    // What they're worth is said whole: the sum is in the bar as well.
+                    if let key = card.key { legend(key) }
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.65))
             }
             .foregroundStyle(.white)
             .padding(.leading, 14)
-            .padding(.trailing, Self.pictureWidth)
+            .padding(.trailing, Self.pictureWidth(in: room.size.width))
             .padding(.top, 9)
             .padding(.bottom, 11)
             .animation(counting ? nil : still ? .easeOut(duration: 0.15) : .spring(duration: 0.4, bounce: 0.15), value: title)
             .animation(.easeOut(duration: 0.2), value: detail)
+          }
         }
         .background { background(at: now) }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -76,8 +86,21 @@ struct LiveCardView: View {
                 .strokeBorder(.white.opacity(card.leads && selected ? 0.4 : 0.1), lineWidth: 1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(detail)")
+        .accessibilityLabel("\(title), \(card.detail(at: now))")
         .accessibilityAddTraits(card.isAnswer ? .isButton : [])
+    }
+
+    private func legend(_ key: Counting.Key) -> some View {
+        HStack(spacing: 7) {
+            ForEach(key.dots, id: \.size) { dot in
+                HStack(spacing: 3.5) {
+                    Circle().fill(Color(rgb: 0x7FE3D4)).frame(width: [9, 6.5, 4.5][dot.size], height: [9, 6.5, 4.5][dot.size])
+                    Text(dot.name)
+                }
+            }
+        }
+        .fixedSize()
+        .layoutPriority(1)
     }
 
     /// Deep, so the card belongs to the black notch, and a colour for each kind of question.
@@ -130,6 +153,19 @@ extension LiveCard {
     func isNight(at now: Date) -> Bool {
         guard let hour = local(now).map({ $0.seconds / 3600 }) else { return false }
         return hour < 7 || hour >= 19
+    }
+
+    /// As it is now, for good: a reply in a chat keeps the time it was asked at. Nil for a timer, which goes on.
+    func settled(at now: Date = Date()) -> DrawnCard? {
+        let hue: DrawnCard.Hue
+        switch self {
+        case .drawn(let card): return card
+        case .timer: return nil
+        case .globe: hue = .blue
+        case .clock: hue = isNight(at: now) ? .night : .amber
+        case .bill: hue = .green
+        }
+        return DrawnCard(title(at: now), detail(at: now), picture(at: now), hue, copy: copy)
     }
 
     func picture(at now: Date) -> DotField.Picture {
@@ -221,7 +257,8 @@ final class DotsLayerView: NSView {
             surfaces = (0..<3).compactMap { _ in Self.surface(width: width, height: height) }
             redraw = true
         }
-        let room = CGRect(x: bounds.width - LiveCardView.pictureWidth, y: 6, width: LiveCardView.pictureWidth - 14, height: bounds.height - 12)
+        let end = LiveCardView.pictureWidth(in: bounds.width)
+        let room = CGRect(x: bounds.width - end, y: 6, width: end - 14, height: bounds.height - 12)
         let picture = card.picture(at: Date())
         let ticked = link == nil && !redraw && Self.isTick(from: field.picture, to: picture)
         let changed = field.show(picture, in: room, from: CGPoint(x: bounds.width / 2, y: 0))

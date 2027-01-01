@@ -13,7 +13,10 @@ struct SuggestionList: View {
     var placeholders = 0
     @Binding var selected: Int
     let copied: String?
+    /// Above a chat's field: Return sends unless a row was gone up to, so pointing at one only lights it.
+    var inChat = false
     let perform: (Suggestion) -> Void
+    @State private var pointed: Int?
     @EnvironmentObject private var assistant: AssistantStore
 
     private let rowHeight: CGFloat = 30
@@ -23,6 +26,12 @@ struct SuggestionList: View {
     static let inset: CGFloat = 5
     private static let highlightRadius = radius - inset
 
+    private var lit: Int { pointed.flatMap { items.indices.contains($0) ? $0 : nil } ?? selected }
+
+    private func point(_ i: Int, _ over: Bool) {
+        if !inChat { if over { selected = i } } else if over { pointed = i } else if pointed == i { pointed = nil }
+    }
+
     /// The first item that's a row.
     private var firstRow: Int { card?.leads == true ? 1 : 0 }
     private var visibleRows: Int { card == nil ? Self.maxRows : 2 }
@@ -30,18 +39,18 @@ struct SuggestionList: View {
     var body: some View {
         VStack(spacing: Self.inset) {
             if let card {
-                LiveCardView(card: card, selected: card.leads && selected == 0, hint: items.first.map(hint) ?? "",
+                LiveCardView(card: card, selected: card.leads && lit == 0, hint: items.first.map(hint) ?? "", key: selected == 0,
                              copied: copied != nil && copied == items.first.map(title), onScreen: onScreen)
                     .contentShape(Rectangle())
                     .onTapGesture {
                         guard card.leads, let first = items.first else { return }
-                        selected = 0
+                        if !inChat { selected = 0 }
                         perform(first)
                     }
-                    .onHover { if $0, card.leads { selected = 0 } }
+                    .onHover { if card.leads { point(0, $0) } }
                     .transition(.opacity)
             }
-            rows
+            if card == nil || items.count > firstRow || placeholders > 0 { rows }
         }
         // Only the card comes and goes with a fade; the rows change at once.
         .animation(.easeOut(duration: 0.18), value: card == nil)
@@ -57,11 +66,11 @@ struct SuggestionList: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 0) {
                     ForEach(Array(items.enumerated().dropFirst(firstRow)), id: \.offset) { i, item in
-                        row(item, highlighted: i == selected)
+                        row(item, highlighted: i == lit)
                             .contentShape(Rectangle())
-                            .onTapGesture { selected = i; perform(item) }
+                            .onTapGesture { if !inChat { selected = i }; perform(item) }
                             .accessibilityAddTraits(.isButton)
-                            .onHover { if $0 { selected = i } }
+                            .onHover { point(i, $0) }
                             .id(i)
                     }
                     ForEach(0..<placeholders, id: \.self) { i in
@@ -69,11 +78,11 @@ struct SuggestionList: View {
                     }
                 }
                 .background(alignment: .top) {
-                    if items.indices.contains(selected), selected >= firstRow {
+                    if items.indices.contains(lit), lit >= firstRow {
                         RoundedRectangle(cornerRadius: Self.highlightRadius, style: .continuous)
                             .fill(Color.accentColor.gradient)
                             .frame(height: rowHeight)
-                            .offset(y: CGFloat(selected - firstRow) * rowHeight)
+                            .offset(y: CGFloat(lit - firstRow) * rowHeight)
                     }
                 }
             }
@@ -115,7 +124,7 @@ struct SuggestionList: View {
             Spacer(minLength: 8)
             if highlighted {
                 HStack(spacing: 5) {
-                    if case .file = item {
+                    if case .file = item, !inChat {
                         KeyCap(text: "⌘Y", onAccent: true)
                         Text("Preview").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                             .padding(.trailing, 4)
@@ -123,8 +132,8 @@ struct SuggestionList: View {
                     Text(hint(item))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.white.opacity(0.85))
-                    if !(item.isAnswer && copied == title(item)) { KeyCap(text: "↩", onAccent: true) }
-                    if item.hasActions { KeyCap(text: "⌘K", onAccent: true).padding(.leading, 3) }
+                    if !(item.isAnswer && copied == title(item)), items.indices.contains(selected), items[selected] == item { KeyCap(text: "↩", onAccent: true) }
+                    if item.hasActions, !inChat { KeyCap(text: "⌘K", onAccent: true).padding(.leading, 3) }
                 }
                 // The action keeps its size however long the query gets.
                 .fixedSize()
@@ -197,7 +206,7 @@ struct SuggestionList: View {
         case .answer(let a): a.subtitle
         case .app: "Application"
         case .file(let url):
-            ScreenshotText.shared.snippet(for: url, query: SearchSuggestions.shared.currentQuery).map { "Screenshot · “\($0)”" }
+            ScreenshotText.shared.snippet(for: url, query: (inChat ? SearchSuggestions.chat : .shared).currentQuery).map { "Screenshot · “\($0)”" }
                 ?? url.deletingLastPathComponent().path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
         case .search: assistant.aiAvailable(for: .search) ? "Files, web and weather, with AI" : "Files, web and weather"
         case .command(let c): c.subtitle

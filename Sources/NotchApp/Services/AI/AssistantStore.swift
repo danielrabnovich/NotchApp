@@ -308,7 +308,7 @@ final class AssistantStore: ObservableObject {
         var fromFallback = false
         /// Finished with nothing in it at all (each route's view would be empty).
         var isBlank: Bool {
-            guard ranTitle == nil else { return false }
+            guard ranTitle == nil, card == nil else { return false }
             switch route {
             case .web?, .screen?, .help?: return (answer ?? "").isEmpty && sources.isEmpty
             case .weather?: return weather == nil
@@ -341,6 +341,10 @@ final class AssistantStore: ObservableObject {
         var followUpTitle: String?
         /// A kept call's notes: shown beside its transcript, to play from any line.
         var meeting: UUID?
+        /// Worked out on this Mac, and drawn (a sum, how far, the battery).
+        var card: DrawnCard?
+        /// It started, paused or stopped a timer: its card shows while that's the one going.
+        var timer = false
         /// What ran straight away instead of an answer ("Timer 10 min"), for a chat to say so.
         var ranTitle: String?
         /// One of the person's own things the search might mean, shown beside the answer
@@ -631,44 +635,24 @@ final class AssistantStore: ObservableObject {
            let target = SearchReroute.parse(trimmed), reroutes(from: asked.route).contains(target) {
             return reroute(to: target)
         }
-        // "Search the web for …", "ask Guide to …": the place is said, so it isn't guessed.
-        if forced == nil, action == nil, context == nil, let (place, request) = SearchReroute.directed(trimmed),
-           reroutes(from: nil).contains(place) {
-            return send(request, to: place)
-        }
-        // "open spotify" launches the app instead of searching for files about it.
-        let (appName, explicit) = AppIndex.stripLaunchPrefix(trimmed)
-        if explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
-            NSWorkspace.shared.openApplication(at: app.app.url, configuration: .init())
-            AppIndex.shared.noteOpened(app.app.url, query: appName)
-            return
-        }
-        // Exact commands ("timer 10m", "volume 40", "event lunch friday 1pm") run instantly, no model needed.
-        if forced == nil {
-            let instant = Self.instantCommands(trimmed)
-            if instant.count == 1, instant[0].runsWithoutReview {
-                task?.cancel()
-                let shown = current?.id
-                ran(instant, for: trimmed)
-                // A command that shows its own result (translating) has replaced the job; keep that one.
-                if current?.id == shown { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = nil } }
-                return
-            }
-        }
-        // A parts list, or "buy these parts" with one copied: shopped for in a browser window.
-        if forced == nil, let request = PartsShopper.request(from: trimmed) {
+        switch door(trimmed, route: forced, from: .bar(directs: action == nil && context == nil)) {
+        case let .elsewhere(place, request): return send(request, to: place)
+        case let .open(app, name): return Self.launch(app, asked: name)
+        case .command(let command):
             task?.cancel()
-            var job = Job(query: trimmed, route: .parts)
+            let shown = current?.id
+            ran([command], for: trimmed)
+            // A command that shows its own result (translating) has replaced the job; keep that one.
+            if current?.id == shown { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = nil } }
+            return
+        case .parts(let request):
+            task?.cancel()
+            var job = Self.shop(request, for: trimmed)
             job.typed = trimmed
-            switch request {
-            case .list(let bom):
-                PartsShopper.shared.start(bom)
-                job.state = .done
-            case .noList:
-                job.state = .failed("Copy your parts list first (rows from a spreadsheet, or a part number and quantity on each line), then ask again. Or paste it here.")
-            }
             withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { current = job }
             return
+        // (Offered above the bar's rows while it's typed: "Search for …" under them means the search.)
+        case .card, .answer, .search: break
         }
         task?.cancel()
         // "What's the answer to this question": look at the screen now, before anything on it changes.
@@ -691,6 +675,93 @@ final class AssistantStore: ObservableObject {
         task = Task { await self.pipeline(job, forced: forced, aboutScreen: aboutScreen, actOnScreen: actOnScreen) }
     }
 
+    // MARK: The front door
+
+    /// What a typed request turns out to be, before anything's looked up. The bar, the chat window and
+    /// the phone all come in this way, and each says what it does with every one: a new kind of thing
+    /// Search can do doesn't build until chat can too.
+    enum Door {
+        /// "Search the web for …", "ask Guide to …": the place is said, so it isn't guessed.
+        case elsewhere(SearchReroute, String)
+        /// "open spotify": the app, rather than files about it. With the name as typed.
+        case open(AppIndex.App, String)
+        /// "timer 10m", "volume 40", "event lunch friday 1pm": done at once, no model needed.
+        case command(Command)
+        /// A parts list, or "buy these parts" with one copied: shopped for in a browser window.
+        case parts(PartsShopper.Request)
+        /// Worked out on this Mac: a sum, how far, the battery.
+        case card(LiveCard)
+        case answer(QuickAnswers.Answer)
+        case search
+    }
+
+    enum Asker: Equatable {
+        case bar(directs: Bool)
+        /// `after`: what was said just before, in a conversation that's under way.
+        case chat(after: String?)
+        /// Nothing opens a browser or takes a picture of this Mac's screen from someone's pocket.
+        case phone(after: String?)
+
+        var isBar: Bool { if case .bar = self { true } else { false } }
+        var after: String? {
+            switch self {
+            case .bar: nil
+            case .chat(let after), .phone(let after): after
+            }
+        }
+    }
+
+    func door(_ q: String, route forced: Route? = nil, from asker: Asker) -> Door {
+        if forced == nil, asker != .bar(directs: false), let (place, request) = SearchReroute.directed(q), reroutes(from: nil).contains(place) {
+            return .elsewhere(place, request)
+        }
+        // Sent somewhere to be looked up, it's never something to do, however it's worded.
+        let mayAct = forced == nil || (forced == .actions && !asker.isBar)
+        let (appName, explicit) = AppIndex.stripLaunchPrefix(q)
+        // "Open the second one" in a conversation isn't an app that's spelt a little like it.
+        if mayAct || asker.isBar, explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= (asker.after == nil ? 45 : 80) {
+            return .open(app.app, appName)
+        }
+        if mayAct, !asker.isBar, asker.after == nil, let app = AppIndex.shared.systemSettings(for: q) { return .open(app, q) }
+        if mayAct {
+            let instant = Self.instantCommands(q)
+            if instant.count == 1, instant[0].runsWithoutReview { return .command(instant[0]) }
+        }
+        guard forced == nil else { return .search }
+        if case .phone = asker {} else if let request = PartsShopper.request(from: q), asker.after == nil || request != .noList {
+            return .parts(request)
+        }
+        guard !asker.isBar else { return .search }
+        if let card = LiveCards.shared.read(q), card.isWhole {
+            return Self.answersAQuestion(card, after: asker.after) ? .search : .card(card)
+        }
+        // ("Define that", in a conversation, is about what was said.)
+        if asker.after == nil, let answer = QuickAnswers.answer(q) { return .answer(answer) }
+        return .search
+    }
+
+    /// "3 weeks ago", after being asked when it was.
+    static func answersAQuestion(_ card: LiveCard, after: String?) -> Bool {
+        card.couldBeReply && after?.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("?") == true
+    }
+
+    private static func launch(_ app: AppIndex.App, asked name: String) {
+        NSWorkspace.shared.openApplication(at: app.url, configuration: .init())
+        AppIndex.shared.noteOpened(app.url, query: name)
+    }
+
+    private static func shop(_ request: PartsShopper.Request, for query: String) -> Job {
+        var job = Job(query: query, route: .parts)
+        switch request {
+        case .list(let bom):
+            PartsShopper.shared.start(bom)
+            job.state = .done
+        case .noList:
+            job.state = .failed("Copy your parts list first (rows from a spreadsheet, or a part number and quantity on each line), then ask again. Or paste it here.")
+        }
+        return job
+    }
+
     /// Exact commands ("timer 10m", "volume 40") that run without a model.
     static func instantCommands(_ query: String) -> [Command] {
         CommandParser.parse(query).filter {
@@ -708,44 +779,51 @@ final class AssistantStore: ObservableObject {
     /// what was said before, for a web answer to follow on from.
     /// - Parameter allowScreen: questions about the screen may look at it. Off for requests from the
     ///   phone: nothing takes a picture of this Mac's screen from someone's pocket.
-    func runForChat(_ query: String, conversation: String?, allowScreen: Bool = true, route forced: Route? = nil,
+    /// - Parameter after: the reply before this message, when it follows one.
+    /// - Parameter asSearch: "Search for …" was picked, rather than what else the words could mean.
+    func runForChat(_ query: String, conversation: String?, after: String? = nil, allowScreen: Bool = true, route forced: Route? = nil,
+                    asSearch: Bool = false,
                     sink: @escaping (Job) -> Void) -> Task<Void, Never> {
         var trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         var forced = forced
-        // "Search the web for …", "ask Guide to …", as in the bar.
-        if forced == nil, let (place, request) = SearchReroute.directed(trimmed), reroutes(from: nil).contains(place) {
-            switch place {
-            case .guide:
-                var job = Job(query: request)
-                job.state = allowScreen ? .done : .failed(Self.guideFromPhone)
-                job.answer = allowScreen ? "Guide is on it, under the notch." : nil
-                sink(job)
-                guard allowScreen else { return Task {} }
-                GuideStore.shared.ask(typed: request)
-                return Task {}
-            case .route(let route):
-                trimmed = request
-                forced = route
-            }
-        }
         var job = Job(query: trimmed)
         job.fromPhone = !allowScreen
-        // Sent somewhere to be looked up, it's never something to do, however it's worded.
-        let mayAct = forced == nil || forced == .actions
-        let instant = mayAct ? Self.instantCommands(trimmed) : []
-        let (appName, explicit) = AppIndex.stripLaunchPrefix(trimmed)
-        if mayAct, explicit, let app = AppIndex.shared.search(appName, limit: 1).first, app.score >= 45 {
-            NSWorkspace.shared.openApplication(at: app.app.url, configuration: .init())
-            AppIndex.shared.noteOpened(app.app.url, query: appName)
-            job.ranTitle = "Opened \(app.app.name)"
-        } else if instant.count == 1, instant[0].runsWithoutReview {
-            CommandCenter.shared.run(instant)
-            job.ranTitle = instant[0].title
-        }
-        if job.ranTitle != nil {
-            job.state = .done
+        func finished() -> Task<Void, Never> {
+            if case .running = job.state { job.state = .done }
             sink(job)
             return Task {}
+        }
+        switch asSearch ? .search : door(trimmed, route: forced, from: allowScreen ? .chat(after: after) : .phone(after: after)) {
+        case let .elsewhere(.guide, request):
+            guard allowScreen else {
+                job.state = .failed(Self.guideFromPhone)
+                return finished()
+            }
+            job.answer = "Guide is on it, under the notch."
+            GuideStore.shared.ask(typed: request)
+            return finished()
+        case let .elsewhere(.route(route), request):
+            trimmed = request
+            forced = route
+            job = Job(query: request)
+            job.fromPhone = !allowScreen
+        case let .open(app, name):
+            Self.launch(app, asked: name)
+            job.ranTitle = "Opened \(app.name)"
+            return finished()
+        case .command(let command): return runForChat(command, typed: trimmed, fromPhone: !allowScreen, sink: sink)
+        case .parts(let request):
+            job = Self.shop(request, for: trimmed)
+            return finished()
+        case .card(let card):
+            job.card = card.settled()
+            // The next coin is another coin.
+            if card.again { LiveCards.shared.throwAgain() }
+            return finished()
+        case .answer(let answer):
+            job.answer = answer.subtitle.isEmpty ? answer.title : "\(answer.title)\n\(answer.subtitle)"
+            return finished()
+        case .search: break
         }
         let past = forced == nil && RecallSearch.looksLikeRecall(trimmed)
         let aboutScreen = allowScreen && (forced == .screen
@@ -757,6 +835,47 @@ final class AssistantStore: ObservableObject {
             await self.pipeline(job, forced: aboutScreen ? nil : forced, aboutScreen: aboutScreen, actOnScreen: false, conversation: conversation)
             self.detached[job.id] = nil
         }
+    }
+
+    /// A command for a chat, typed or picked from what it offered. One with a result of its own (an AI
+    /// Command, a translation, a question about the window) shows it in the chat, not in the notch.
+    func runForChat(_ command: Command, typed: String, fromPhone: Bool = false, sink: @escaping (Job) -> Void) -> Task<Void, Never> {
+        let before = current
+        switch command.action {
+        case .aiCommand(let id) where !fromPhone: startForChat(id, adding: nil)
+        case .aiCommandWith(let id, let extra) where !fromPhone: startForChat(id, adding: extra)
+        default: CommandCenter.shared.run([command])
+        }
+        if !fromPhone, let made = current, made.id != before?.id {
+            let work = task
+            task = nil
+            current = before?.isRunning == true ? nil : before
+            detached[made.id] = (made, sink)
+            sink(made)
+            return Task {
+                // (It may have given up before there was anything to wait for.)
+                await withTaskCancellationHandler { await work?.value } onCancel: { work?.cancel() }
+                self.detached[made.id] = nil
+            }
+        }
+        var job = Job(query: typed)
+        job.fromPhone = fromPhone
+        if !fromPhone, command.action.isAICommand {
+            job.state = .failed("Select some text in the app behind this window, or copy it, then ask again.")
+            sink(job)
+            return Task {}
+        }
+        job.ranTitle = command.title
+        job.timer = command.action.isTimer
+        job.state = .done
+        sink(job)
+        return Task {}
+    }
+
+    private func startForChat(_ id: UUID, adding extra: String?) {
+        guard var command = AICommandStore.shared.command(id), let text = AICommandRunner.textForChat() else { return }
+        if let extra { command.prompt += "\nThe user adds, and this comes first where it differs: \(extra)" }
+        write(.command(command, text: text, replaceIn: nil))
     }
 
     /// Chat jobs, by id, with where their progress goes.

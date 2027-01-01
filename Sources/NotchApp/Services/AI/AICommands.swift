@@ -86,9 +86,8 @@ enum SelectionText {
     }
 
     /// The frontmost app's selected text, through Accessibility (no clipboard involved).
-    static func read() -> (text: String, source: Source)? {
-        guard AXIsProcessTrusted(),
-              let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return nil }
+    static func read(in app: NSRunningApplication? = NSWorkspace.shared.frontmostApplication) -> (text: String, source: Source)? {
+        guard AXIsProcessTrusted(), let app, app.processIdentifier != getpid() else { return nil }
         exposeElectron(pid: app.processIdentifier, bundlePath: app.bundleURL?.path)
         let element = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(element, 0.25)
@@ -268,6 +267,14 @@ enum AICommandRunner {
             }
             ActivityCenter.shared.show(.notice(title: "Select some text first", detail: command.name, icon: "text.cursor", tone: .warning), for: 3)
         }
+    }
+
+    /// What a command picked in the chat window works on: what's selected in the app behind it, or what was
+    /// copied. (Keys would go to the chat, so nothing is copied or pasted for it: the result is a reply.)
+    static func textForChat() -> String? {
+        if let text = SelectionText.read(in: FrontmostTracker.shared.userApp)?.text { return text }
+        let clip = NSPasteboard.general.string(forType: .string) ?? ""
+        return clip.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : clip
     }
 
     private static func start(_ command: AICommand, text: String, source: SelectionText.Source?) {

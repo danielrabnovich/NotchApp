@@ -90,6 +90,12 @@ final class EmojiPicker: ObservableObject {
         done()
     }
 
+    /// Picked in the chat's own field, which takes it.
+    func take(_ emoji: Emoji) -> String {
+        noteUsed(emoji)
+        return emoji.toned(tone)
+    }
+
     func copy(_ emoji: Emoji) {
         let text = emoji.toned(tone)
         noteUsed(emoji)
@@ -137,8 +143,8 @@ final class EmojiPicker: ObservableObject {
 
     /// The list, read once, in the background: without the emoji this Mac's font can't draw
     /// (ones newer than its macOS), which would show as empty boxes.
-    private func load() {
-        guard catalog == nil, !loading, let url = Bundle.main.url(forResource: "Emoji", withExtension: "json") else { return }
+    func load(from url: URL? = Bundle.main.url(forResource: "Emoji", withExtension: "json")) {
+        guard catalog == nil, !loading, let url else { return }
         loading = true
         Task.detached(priority: .userInitiated) {
             guard let data = try? Data(contentsOf: url), let full = try? EmojiCatalog(json: data) else { return }

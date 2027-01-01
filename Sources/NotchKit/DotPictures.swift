@@ -63,6 +63,20 @@ extension DotField {
         }
     }
 
+    private static let tones = [Color(0x7FE3D4), accent, cream, Color(0x8FA8FF), blush]
+
+    /// Things to count: `n` dots in rows, one dot for each however few there are.
+    private static func units(_ n: Int, columns: Int? = nil, in area: CGRect, _ put: Put, _ look: (Int) -> (Color, Float)) {
+        guard n > 0 else { return }
+        let w = Float(area.width), h = Float(area.height), columns = columns ?? grid(n, w, h).columns, rows = (n + columns - 1) / columns
+        let side = min(15, min(w / Float(columns), h / Float(rows)))
+        let corner = SIMD2<Float>(Float(area.midX) - side * Float(columns - 1) / 2, Float(area.midY) - side * Float(rows - 1) / 2)
+        for i in 0..<n {
+            let (color, alpha) = look(i)
+            put(corner + SIMD2<Float>(Float(i % columns), Float(i / columns)) * side, color, alpha, max(0.5, side * (side < 4 ? 0.33 : 0.37)))
+        }
+    }
+
     static func lay(_ picture: Picture, in area: CGRect, _ put: @escaping Put) {
         let middle = SIMD2<Float>(Float(area.midX), Float(area.midY)), w = Float(area.width), h = Float(area.height)
         let r = min(w, h) / 2 - 4, left = Float(area.minX), top = Float(area.minY)
@@ -78,29 +92,49 @@ extension DotField {
             }
 
         case let .array(rows, columns):
-            cells(rows * columns, columns: columns, in: area, put) { i in ((i / columns + i % columns) % 2 == 0 ? Color(0x7FE3D4) : Color(0x4FB8AB), 1) }
+            units(rows * columns, columns: columns, in: area, put) { i in ((i / columns + i % columns) % 2 == 0 ? Color(0x7FE3D4) : Color(0x4FB8AB), 1) }
 
-        case .area(let share):
-            // True to shape, until it would be too thin to see.
-            let wide = min(w, h / Float(max(share, 0.001))), high = max(7, min(h, wide * Float(share)))
-            let gap = max(1.9, (wide * high / 2600).squareRoot()), columns = max(2, Int(wide / gap)), rows = max(3, Int(high / gap))
-            for i in 0..<rows * columns {
-                let p = SIMD2<Float>(Float(i % columns) - Float(columns - 1) / 2, Float(i / columns) - Float(rows - 1) / 2) * gap
-                put(middle + p, (i / columns / 3 + i % columns / 3) % 2 == 0 ? Color(0x7FE3D4) : Color(0x4FB8AB), 1, min(1.3, gap * 0.36))
+        case let .count(parts, taken, below):
+            let all = parts.reduce(0, +), ends = parts.indices.map { parts[...$0].reduce(0, +) }
+            units(all, in: area, put) { i in
+                (below ? accent : tones[(ends.firstIndex { i < $0 } ?? 0) % tones.count], i >= all - taken ? 0.22 : 1)
             }
 
-        case let .parts(parts, taken):
-            // One bar, all of it; what's taken off is the faint end.
-            let all = parts.reduce(0, +), tones = [Color(0x7FE3D4), accent, Color(0xFFE9CC), Color(0x8FA8FF), Color(0xF7C9F0)]
-            guard all > 0 else { return }
-            let gap: Float = 2.6, columns = Int(w / gap), rows = 14, kept = (all - taken) / all
-            var edges: [Double] = [], sum = 0.0
-            for part in parts { sum += part; edges.append(sum / all) }
-            for column in 0..<columns {
-                let t = (Double(column) + 0.5) / Double(columns), which = edges.firstIndex { t < $0 } ?? parts.count - 1
-                for row in 0..<rows {
-                    let p = SIMD2<Float>(left + 1.3 + Float(column) * gap, middle.y + (Float(row) - Float(rows - 1) / 2) * gap)
-                    put(p, tones[which % tones.count], t > kept ? 0.18 : 1, t > kept ? 0.7 : 0.9)
+        case let .places(parts, taken, below):
+            // A row (or more) for each size, biggest first, each part in its colour.
+            let rows = [100, 10, 1].map { worth in parts.enumerated().flatMap { i, n in Array(repeating: i, count: worth == 100 ? n / 100 : n / worth % 10) } }
+            // As big as fits.
+            var scale: Float = 1
+            func lines(_ k: Int) -> (each: Int, lines: Int, step: Float) {
+                let step = [24, 15.5, 10][k] * scale, each = max(1, Int(w / step))
+                return (each, (rows[k].count + each - 1) / each, step)
+            }
+            func high() -> Float { (0..<3).reduce(0) { $0 + Float(lines($1).lines) * lines($1).step } }
+            while high() > h, scale > 0.1 { scale *= 0.94 }
+            let wide = (0..<3).map { Float(min(rows[$0].count, lines($0).each)) * lines($0).step }.max() ?? 0
+            var y = middle.y - high() / 2
+            for k in 0..<3 {
+                let (each, count, step) = lines(k)
+                for (i, part) in rows[k].enumerated() {
+                    let p = SIMD2<Float>(middle.x - wide / 2 + (Float(i % each) + 0.5) * step, y + (Float(i / each) + 0.5) * step)
+                    let gone = taken && part == parts.count - 1
+                    put(p, below ? accent : gone ? tones[0] : tones[part % tones.count], gone ? 0.22 : 1, step * 0.42)
+                }
+                y += Float(count) * step
+            }
+
+        case let .piles(n, each, left):
+            // A square patch for each, as far as they go, and the rest beside them in the accent.
+            let boxes = n + (left > 0 ? 1 : 0), fit = grid(boxes, w, h), inner = fit.side * 0.84
+            let across = max(1, Int(Float(max(each, left)).squareRoot().rounded(.up))), step = min(11, inner / Float(across))
+            let lines = (boxes + fit.columns - 1) / fit.columns
+            for box in 0..<boxes {
+                let many = box < n ? each : left
+                let inRow = box / fit.columns == lines - 1 ? boxes - (lines - 1) * fit.columns : fit.columns
+                let center = middle + [(Float(box % fit.columns) - Float(inRow - 1) / 2) * fit.side, (Float(box / fit.columns) - Float(lines - 1) / 2) * fit.side]
+                for i in 0..<many {
+                    let p = SIMD2<Float>(Float(i % across) - Float(across - 1) / 2, Float(i / across) - Float(across - 1) / 2) * step
+                    put(center + p, box < n ? tones[0] : accent, 1, max(0.5, step * 0.38))
                 }
             }
 
@@ -116,7 +150,7 @@ extension DotField {
             disc([at, y], 8, dots: 220, size: 0.75, put) { _ in accent }
 
         case let .days(total, done):
-            cells(total, in: area, put) { i in i < done ? (blush, 0.28) : i == done ? (accent, 1) : (blush, 1) }
+            units(total, in: area, put) { i in i < done ? (blush, 0.28) : i == done ? (accent, 1) : (blush, 1) }
 
         case let .picked(index, of, _):
             // Too many to show each: it stands where it would among four hundred.
@@ -291,12 +325,26 @@ extension DotField {
             }
 
         case .bits(let bits):
-            let columns = bits.count > 16 ? 8 : bits.count > 8 ? 8 : bits.count
+            let columns = bits.count > 32 ? 16 : 8
             let rows = (bits.count + columns - 1) / columns, side = min(26, min(w / Float(columns), h / Float(rows)))
             for (i, on) in bits.enumerated() {
                 let center = middle + [(Float(i % columns) - Float(columns - 1) / 2) * side, (Float(i / columns) - Float(rows - 1) / 2) * side]
                 ring(center, side * 0.38, dots: Int(side * 2), mist, alpha: on ? 1 : 0.45, size: 0.5, put)
                 if on { disc(center, side * 0.3, dots: Int(side * side * 0.16), put) { _ in accent } }
+            }
+
+        case let .digits(digits, base):
+            // Side by side, each on its own piece of the baseline: a nought is only that.
+            let n = Float(digits.count), wide = min(34, w / n), across = base > 16 ? 3 : base > 8 ? 2 : 1, high = (base - 2) / across + 1
+            let step = min(15, min((wide - 2) / Float(across), (h - 8) / Float(high)))
+            let floor = middle.y + step * Float(high) / 2
+            for (i, digit) in digits.enumerated() {
+                let x = middle.x + (Float(i) - (n - 1) / 2) * wide, side = step * Float(across) / 2
+                line([x - side * 0.8, floor + 3], [x + side * 0.8, floor + 3], mist, alpha: 0.6, size: 0.5, put)
+                for k in 0..<digit {
+                    let p = SIMD2<Float>(x + (Float(k % across) - Float(across - 1) / 2) * step, floor - (Float(k / across) + 0.5) * step)
+                    put(p, tones[i % 2 == 0 ? 0 : 3], 1, max(0.5, step * 0.38))
+                }
             }
 
         case .morse(let signal):

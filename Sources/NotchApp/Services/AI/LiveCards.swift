@@ -26,7 +26,7 @@ final class LiveCards {
             await MainActor.run {
                 LiveCards.shared.places = places
                 LiveCards.shared.loading = false
-                SearchSuggestions.shared.refresh()
+                SearchSuggestions.refreshAll()
             }
         }
     }
@@ -152,7 +152,7 @@ final class LiveCards {
             guard !Task.isCancelled, let self else { return }
             self.forecasts[key] = (Date().addingTimeInterval(report == nil ? 30 : 1200), report)
             self.asking = nil
-            SearchSuggestions.shared.refresh()
+            SearchSuggestions.refreshAll()
         })
         return nil
     }

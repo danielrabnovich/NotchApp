@@ -64,6 +64,9 @@ public enum LiveCard: Equatable, Sendable {
         s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
     }
 
+    /// What its dots are worth, when that isn't one each.
+    public var key: Counting.Key? { if case .drawn(let card) = self { card.key } else { nil } }
+
     /// Return does it over (a coin flip) rather than copying it.
     public var again: Bool { if case .drawn(let card) = self { card.again } else { false } }
 
@@ -71,7 +74,7 @@ public enum LiveCard: Equatable, Sendable {
     public var copy: String? { if case .drawn(let card) = self { card.copy } else { isAnswer ? title() : nil } }
 
     /// The small line under it.
-    public func detail(at now: Date = Date(), locale: Locale = .current, home: TimeZone = .current) -> String {
+    public func detail(at now: Date = Date(), locale: Locale = .current, home: TimeZone = .current, keyed: Bool = true) -> String {
         switch self {
         case let .globe(from?, to?, miles):
             return "\(from.name) to \(to.name) · \(Self.length(from.distance(to: to), miles: !miles, locale: locale)) in a straight line"
@@ -96,8 +99,18 @@ public enum LiveCard: Equatable, Sendable {
         case let .timer(_, ends, left, started):
             let done = (ends ?? now.addingTimeInterval(left)).formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: home))
             return secondsLeft(at: now) == 0 ? "Time’s up" : started && ends == nil ? "Paused" : started ? "Until \(done)" : "Would end at \(done)"
-        case .drawn(let card): return card.detail
+        case .drawn(let card): return card.detail + (card.key.map { keyed ? " · " + $0.words : "" } ?? "")
         }
+    }
+
+    /// There's no more to come: an answer, or all there is to say.
+    public var isWhole: Bool { if case .drawn(let card) = self, card.told { true } else { isAnswer } }
+
+    /// Words that could as well be the reply to a question ("3 weeks ago", "battery").
+    public var couldBeReply: Bool {
+        guard case .drawn(let card) = self else { return false }
+        if case .days = card.picture { return true }
+        return card.told && card.hue != .slate || card.told && card.detail.hasSuffix("used")
     }
 
     /// It stands for the first row below it, which Return then does: an answer, or a timer to start.

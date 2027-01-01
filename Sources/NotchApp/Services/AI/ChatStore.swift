@@ -1,4 +1,5 @@
 import AppKit
+import NotchKit
 import SwiftUI
 
 /// A Search answer carried on as a conversation, in its own small window (`ChatWindow`): ask a
@@ -23,6 +24,16 @@ final class ChatStore: ObservableObject {
         var job: AssistantStore.Job?
         /// The model that wrote a reply.
         var by: Answerer?
+        /// How a message of yours was sent: typed, or picked from what came up over the field.
+        var way: Way = .typed
+        enum Way: Equatable {
+            case typed
+            /// "Search for …", though it could have been a command.
+            case search
+            /// "Do … in Safari".
+            case inApp
+            case command(Command)
+        }
         /// Files sent with a message of yours (their names show under it; the contents go to the model).
         var attachments: [ChatAttachment] = []
         /// Files sent with it that are still to be read.
@@ -47,6 +58,8 @@ final class ChatStore: ObservableObject {
     @Published private(set) var title = ""
     /// Earlier conversations, newest first (kept in Application Support, on this Mac).
     @Published private(set) var history: [Saved] = []
+    /// The window's away: nothing in it need tick.
+    @Published var hidden = false
     /// The list of earlier chats is showing in the window, in place of the conversation.
     @Published var browsing = false
     /// The conversation showing, as it's kept in `history` (nil until it has something to keep).
@@ -64,6 +77,9 @@ final class ChatStore: ObservableObject {
             var files: [String]? = nil
             /// The same files with what's needed to show them (chats kept before this have only the names).
             var attached: [SentFile]? = nil
+
+            /// A reply's card, packed up: one this version can't read leaves its words, not a history that won't open.
+            var card: Data? = nil
 
             var sent: [SentFile] { attached ?? (files ?? []).map { SentFile(name: $0) } }
             /// Its words, or for files sent with none, their names.
@@ -375,6 +391,9 @@ final class ChatStore: ObservableObject {
                                   sources: line.sources.map { WebSource(title: $0.title, url: $0.url, snippet: $0.snippet) })
             message.by = line.by
             message.kept = line.sent
+            if let card = line.card.flatMap({ try? JSONDecoder().decode(DrawnCard.self, from: $0) }) {
+                message.job = AssistantStore.Job(card, for: line.text)
+            }
             return message
         }
     }
@@ -417,7 +436,7 @@ final class ChatStore: ObservableObject {
         writeHistory()
     }
 
-    func send(_ text: String) {
+    func send(_ text: String, _ way: Message.Way = .typed) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !attachments.isEmpty || !reading.isEmpty, !isRunning else { return }
         let (words, typed) = Self.lift(text) ?? (text, [])
@@ -429,6 +448,7 @@ final class ChatStore: ObservableObject {
         editing = nil
         if title.isEmpty { title = words.isEmpty ? (attachments.map(\.name) + (reading + typed).map(\.lastPathComponent)).joined(separator: ", ") : words }
         var message = Message(role: .user, text: words)
+        message.way = way
         message.attachments = attachments
         let new = typed.filter { url in !reading.contains(url) && !attachments.contains { $0.url == url } }
         message.unread = Array((reading + new).prefix(max(ChatAttachments.maxFiles - attachments.count, 0)))
@@ -473,7 +493,8 @@ final class ChatStore: ObservableObject {
         messages.filter { !$0.isRunning && (!$0.text.isEmpty || !$0.sent.isEmpty) }.map { m in
             Saved.Line(user: m.role == .user, text: m.text,
                        sources: m.sources.map { .init(title: $0.title, url: $0.url, snippet: $0.snippet) },
-                       by: m.by, files: m.files.isEmpty ? nil : m.files, attached: m.sent.isEmpty ? nil : m.sent)
+                       by: m.by, files: m.files.isEmpty ? nil : m.files, attached: m.sent.isEmpty ? nil : m.sent,
+                       card: m.job?.card.flatMap { try? JSONEncoder().encode($0) })
         }
     }
 
@@ -512,7 +533,7 @@ final class ChatStore: ObservableObject {
 
     private func reply() {
         guard let asked = messages.lastIndex(where: { $0.role == .user }) else { return }
-        let question = messages[asked].text
+        let question = messages[asked].text, way = messages[asked].way
         let sent = messages[asked].attachments, unread = messages[asked].unread
         // Asked again in a chat brought back: its files as they were kept.
         let kept = sent.isEmpty ? messages[asked].kept : []
@@ -548,6 +569,15 @@ final class ChatStore: ObservableObject {
                 }
                 if question.isEmpty, files.isEmpty {
                     throw OllamaClient.OllamaError(message: left.isEmpty ? "There was nothing to read in that." : left.joined(separator: " "))
+                }
+                // Picked from what came up while it was typed, or something Search does on the spot wherever
+                // the conversation is: a sum, a timer, an app to open.
+                let after = earlier.last?.text
+                if files.isEmpty, way != .typed || Self.isDoneAtOnce(question, after: after) {
+                    await search(question, conversation: earlier.isEmpty ? nil : Self.transcript(earlier), after: after, into: id, way: way)
+                    guard !Task.isCancelled else { return }
+                    keep()
+                    return
                 }
                 // "Actually, use Guide", "try Recall": the request before, sent there instead.
                 if files.isEmpty, let target = SearchReroute.parse(question),
@@ -645,10 +675,18 @@ final class ChatStore: ObservableObject {
     }
 
     /// Runs a request the way the Search tab would, its progress and result going into one reply.
-    private func search(_ request: String, conversation: String?, into id: UUID, route: AssistantStore.Route? = nil) async {
-        let search = AssistantStore.shared.runForChat(request, conversation: conversation, route: route) { job in
+    private func search(_ request: String, conversation: String?, after: String? = nil, into id: UUID, route: AssistantStore.Route? = nil,
+                        way: Message.Way = .typed) async {
+        let sink: (AssistantStore.Job) -> Void = { job in
             guard !ChatStore.shared.stopped.contains(id) else { return }
             ChatStore.shared.update(id) { $0.show(job) }
+        }
+        let assistant = AssistantStore.shared
+        let search = switch way {
+        case .typed: assistant.runForChat(request, conversation: conversation, after: after, route: route, sink: sink)
+        case .search: assistant.runForChat(request, conversation: conversation, after: after, asSearch: true, sink: sink)
+        case .inApp: assistant.runForChat(request, conversation: conversation, after: after, route: .app, sink: sink)
+        case .command(let command): assistant.runForChat(command, typed: request, sink: sink)
         }
         await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
     }
@@ -695,6 +733,17 @@ final class ChatStore: ObservableObject {
             }
             return out
         }.joined(separator: "\n\n")
+    }
+
+    /// Whether Search would do this without looking anything up, or asking a model, at this point in a conversation.
+    static func isDoneAtOnce(_ text: String, after: String?) -> Bool {
+        switch AssistantStore.shared.door(text, from: .chat(after: after)) {
+        case .open, .parts, .card, .answer: true
+        case .command: after == nil || isCommand(text)
+        // "Search the web for that": what "that" is, the conversation knows.
+        case .elsewhere(let place, _): after == nil || place == .guide
+        case .search: false
+        }
     }
 
     /// A follow-up that's a command Search runs as it stands. Translating and reworking text are
@@ -800,6 +849,7 @@ extension ChatStore.Message {
     /// (for the history, and for the model to know what was found when asked a follow-up).
     static func words(for job: AssistantStore.Job) -> String {
         if let ran = job.ranTitle { return "Done: \(ran)" }
+        if let card = job.card { return card.detail.isEmpty ? card.title : "\(card.title) · \(card.detail)" }
         if let answer = job.answer, !answer.isEmpty { return answer }
         guard job.state == .done else { return "" }
         switch job.route {
@@ -824,8 +874,19 @@ extension ChatStore.Message {
             return "Proposed: " + (job.plan?.commands.map(\.title).joined(separator: ", ") ?? "")
         case .app?:
             return "In \(job.appName ?? "the app"): " + job.appPicks.map(\.title).joined(separator: ", ")
-        default:
+        case .parts?:
+            return "Shopping for your parts list, in a browser window."
+        case .web?, .screen?, .help?, .write?, .github?, .deploys?, .linear?, nil:
             return job.sources.isEmpty ? "" : "Results: " + job.sources.prefix(6).map(\.title).joined(separator: "; ")
         }
+    }
+}
+
+extension AssistantStore.Job {
+    /// A card's reply, brought back from the history.
+    init(_ card: DrawnCard, for query: String) {
+        self.init(query: query)
+        self.card = card
+        state = .done
     }
 }
