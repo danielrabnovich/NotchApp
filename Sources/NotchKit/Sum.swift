@@ -13,7 +13,7 @@ public struct Sum: Equatable, Sendable {
     public let finished: Bool
 
     public init?(typing raw: String, locale: Locale = .current) {
-        guard raw.count <= 2000, let text = Self.question(raw), !Self.isSomethingElse(text) else { return nil }
+        guard raw.count <= 2000, let text = Self.question(raw), !Self.isSomethingElse(text, asked: Self.isAsked(raw)) else { return nil }
         if let whole = Self.read(text, finished: true, locale: locale) { self = whole; return }
         // The part before what's still being typed, its brackets closed.
         var rest = text
@@ -44,8 +44,15 @@ public struct Sum: Equatable, Sendable {
         return s.contains(where: \.isNumber) ? s : nil
     }
 
+    /// "=24/7", "24/7=", "calculate 24/7": a sum, whatever else it looks like.
+    private static func isAsked(_ raw: String) -> Bool {
+        let s = raw.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return s.hasPrefix("=") || s.hasSuffix("=") || s.hasPrefix("calc ") || s.hasPrefix("calculate ")
+    }
+
     /// Numbers with a sign between them that nobody's adding up: dates, years, phone numbers, screens, sayings.
-    private static func isSomethingElse(_ s: String) -> Bool {
+    private static func isSomethingElse(_ s: String, asked: Bool) -> Bool {
+        if asked { return s.hasPrefix("0x") || s.hasPrefix("0b") }
         if ["24/7", "9/11", "50/50", "7-11", "9-5", "4x4"].contains(s) { return true }
         let shapes = [#"^(\d{1,2}/\d{1,2}/\d{2,4}|\d{4}/\d{1,2}/\d{1,2})$"#, #"^(1[0-9]|20)\d\d-(1[0-9]|20)\d\d$"#, #"^\+?[\d() -]*\d{3}-\d{4}$"#, #"^\+\d[\d ()-]{6,}$"#, #"^\d+(-\d+){2,}$"#,
                       #"^\d{3,5}x\d{3,5}$"#, #"^(640|800|1024|1280|1366|1440|1536|1600|1680|1920|2048|2560|2880|3024|3440|3456|3840|5120) x \d{3,4}$"#, #"^0[xb]"#]

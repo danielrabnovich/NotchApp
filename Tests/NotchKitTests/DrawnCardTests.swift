@@ -84,6 +84,13 @@ import Testing
             _ = card(String(repeating: c, count: 2000) + "1"); _ = card(String(repeating: c, count: 30) + "1") }
     }
 
+    /// An equals sign says it's a sum, even when it looks like something else.
+    @Test func askedForSums() {
+        for q in ["=24/7", "= 24/7", "24/7=", "24 / 7", "24 divided by 7", "calculate 24/7"] { #expect(said(q) == "3.4286 | 24 ÷ 7 · 3 remainder 3", "\(q)") }
+        for (q, answer) in [("=9/11", "0.8182"), ("=50/50", "1"), ("=4x4", "16"), ("=1920x1080", "2,073,600"), ("=2003-1999", "4"), ("=10/5/2", "1"), ("=555-1234", "−679")] { #expect(card(q)?.title == answer, "\(q)") }
+        for q in ["=", "=24", "=24/", "24/7", "=hello", "=0x10"] { #expect(card(q) == nil, "\(q)") }
+    }
+
     @Test func notSums() {
         for q in ["24/7", "24/7 support", "9/11", "4-4-2", "12/31/26", "555-1234", "212-555-1234", "2026-12-31", "12/31/2026", "1999-2003", "1920x1080", "1920 x 1080", "4x4", "f-16", "x-15", "x-men", "model x", "covid-19",
                   "1/2 cup sugar", "2 fast 2 furious", "9 to 5", "log 4 shell", "sin city", "pi day", "c++ 20", "5k run", "room 5-12", "1.1.1.1", "2+2=5", "k2-18b", "2x", "xbox one x", "max 500 words", "sum 41",

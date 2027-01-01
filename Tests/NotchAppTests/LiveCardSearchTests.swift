@@ -48,7 +48,7 @@ import Testing
         }
         // Each of these has a card, and it leads: Return copies the answer.
         for (q, answer) in [("22*300", "6600"), ("22*30+15", "675"), ("(22+8)*15", "450"), ("240 + 15%", "276"), ("5 ft 11 in in cm", "180.34"), ("how many km in 5 miles", "8.05"),
-                            ("2 days in hours", "48"), ("2 weeks in days", "14"), ("1 acre in sq ft", "43560")] {
+                            ("=24/7", "3.4286"), ("2 days in hours", "48"), ("2 weeks in days", "14"), ("1 acre in sq ft", "43560")] {
             s.update(q)
             #expect(s.card?.leads == true && s.card?.copy == answer, "\(q): \(s.card?.copy ?? "no card")")
         }
