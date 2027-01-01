@@ -356,6 +356,21 @@ struct AppActionsRow: View {
 
 struct AIStatusLine: View {
     @EnvironmentObject private var assistant: AssistantStore
+    /// Puts an example in the search bar.
+    private let tryOut: (String) -> Void
+    /// A different one each time the line comes up.
+    @State private var example: String
+    /// Drawn as if AI were on (the screen renders).
+    private let ready: Bool
+
+    init(tryOut: @escaping (String) -> Void = { _ in }, ready example: String? = nil) {
+        self.tryOut = tryOut
+        ready = example != nil
+        _example = State(initialValue: example ?? Self.examples.randomElement() ?? "22*30+15")
+    }
+
+    /// Things the bar answers as they're typed, which nobody would guess from looking at it.
+    static let examples = ["22*30+15", "=24/7", "240 + 15%", "5 ft 11 in in cm", "3pm in Tokyo and London", "$184 dinner, 4 people", "days since March 3", "how far is Tokyo from Paris"]
 
     var body: some View {
         Group {
@@ -376,12 +391,15 @@ struct AIStatusLine: View {
                     .named("Cancel download")
                 }
             } else {
-                switch assistant.status {
+                switch ready ? .ready : assistant.status {
                 case .ready, .unknown:
                     HStack(spacing: 5) {
-                        Text("Find a file, ask anything, or type")
+                        Text("Find a file, ask anything, type")
                         KeyCap(text: "/")
-                        Text("for commands")
+                        Text("for commands, or try")
+                        Button(example) { tryOut(example) }
+                            .buttonStyle(NotchLinkButtonStyle())
+                            .help("Answered as you type. Start with = to work something out, like “=24/7”.")
                     }
                 case .notRunning:
                     HStack(spacing: 4) {

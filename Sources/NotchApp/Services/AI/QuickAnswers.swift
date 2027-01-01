@@ -29,6 +29,12 @@ enum QuickAnswers {
 
     // MARK: - Maths
 
+    /// "24/7", "9/11", "1920x1080": more often a saying or a size than a sum, unless it starts with "=".
+    static func maybeSum(_ q: String) -> Answer? {
+        guard q.range(of: #"^\d{1,5}[/x]\d{1,5}$"#, options: .regularExpression) != nil, math(q) == nil, let sum = math("=" + q) else { return nil }
+        return Answer(title: sum.title, subtitle: "\(sum.subtitle) · type =\(q) to get this first", copyValue: sum.copyValue, icon: sum.icon)
+    }
+
     private static func math(_ q: String) -> Answer? {
         guard let sum = Sum(typing: q), sum.finished else { return nil }
         return Answer(title: sum.title, subtitle: sum.detail, copyValue: sum.copy, icon: "equal.circle.fill")

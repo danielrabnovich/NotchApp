@@ -380,12 +380,16 @@ import Testing
         let model = NotchViewModel(notchSize: CGSize(width: 200, height: 32), hasPhysicalNotch: true, screenWidth: 1512)
         model.tab = .ask
         model.isOpen = true
-        for (name, q) in [("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner")] {
+        for (name, q) in [("page-empty", ""), ("page-far", "how far is tokyo from paris"), ("page-bill", "$184 dinner"), ("page-sum", "22*30+15"), ("page-maybe", "24/7")] {
             suggestions.update(q)
             let height = model.openSize.height - model.notchSize.height
             suggestions.clear()
             Task { try? await Task.sleep(for: .milliseconds(250)); suggestions.update(q) }
             await notch("live-" + name, CGSize(width: 644, height: height - 24), wait: 1.4) { AskView(viewModel: model) }
+        }
+        // The line under an empty bar when AI is on, with each of its examples.
+        for (i, example) in AIStatusLine.examples.enumerated() {
+            await notch("live-hint-\(i)", CGSize(width: 644, height: 40), wait: 0.1) { AIStatusLine(ready: example) }
         }
         // Return on "timer 10 min", a little later.
         suggestions.clear()

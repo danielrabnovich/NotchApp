@@ -88,6 +88,22 @@ import Testing
         #expect(s.card == nil && !s.holding && s.items.isEmpty)
     }
 
+    /// "24/7" searches, with its sum under that; the examples offered under the bar all show a card.
+    @Test func hintsHoldUp() {
+        defer { s.clear() }
+        for (q, answer) in [("24/7", "3.4286"), ("9/11", "0.8182"), ("1920x1080", "2,073,600")] {
+            s.update(q)
+            #expect(s.card == nil)
+            guard case .search? = s.items.first, case .answer(let a)? = s.items.dropFirst().first else { Issue.record("\(q): \(s.items)"); continue }
+            #expect(a.title == answer && a.subtitle.hasSuffix("type =\(q) to get this first"))
+        }
+        for q in ["555-1234", "2026-12-31", "24/7 support", "12/31/2026", "iphone 16", "1/0"] {
+            s.update(q)
+            #expect(!s.items.contains { if case .answer = $0 { true } else { false } }, "\(q)")
+        }
+        for q in AIStatusLine.examples { s.update(q); #expect(s.card != nil, "\(q)") }
+    }
+
     /// Ninety seconds are ninety seconds (they were two minutes), and the next timer is its own length.
     @Test func timersHaveSeconds() {
         let timer = TimerStore.shared, before = timer.timerMinutes, mode = timer.mode

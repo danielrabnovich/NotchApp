@@ -98,10 +98,10 @@ struct AskView: View {
                         VStack(spacing: 10) {
                             AppActionsRow(context: app, items: appActions.items, perform: runAppAction, instruct: askInstructions)
                             // The hint gives way to the actions; a status that needs doing something stays.
-                            if assistant.pullingModel != nil || ![.ready, .unknown].contains(assistant.status) { AIStatusLine() }
+                            if assistant.pullingModel != nil || ![.ready, .unknown].contains(assistant.status) { AIStatusLine(tryOut: tryOut) }
                         }
                     } else {
-                        AIStatusLine()
+                        AIStatusLine(tryOut: tryOut)
                     }
                 }
                 .transition(.opacity)
@@ -651,12 +651,18 @@ struct AskView: View {
         .onChange(of: query) { _, q in viewModel.isEditing = focused && !q.isEmpty }
     }
 
+    private func tryOut(_ example: String) {
+        viewModel.wantsKeyboard = true
+        focused = true
+        query = example
+    }
+
     private var placeholder: String {
         switch assistant.context {
         case .ready(let c, _)?: c.hasSelection ? "Ask about the selection" : c.isArea ? "Ask about this area" : "Ask about \(c.appName ?? "this window")"
         case .capturing?: "Ask about what's on screen"
         default: pendingAction != nil ? "Add instructions, then ↩ (“focus on deadlines”, “in Spanish”…)"
-            : assistant.current?.actionTitle != nil ? "Search something else" : "Search, or type a command"
+            : assistant.current?.actionTitle != nil ? "Search something else" : "Search, calculate, or type a command"
         }
     }
 

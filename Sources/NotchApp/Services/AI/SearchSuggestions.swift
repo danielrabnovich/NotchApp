@@ -176,6 +176,8 @@ final class SearchSuggestions: ObservableObject {
         let strong = apps.first.map { explicit || ($0.score >= 80 && !q.contains(" ")) } ?? false
         if strong, let top = apps.first { head.append(.app(top.app)) }
         head.append(.search(q))
+        // "24/7" is a search first, but it could have been a sum: the answer's under it, and how to ask for it.
+        if answer == nil, let sum = QuickAnswers.maybeSum(q) { head.append(.answer(sum)) }
         head += commands.filter(\.isMiss).map { .command($0) }
         head += shortcutHits.filter { !leading.contains($0) }.prefix(1).map { .command(shortcuts.command($0, context: AppActions.shared.context)) }
         head += aiRows.prefix(2).map { .command($0) }
